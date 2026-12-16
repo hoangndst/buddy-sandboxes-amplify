@@ -6,7 +6,12 @@ test("login page is reachable and has no serious accessibility violations", asyn
 }) => {
   await page.goto("/login")
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Login with GitHub" })
+  ).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Sign in with token" })
+  ).toBeVisible()
   const results = await new AxeBuilder({ page }).analyze()
   const serious = results.violations.filter(
     (item) => item.impact === "serious" || item.impact === "critical"
@@ -27,6 +32,6 @@ test("theme switches between light and dark", async ({ page }) => {
 test("a rejected token shows an error", async ({ page }) => {
   await page.goto("/login")
   await page.getByLabel("API token").fill("not-a-real-token")
-  await page.getByRole("button", { name: "Sign in" }).click()
+  await page.getByRole("button", { name: "Sign in with token" }).click()
   await expect(page.getByRole("alert")).toBeVisible()
 })
