@@ -74,11 +74,9 @@ export function SandboxDetail({
     if (value === "overview") params.delete("tab")
     else params.set("tab", value)
     const query = params.toString()
-    window.history.pushState(
-      null,
-      "",
-      query ? `${pathname}?${query}` : pathname
-    )
+    router.replace(query ? `${pathname}?${query}` : pathname, {
+      scroll: false,
+    })
   }
 
   async function action(kind: "suspend" | "resume" | "delete") {

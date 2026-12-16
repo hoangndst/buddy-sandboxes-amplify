@@ -56,3 +56,5 @@ amplify.local.json
 
 .env.example
 !.env.example
+
+/amplify.local.json
