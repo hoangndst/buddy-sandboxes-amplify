@@ -1,4 +1,5 @@
 import { CreateNamespaceForm } from "@/components/forms"
+import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -19,7 +20,10 @@ export default async function NamespacesPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-medium tracking-tight">Namespaces</h1>
+        <PageIntro
+          title="Namespaces"
+          description="Workspaces you belong to, and the role you have in each one."
+        />
         {"error" in result ? (
           <Alert variant="destructive">
             <AlertTitle>Request failed</AlertTitle>

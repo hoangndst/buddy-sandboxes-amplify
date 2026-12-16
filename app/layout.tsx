@@ -7,8 +7,16 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = {
-  title: "Buddy Sandboxes",
-  description: "Operate isolated agent sandboxes on your Buddy cluster.",
+  title: { default: "Buddy Sandboxes", template: "%s · Buddy Sandboxes" },
+  description: "Operate isolated agent sandboxes.",
+  icons: {
+    icon: [
+      { url: "/buddy-favicon.svg", type: "image/svg+xml" },
+      { url: "/buddy-favicon-32.png", type: "image/png", sizes: "32x32" },
+      { url: "/buddy-favicon-512.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: "/buddy-favicon-180.png",
+  },
 }
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" })

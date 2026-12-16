@@ -1,3 +1,4 @@
+import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -23,12 +24,10 @@ export default async function AdminPage() {
   ])
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-medium tracking-tight">Admin</h1>
-        <p className="text-sm text-muted-foreground">
-          Visible when the signed-in role can call the admin API.
-        </p>
-      </div>
+      <PageIntro
+        title="Admin"
+        description="Runtime settings, users, and harnesses. Shown for the admin role."
+      />
       <Card>
         <CardHeader>
           <CardTitle>Runtime settings</CardTitle>

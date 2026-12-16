@@ -1,5 +1,8 @@
+import Image from "next/image"
+
 import { deleteCredential } from "@/app/actions/resources"
 import { CredentialForm, GitCredentialForm } from "@/components/forms"
+import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { SubmitButton } from "@/components/submit-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -20,7 +23,10 @@ export default async function CredentialsPage() {
   )
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-medium tracking-tight">Credentials</h1>
+      <PageIntro
+        title="Credentials"
+        description="Model provider and Git credentials for this workspace. Secret values are write-only."
+      />
       <Card>
         <CardHeader>
           <CardTitle>Provider credentials</CardTitle>
@@ -45,7 +51,12 @@ export default async function CredentialsPage() {
               <TableBody>
                 {(result.data.items ?? []).map((item) => (
                   <TableRow key={item.id}>
-                    <TableCell>{item.service}</TableCell>
+                    <TableCell>
+                      <span className="flex items-center gap-2">
+                        <ServiceMark service={item.service} />
+                        {item.service}
+                      </span>
+                    </TableCell>
                     <TableCell>{item.name || "None"}</TableCell>
                     <TableCell>{item.scope}</TableCell>
                     <TableCell>{item.defaultModel || "None"}</TableCell>
@@ -82,4 +93,19 @@ export default async function CredentialsPage() {
       </div>
     </div>
   )
+}
+
+function ServiceMark({ service }: { service: string }) {
+  const src =
+    service === "openai"
+      ? "/openai.svg"
+      : service === "anthropic"
+        ? "/claude.svg"
+        : service === "github"
+          ? "/github.svg"
+          : service === "codex"
+            ? "/codex.svg"
+            : null
+  if (!src) return null
+  return <Image src={src} alt="" width={16} height={16} />
 }

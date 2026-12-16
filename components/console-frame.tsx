@@ -1,29 +1,37 @@
 "use client"
 
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
+  CaretUpDownIcon,
   ChatsCircleIcon,
   CubeIcon,
+  DesktopIcon,
+  HouseIcon,
   KeyIcon,
   ListChecksIcon,
   MoonIcon,
-  RobotIcon,
-  ShieldCheckIcon,
   SignOutIcon,
+  SlidersHorizontalIcon,
   SquaresFourIcon,
-  TicketIcon,
+  SunIcon,
   UsersThreeIcon,
 } from "@phosphor-icons/react"
 
 import { signOut } from "@/app/actions/auth"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -40,55 +48,139 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar"
 
-const groups = [
-  {
-    label: "Workspace",
-    items: [
-      { href: "/", label: "Overview", icon: SquaresFourIcon },
-      { href: "/sandboxes", label: "Sandboxes", icon: CubeIcon },
-      { href: "/tasks", label: "Tasks", icon: ListChecksIcon },
-      { href: "/threads", label: "Threads", icon: ChatsCircleIcon },
-      { href: "/agents", label: "Agents", icon: RobotIcon },
-    ],
-  },
-  {
-    label: "Access",
-    items: [
-      { href: "/credentials", label: "Credentials", icon: KeyIcon },
-      { href: "/namespaces", label: "Namespaces", icon: UsersThreeIcon },
-      { href: "/tokens", label: "Tokens", icon: TicketIcon },
-    ],
-  },
-  {
-    label: "Admin",
-    items: [{ href: "/admin", label: "Admin", icon: ShieldCheckIcon }],
-  },
+const platform = [
+  { href: "/", label: "Overview", icon: HouseIcon },
+  { href: "/sandboxes", label: "Sandboxes", icon: CubeIcon },
+  { href: "/tasks", label: "Tasks", icon: ListChecksIcon },
+  { href: "/threads", label: "Threads", icon: ChatsCircleIcon },
+  { href: "/agents", label: "Agents", icon: SlidersHorizontalIcon },
+  { href: "/credentials", label: "Credentials", icon: KeyIcon },
+  { href: "/namespaces", label: "Namespaces", icon: UsersThreeIcon },
 ]
+
+function active(pathname: string, href: string) {
+  return href === "/"
+    ? pathname === "/"
+    : pathname === href || pathname.startsWith(`${href}/`)
+}
 
 export function ThemeMenu() {
   const { setTheme } = useTheme()
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-        <MoonIcon data-icon="inline-start" />
-        Theme
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon" aria-label="Theme" />}
+      >
+        <MoonIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="end">
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={() => setTheme("light")}>
+            <SunIcon />
             Light
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setTheme("dark")}>
+            <MoonIcon />
             Dark
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setTheme("system")}>
+            <DesktopIcon />
             System
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+function UserMenu({
+  user,
+  namespace,
+  role,
+}: {
+  user: string
+  namespace: string
+  role?: string
+}) {
+  const { isMobile } = useSidebar()
+  const { theme, setTheme } = useTheme()
+  const initial = user.slice(0, 1).toUpperCase() || "B"
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
+            <Avatar>
+              <AvatarFallback>{initial}</AvatarFallback>
+            </Avatar>
+            <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+              <span className="truncate font-medium">{user}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                {namespace}
+              </span>
+            </span>
+            <CaretUpDownIcon className="ml-auto" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side={isMobile ? "bottom" : "right"}
+            align="end"
+            className="min-w-56"
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="p-0 font-normal">
+                <div className="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
+                  <Avatar>
+                    <AvatarFallback>{initial}</AvatarFallback>
+                  </Avatar>
+                  <span className="grid min-w-0">
+                    <span className="truncate font-medium">{user}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {namespace}
+                      {role ? `, ${role}` : ""}
+                    </span>
+                  </span>
+                </div>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              value={theme ?? "system"}
+              onValueChange={(value) => setTheme(value)}
+            >
+              <DropdownMenuLabel>Appearance</DropdownMenuLabel>
+              <DropdownMenuRadioItem value="light">
+                <SunIcon />
+                Light
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="dark">
+                <MoonIcon />
+                Dark
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="system">
+                <DesktopIcon />
+                System
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link href="/tokens" />}>
+              <KeyIcon />
+              Tokens and sessions
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void signOut()
+              }}
+            >
+              <SignOutIcon />
+              Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
   )
 }
 
@@ -104,15 +196,36 @@ export function ConsoleFrame({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const groups = [
+    { label: "Platform", items: platform },
+    ...(role === "admin"
+      ? [
+          {
+            label: "Administration",
+            items: [{ href: "/admin", label: "Admin", icon: SquaresFourIcon }],
+          },
+        ]
+      : []),
+  ]
   return (
     <SidebarProvider>
       <Sidebar variant="inset">
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" render={<Link href="/" />}>
-                <SquaresFourIcon />
-                <span>Buddy Sandboxes</span>
+              <SidebarMenuButton
+                size="lg"
+                render={<Link href="/" aria-label="Buddy Sandboxes home" />}
+              >
+                <Image
+                  src="/buddy.svg"
+                  width={32}
+                  height={32}
+                  alt=""
+                  aria-hidden="true"
+                  className="shrink-0 object-contain"
+                />
+                <span className="text-sm font-medium">Buddy Sandboxes</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -124,17 +237,18 @@ export function ConsoleFrame({
               <SidebarGroupContent>
                 <SidebarMenu>
                   {group.items.map((item) => {
-                    const active =
-                      item.href === "/"
-                        ? pathname === "/"
-                        : pathname === item.href ||
-                          pathname.startsWith(`${item.href}/`)
+                    const current = active(pathname, item.href)
                     const Icon = item.icon
                     return (
                       <SidebarMenuItem key={item.href}>
                         <SidebarMenuButton
-                          render={<Link href={item.href} />}
-                          isActive={active}
+                          render={
+                            <Link
+                              href={item.href}
+                              aria-current={current ? "page" : undefined}
+                            />
+                          }
+                          isActive={current}
                         >
                           <Icon />
                           <span>{item.label}</span>
@@ -148,23 +262,7 @@ export function ConsoleFrame({
           ))}
         </SidebarContent>
         <SidebarFooter>
-          <div className="flex flex-col gap-3 px-2 py-1">
-            <div className="grid min-w-0">
-              <span className="truncate text-sm font-medium">{user}</span>
-              <span className="truncate text-xs text-muted-foreground">
-                {namespace}, {role || "member"}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <ThemeMenu />
-              <form action={signOut}>
-                <Button type="submit" variant="outline" size="sm">
-                  <SignOutIcon data-icon="inline-start" />
-                  Sign out
-                </Button>
-              </form>
-            </div>
-          </div>
+          <UserMenu user={user} namespace={namespace} role={role} />
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>
@@ -177,12 +275,12 @@ export function ConsoleFrame({
         >
           Skip to content
         </Button>
-        <header className="flex h-14 items-center gap-2 px-4">
+        <header className="flex h-16 shrink-0 items-center gap-3 px-4">
           <SidebarTrigger />
         </header>
         <main
           id="main-content"
-          className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6"
+          className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 py-6 lg:px-6"
         >
           {children}
         </main>

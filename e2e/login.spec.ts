@@ -5,9 +5,7 @@ test("login page is reachable and has no serious accessibility violations", asyn
   page,
 }) => {
   await page.goto("/login")
-  await expect(
-    page.getByRole("heading", { name: "Sign in to Buddy" })
-  ).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible()
   const results = await new AxeBuilder({ page }).analyze()
   const serious = results.violations.filter(
