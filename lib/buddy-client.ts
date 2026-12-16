@@ -16,5 +16,13 @@ export async function buddyClient(path: string, init?: RequestInit) {
 
 export async function buddyClientError(response: Response) {
   const text = (await response.text()).trim()
-  return text || response.statusText || "Request failed"
+  if (!text) return response.statusText || "Request failed"
+  try {
+    const body = JSON.parse(text) as { error?: unknown; message?: unknown }
+    if (typeof body.error === "string" && body.error) return body.error
+    if (typeof body.message === "string" && body.message) return body.message
+  } catch {
+    // The API sometimes returns plain text.
+  }
+  return text
 }

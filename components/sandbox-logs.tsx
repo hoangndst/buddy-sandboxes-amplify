@@ -63,40 +63,53 @@ export function SandboxLogs({
   const [logs, setLogs] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const selected = containers.find((item) => item.name === container)
+  const canPrevious = (selected?.restartCount ?? 0) > 0
 
   const load = useCallback(async () => {
     setLoading(true)
     const encoded = encodeURIComponent(name)
     const diagnostics = await buddyClient(`sandboxes/${encoded}/diagnostics`)
+    let reported: ContainerDiagnostic[] = []
     if (diagnostics.ok) {
       const body = (await diagnostics.json()) as {
         containers?: ContainerDiagnostic[]
         events?: EventDiagnostic[]
       }
-      const next = body.containers ?? []
-      setContainers(next)
+      reported = body.containers ?? []
+      setContainers(reported)
       setEvents(body.events ?? [])
       setContainer((current) =>
-        next.some((item) => item.name === current)
+        reported.some((item) => item.name === current)
           ? current
-          : (next[0]?.name ?? "agent")
+          : (reported.find((item) => item.kind === "main")?.name ??
+            reported[0]?.name ??
+            "agent")
       )
     }
+    const current = reported.find((item) => item.name === container)
+    const usePrevious = previous && (current?.restartCount ?? 0) > 0
+    if (previous && !usePrevious) setPrevious(false)
     const params = new URLSearchParams({
       container,
       tailLines: "200",
     })
-    if (previous) params.set("previous", "true")
+    if (usePrevious) params.set("previous", "true")
     const response = await buddyClient(`sandboxes/${encoded}/logs?${params}`)
     if (!response.ok) {
       const message = await buddyClientError(response)
+      const friendly = message.includes("No previous terminated logs")
+        ? "This container has not restarted, so there is no previous log."
+        : message
       setLogs("")
-      setError(message)
-      toast.add({
-        title: "Could not load logs",
-        description: message,
-        type: "error",
-      })
+      setError(friendly)
+      if (!message.includes("No previous terminated logs")) {
+        toast.add({
+          title: "Could not load logs",
+          description: friendly,
+          type: "error",
+        })
+      }
     } else {
       setError("")
       setLogs(await response.text())
@@ -145,11 +158,17 @@ export function SandboxLogs({
               </SelectContent>
             </Select>
             <Button
-              variant={previous ? "secondary" : "outline"}
+              variant={previous && canPrevious ? "secondary" : "outline"}
               size="sm"
+              disabled={!canPrevious}
+              title={
+                canPrevious
+                  ? "Show logs from before the latest restart"
+                  : "This container has not restarted"
+              }
               onClick={() => setPrevious((value) => !value)}
             >
-              Previous instance
+              Previous logs
             </Button>
             <Button
               variant="outline"
@@ -172,7 +191,12 @@ export function SandboxLogs({
             </Empty>
           ) : (
             <pre className="max-h-96 overflow-auto font-mono text-xs whitespace-pre-wrap">
-              {logs || (loading ? "Loading logs." : "No log lines.")}
+              {logs ||
+                (loading
+                  ? "Loading logs."
+                  : selected?.state?.toLowerCase() === "running"
+                    ? "This container is running and has not written any output."
+                    : "No log lines.")}
             </pre>
           )}
         </CardContent>
