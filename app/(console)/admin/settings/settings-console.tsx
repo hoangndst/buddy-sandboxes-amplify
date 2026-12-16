@@ -9,7 +9,7 @@ import {
   UserPlusIcon,
 } from "@phosphor-icons/react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import type { z } from "zod"
 
 import {
@@ -116,8 +116,16 @@ export function AdminSettingsConsole({
 
   const [settings, setSettings] = useState(initialSettings)
   const [users, setUsers] = useState(initialUsers)
-  useEffect(() => setSettings(initialSettings), [initialSettings])
-  useEffect(() => setUsers(initialUsers), [initialUsers])
+  const [settingsSnapshot, setSettingsSnapshot] = useState(initialSettings)
+  const [usersSnapshot, setUsersSnapshot] = useState(initialUsers)
+  if (initialSettings !== settingsSnapshot) {
+    setSettingsSnapshot(initialSettings)
+    setSettings(initialSettings)
+  }
+  if (initialUsers !== usersSnapshot) {
+    setUsersSnapshot(initialUsers)
+    setUsers(initialUsers)
+  }
 
   function changeTab(value: string) {
     const params = new URLSearchParams(searchParams.toString())

@@ -31,6 +31,7 @@ export function ExecutionLogs({
   className?: string
 }) {
   const [logs, setLogs] = useState("")
+  const [error, setError] = useState("")
   const [refreshing, setRefreshing] = useState(true)
   const [refreshKey, setRefreshKey] = useState(0)
   const [searchTerm, setSearchTerm] = useState("")
@@ -59,16 +60,20 @@ export function ExecutionLogs({
       .then((text) => {
         if (current) {
           setLogs(text)
+          setError("")
         }
       })
       .catch((cause: unknown) => {
         if (current) {
+          const message =
+            cause instanceof Error ? cause.message : "Could not load logs"
+          setError(message)
+          setLogs("")
           toast.add({
             title: "Could not load execution logs",
-            description: cause instanceof Error ? cause.message : undefined,
+            description: message,
             type: "error",
           })
-          setLogs("")
         }
       })
       .finally(() => {
@@ -131,8 +136,12 @@ export function ExecutionLogs({
         </Button>
       </CardHeader>
       <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {refreshing && !logs ? (
+        {refreshing && !logs && !error ? (
           <TextSkeleton label="Loading execution logs" />
+        ) : error ? (
+          <p role="alert" className="p-4 text-sm text-destructive">
+            {error}
+          </p>
         ) : (
           <pre
             ref={logOutputRef}

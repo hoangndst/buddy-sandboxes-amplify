@@ -434,7 +434,7 @@ export function ConsoleFrame({
 }) {
   return (
     <BreadcrumbOverrideProvider>
-      <SidebarProvider>
+      <SidebarProvider className="h-svh overflow-hidden">
         <ConsoleSidebar
           user={user}
           namespace={namespace}
@@ -445,7 +445,7 @@ export function ConsoleFrame({
           maxOwned={maxOwned}
           role={role}
         />
-        <SidebarInset>
+        <SidebarInset className="min-h-0 overflow-hidden">
           <Button
             variant="outline"
             size="sm"
@@ -467,7 +467,7 @@ export function ConsoleFrame({
           </header>
           <main
             id="main-content"
-            className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 py-6 lg:px-6"
+            className="relative mx-auto flex min-h-0 w-full max-w-[1320px] flex-1 flex-col overflow-y-auto px-4 py-6 lg:px-6"
           >
             {children}
           </main>

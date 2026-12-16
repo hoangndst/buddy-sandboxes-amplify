@@ -38,10 +38,10 @@ async function proxy(
       namespaceHeader(session.activeNamespace, session.namespace)
     )
   }
-  const targetPath = sandboxProxyPath(path, request.method)
+  const targetPath = buddyProxyPath(path, request.method)
   if (!targetPath) {
     return NextResponse.json(
-      { error: "Unknown sandbox request" },
+      { error: "Unknown buddy request" },
       { status: 404 }
     )
   }
@@ -80,7 +80,8 @@ async function proxy(
   })
 }
 
-function sandboxProxyPath(path: string[], method: string) {
+function buddyProxyPath(path: string[], method: string) {
+  if (path[0] === "executions") return executionProxyPath(path, method)
   if (path[0] !== "sandboxes" || path.length < 2) return null
   const name = sandboxName.safeParse(decodeURIComponent(path[1] ?? ""))
   if (!name.success) return null
@@ -97,6 +98,13 @@ function sandboxProxyPath(path: string[], method: string) {
     return `${encoded}${rest ? `/${rest}` : ""}`
   }
   return null
+}
+
+function executionProxyPath(path: string[], method: string) {
+  if (method !== "GET" || path.length !== 3 || path[2] !== "logs") return null
+  const id = resourceId.safeParse(decodeURIComponent(path[1] ?? ""))
+  if (!id.success) return null
+  return `executions/${encodeURIComponent(id.data)}/logs`
 }
 
 function sessionRead(rest: string) {

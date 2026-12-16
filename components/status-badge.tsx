@@ -18,6 +18,7 @@ const statusIcon = (status: string) => {
     case "connected":
     case "ready":
     case "enabled":
+    case "active":
       return <CheckCircleIcon {...props} />
     case "failed":
     case "error":
@@ -53,6 +54,7 @@ const tone = (status: string) => {
     case "success":
     case "completed":
     case "enabled":
+    case "active":
       return "border-emerald-600/20 bg-emerald-600/10 text-emerald-800 dark:text-emerald-400"
     case "pending":
     case "queued":

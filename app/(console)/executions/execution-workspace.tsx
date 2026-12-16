@@ -1,7 +1,7 @@
 "use client"
 
 import { CaretRightIcon, InfoIcon } from "@phosphor-icons/react"
-import { usePathname, useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -43,6 +43,7 @@ export function ExecutionWorkspace({
 }) {
   const [detailsOpen, setDetailsOpen] = useState(true)
   const pathname = usePathname()
+  const router = useRouter()
   const searchParams = useSearchParams()
   const availableTabs: ExecutionTab[] = hasVerificationOutput
     ? ["response", "logs", "verification"]
@@ -52,15 +53,12 @@ export function ExecutionWorkspace({
 
   function changeTab(value: string) {
     if (!availableTabs.includes(value as ExecutionTab)) return
+    const next = value as ExecutionTab
     const params = new URLSearchParams(searchParams.toString())
-    if (value === defaultTab) params.delete("tab")
-    else params.set("tab", value)
+    if (next === defaultTab) params.delete("tab")
+    else params.set("tab", next)
     const query = params.toString()
-    window.history.pushState(
-      null,
-      "",
-      query ? `${pathname}?${query}` : pathname
-    )
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
   }
 
   return (

@@ -32,6 +32,26 @@ export function TaskDetailBreadcrumb({ label }: { label: string }) {
   )
 }
 
+export function ThreadDetailBreadcrumb({ label }: { label: string }) {
+  return (
+    <BreadcrumbOverride>
+      <Breadcrumb className="min-w-0">
+        <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+          <BreadcrumbItem>
+            <BreadcrumbLink render={<Link href="/threads" />}>
+              Threads
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem className="min-w-0 flex-1">
+            <BreadcrumbPage className="truncate">{label}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+    </BreadcrumbOverride>
+  )
+}
+
 export function ExecutionDetailBreadcrumb({
   taskId,
   workspaceLabel,

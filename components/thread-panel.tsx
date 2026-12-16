@@ -1,15 +1,14 @@
 "use client"
 
-import { useActionState, useEffect, useRef } from "react"
+import { PencilSimpleIcon } from "@phosphor-icons/react"
+import { useActionState, useState } from "react"
 
 import {
   archiveThread,
   deleteThread,
   renameThread,
-  replyToThread,
 } from "@/app/actions/resources"
 import { SubmitButton } from "@/components/submit-button"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,60 +21,23 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 
-export function ThreadComposer({ threadId }: { threadId: string }) {
-  const formRef = useRef<HTMLFormElement>(null)
-  const wasPending = useRef(false)
-  const [state, action, pending] = useActionState(replyToThread, null)
-
-  useEffect(() => {
-    if (pending) {
-      wasPending.current = true
-      return
-    }
-    if (!wasPending.current) return
-    wasPending.current = false
-    if (state?.error) {
-      toast.add({ title: state.error, type: "error" })
-      return
-    }
-    formRef.current?.reset()
-  }, [pending, state])
-
-  return (
-    <form
-      ref={formRef}
-      action={action}
-      className="flex flex-col gap-3 border-t pt-4"
-    >
-      <input type="hidden" name="threadId" value={threadId} />
-      <label htmlFor="thread-prompt" className="sr-only">
-        Next message
-      </label>
-      <Textarea
-        id="thread-prompt"
-        name="prompt"
-        required
-        rows={3}
-        placeholder="Next message"
-        className="min-h-20 resize-y"
-        disabled={pending}
-      />
-      {state?.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{state.error}</AlertDescription>
-        </Alert>
-      ) : null}
-      <div className="flex justify-end">
-        <SubmitButton disabled={pending}>
-          {pending ? "Sending…" : "Send"}
-        </SubmitButton>
-      </div>
-    </form>
-  )
+function threadLabel(title: string) {
+  const trimmed = title.trim()
+  return trimmed || "Untitled thread"
 }
 
 export function ThreadTitle({
@@ -85,48 +47,84 @@ export function ThreadTitle({
   threadId: string
   title: string
 }) {
-  const saved = useRef(title.trim())
-  const [state, action, pending] = useActionState(renameThread, null)
-
-  useEffect(() => {
-    saved.current = title.trim()
-  }, [title])
-
-  useEffect(() => {
-    if (state?.error) toast.add({ title: state.error, type: "error" })
-  }, [state])
+  const label = threadLabel(title)
+  const [open, setOpen] = useState(false)
+  const [state, action, pending] = useActionState(
+    async (
+      previous: { error: string } | null,
+      formData: FormData
+    ): Promise<{ error: string } | null> => {
+      const next = await renameThread(previous, formData)
+      if (next?.error) {
+        toast.add({ title: next.error, type: "error" })
+        return next
+      }
+      setOpen(false)
+      return null
+    },
+    null
+  )
 
   return (
-    <form action={action} className="min-w-0">
-      <input type="hidden" name="id" value={threadId} />
-      <Input
-        key={title}
-        id="thread-title"
-        name="title"
-        required
-        maxLength={200}
-        defaultValue={title}
-        aria-label="Thread title"
-        placeholder="Untitled thread"
-        disabled={pending}
-        className="h-auto min-h-10 border-0 bg-transparent px-0 py-1 text-3xl! font-medium tracking-tight shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-3xl!"
-        onBlur={(event) => {
-          const next = event.currentTarget.value.trim()
-          if (!next || next === saved.current) return
-          saved.current = next
-          event.currentTarget.form?.requestSubmit()
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault()
-            event.currentTarget.blur()
+    <div className="flex min-w-0 items-center gap-2">
+      <h1 className="min-w-0 truncate text-2xl font-medium tracking-tight md:text-3xl">
+        {label}
+      </h1>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Rename thread"
+              className="shrink-0"
+            />
           }
-        }}
-      />
-      {state?.error ? (
-        <p className="mt-1 text-xs text-destructive">{state.error}</p>
-      ) : null}
-    </form>
+        >
+          <PencilSimpleIcon />
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-md" showCloseButton={!pending}>
+          <DialogHeader>
+            <DialogTitle>Rename thread</DialogTitle>
+            <DialogDescription>
+              Choose a short title for this conversation.
+            </DialogDescription>
+          </DialogHeader>
+          <form action={action} className="flex flex-col gap-4">
+            <input type="hidden" name="id" value={threadId} />
+            <FieldGroup>
+              <Field data-invalid={state?.error ? true : undefined}>
+                <FieldLabel htmlFor="thread-title">Title</FieldLabel>
+                <Input
+                  key={`${open}-${title}`}
+                  id="thread-title"
+                  name="title"
+                  required
+                  maxLength={200}
+                  defaultValue={title}
+                  placeholder="Untitled thread"
+                  disabled={pending}
+                  aria-invalid={state?.error ? true : undefined}
+                  autoFocus
+                />
+              </Field>
+            </FieldGroup>
+            {state?.error ? (
+              <p className="text-xs text-destructive">{state.error}</p>
+            ) : null}
+            <DialogFooter>
+              <DialogClose
+                render={<Button variant="outline" disabled={pending} />}
+              >
+                Cancel
+              </DialogClose>
+              <SubmitButton disabled={pending}>Save</SubmitButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }
 

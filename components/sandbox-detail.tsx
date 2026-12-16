@@ -33,8 +33,6 @@ const sandboxTabs = [
   "configuration",
 ] as const
 
-type SandboxTab = (typeof sandboxTabs)[number]
-
 export function SandboxDetail({
   name,
   phase,
