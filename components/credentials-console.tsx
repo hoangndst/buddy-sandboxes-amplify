@@ -218,9 +218,11 @@ function validateLimit(value: string) {
 export function CredentialsConsole({
   items,
   canManageNamespace = false,
+  loadFailed = false,
 }: {
   items: Credential[]
   canManageNamespace?: boolean
+  loadFailed?: boolean
 }) {
   const router = useRouter()
   const [service, setService] = useState("openai")
@@ -1090,7 +1092,11 @@ export function CredentialsConsole({
           </Button>
         </div>
       )}
-      {items.length ? (
+      {loadFailed ? (
+        <Button variant="outline" onClick={() => window.location.reload()}>
+          Retry loading credentials
+        </Button>
+      ) : items.length ? (
         <div className="min-w-0 border">
           <Table aria-label="Credentials" className="min-w-[46rem]">
             <TableHeader>

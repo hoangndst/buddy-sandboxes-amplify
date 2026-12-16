@@ -87,6 +87,7 @@ export default async function AdminResourcesPage({
               : (sandboxes.data.items ?? [])
         }
         agents={agents === null ? null : "error" in agents ? null : agents.data}
+        agentsError={agents !== null && "error" in agents ? agents : null}
         tasks={tasks === null ? null : "error" in tasks ? null : tasks.data}
       />
     </div>

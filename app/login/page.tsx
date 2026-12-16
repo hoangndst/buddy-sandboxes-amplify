@@ -28,7 +28,7 @@ export default async function LoginPage({
         >
           <div className="flex w-full items-center justify-center gap-3 text-center">
             <Image
-              src="/buddy.svg"
+              src="/assets/buddy.svg"
               width={40}
               height={40}
               alt=""

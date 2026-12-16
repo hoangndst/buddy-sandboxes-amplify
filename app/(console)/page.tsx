@@ -1,8 +1,10 @@
+import { Suspense } from "react"
 import Link from "next/link"
 import { ArrowRightIcon, PlusIcon } from "@phosphor-icons/react/ssr"
 
 import { StatusBadge } from "@/components/status-badge"
 import { ToastOnMount } from "@/components/toast-on-mount"
+import { ConsoleLoading } from "@/app/console-loading"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
@@ -24,7 +26,21 @@ import { overviewSchema } from "@/lib/schemas"
 
 export const metadata = { title: "Overview" }
 
-export default async function OverviewPage({
+export default function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  return (
+    <Suspense
+      fallback={<ConsoleLoading view="overview" label="Loading overview" />}
+    >
+      <OverviewContent searchParams={searchParams} />
+    </Suspense>
+  )
+}
+
+async function OverviewContent({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
