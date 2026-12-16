@@ -223,6 +223,7 @@ export function ConsoleFrame({
                   height={32}
                   alt=""
                   aria-hidden="true"
+                  unoptimized
                   className="shrink-0 object-contain"
                 />
                 <span className="text-sm font-medium">Buddy Sandboxes</span>

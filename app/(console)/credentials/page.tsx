@@ -107,5 +107,5 @@ function ServiceMark({ service }: { service: string }) {
             ? "/codex.svg"
             : null
   if (!src) return null
-  return <Image src={src} alt="" width={16} height={16} />
+  return <Image src={src} alt="" width={16} height={16} unoptimized />
 }

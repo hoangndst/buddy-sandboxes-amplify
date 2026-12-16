@@ -13,5 +13,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|login|api/auth).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|login|api/auth|.*\\.(?:svg|png|ico|jpg|jpeg|gif|webp)$).*)",
+  ],
 }

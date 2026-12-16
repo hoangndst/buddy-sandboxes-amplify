@@ -34,6 +34,7 @@ export default function LoginPage() {
                 height={36}
                 alt=""
                 aria-hidden="true"
+                unoptimized
               />
               <span className="font-medium">Buddy Sandboxes</span>
             </div>
