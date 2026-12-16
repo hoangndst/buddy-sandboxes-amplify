@@ -575,7 +575,7 @@ export function ConsoleFrame({
   }
   return (
     <BreadcrumbOverrideProvider>
-      <SidebarProvider className="h-svh overflow-hidden">
+      <SidebarProvider>
         <ConsoleSidebar identity={identity} pending={pending} />
         <ConsoleMain>{children}</ConsoleMain>
       </SidebarProvider>
