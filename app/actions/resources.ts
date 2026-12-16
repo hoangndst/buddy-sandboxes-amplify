@@ -1,5 +1,7 @@
 "use server"
 
+import { canManageMarketplaceNamespace } from "@/lib/marketplace/authorization"
+
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
@@ -13,6 +15,7 @@ import {
   sandboxSchema,
   taskListSchema,
   threadSchema,
+  whoamiSchema,
 } from "@/lib/schemas"
 
 function failure(error: unknown): { error: string } {
@@ -225,9 +228,9 @@ export async function cancelTask(formData: FormData) {
   }
 }
 
-export async function createAgent(
-  _state: { error: string } | null,
-  formData: FormData
+async function createAgentAction(
+  formData: FormData,
+  forceNamespaceOwnership: boolean
 ) {
   try {
     const name = z.string().trim().min(1).max(80).parse(formData.get("name"))
@@ -249,10 +252,35 @@ export async function createAgent(
       if (!raw) return undefined
       return z.coerce.number().int().positive().parse(raw)
     }
-    const access = await editorAccess()
+    const access = forceNamespaceOwnership
+      ? await buddyParsed("auth/whoami", whoamiSchema).then((identity) => ({
+          platformRole: identity.role,
+          namespaceRole: identity.activeNamespaceRole,
+          activeNamespace: identity.activeNamespace || identity.namespace || "",
+        }))
+      : await editorAccess()
+    if (forceNamespaceOwnership && !access.activeNamespace) {
+      return { error: "Choose an active namespace before adding this agent." }
+    }
+    if (
+      forceNamespaceOwnership &&
+      !canManageMarketplaceNamespace(
+        {
+          activeNamespace: access.activeNamespace,
+          activeNamespaceRole: access.namespaceRole,
+        },
+        access.activeNamespace
+      )
+    ) {
+      return {
+        error: "Only a namespace owner or admin can add marketplace agents.",
+      }
+    }
     const ownerKindRaw = String(formData.get("ownerKind") ?? "").trim()
     const ownerKind =
-      access.platformRole === "admin" && ownerKindRaw === "platform"
+      !forceNamespaceOwnership &&
+      access.platformRole === "admin" &&
+      ownerKindRaw === "platform"
         ? "platform"
         : access.activeNamespace
           ? "namespace"
@@ -272,7 +300,10 @@ export async function createAgent(
     const timeoutSeconds = count("timeoutSeconds")
     const verificationTimeoutSeconds = count("verificationTimeoutSeconds")
     const requestedId = String(formData.get("id") ?? "").trim()
-    const customId = requestedId ? resourceId.parse(requestedId) : undefined
+    const customId =
+      !forceNamespaceOwnership && requestedId
+        ? resourceId.parse(requestedId)
+        : undefined
     await mutate("agents", "POST", {
       ...(customId ? { id: customId } : {}),
       name,
@@ -302,6 +333,20 @@ export async function createAgent(
   }
   revalidatePath("/agents")
   redirect("/agents")
+}
+
+export async function createAgent(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  return createAgentAction(formData, false)
+}
+
+export async function createMarketplaceAgent(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  return createAgentAction(formData, true)
 }
 
 export async function deleteAgent(formData: FormData) {

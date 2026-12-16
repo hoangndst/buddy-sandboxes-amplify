@@ -5,7 +5,11 @@ import Link from "next/link"
 import { CaretDownIcon } from "@phosphor-icons/react"
 import type { z } from "zod"
 
-import { createAgent, updateAgent } from "@/app/actions/resources"
+import {
+  createAgent,
+  createMarketplaceAgent,
+  updateAgent,
+} from "@/app/actions/resources"
 import { CredentialSelect } from "@/components/credential-select"
 import { HarnessIcon } from "@/components/harness-icon"
 import { MarkdownField } from "@/components/markdown-field"
@@ -46,15 +50,28 @@ export type AgentFormHarness = {
 }
 
 export type AgentFormAgent = z.infer<typeof agentSchema>
+export type AgentFormInitialValues = Pick<
+  AgentFormAgent,
+  | "name"
+  | "description"
+  | "harnessId"
+  | "systemPrompt"
+  | "maxSteps"
+  | "timeoutSeconds"
+>
 
 export function AgentForm({
   agent,
+  initialValues,
+  marketplaceInstall = false,
   harnesses,
   credentials,
   canManage = false,
   namespace = "",
 }: {
   agent?: AgentFormAgent
+  initialValues?: Partial<AgentFormInitialValues>
+  marketplaceInstall?: boolean
   harnesses: AgentFormHarness[]
   credentials: ProviderCredential[]
   canManage?: boolean
@@ -62,18 +79,28 @@ export function AgentForm({
   namespaceRole?: string
   sharedNamespace?: boolean
 }) {
-  const action = agent ? updateAgent : createAgent
+  const action = agent
+    ? updateAgent
+    : marketplaceInstall
+      ? createMarketplaceAgent
+      : createAgent
   const [state, formAction, pending] = useActionState(action, null)
   const [harnessId, setHarnessId] = useState(
-    agent?.harnessId ?? (canManage ? (harnesses[0]?.id ?? "") : "codex")
+    agent?.harnessId ??
+      initialValues?.harnessId ??
+      (canManage ? (harnesses[0]?.id ?? "") : "codex")
   )
   const [credentialId, setCredentialId] = useState(agent?.credentialId ?? "")
   const [ownerKind, setOwnerKind] = useState(
     agent?.ownerKind ?? (namespace ? "namespace" : "platform")
   )
   const [enabled, setEnabled] = useState(agent?.enabled !== false)
-  const [description, setDescription] = useState(agent?.description ?? "")
-  const [systemPrompt, setSystemPrompt] = useState(agent?.systemPrompt ?? "")
+  const [description, setDescription] = useState(
+    agent?.description ?? initialValues?.description ?? ""
+  )
+  const [systemPrompt, setSystemPrompt] = useState(
+    agent?.systemPrompt ?? initialValues?.systemPrompt ?? ""
+  )
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
   const choices = harnesses.map(
@@ -88,7 +115,9 @@ export function AgentForm({
       item.scope === "namespace"
   )
   const ownerChoices =
-    !agent && canManage && namespace ? ["platform", "namespace"] : []
+    !agent && !marketplaceInstall && canManage && namespace
+      ? ["platform", "namespace"]
+      : []
 
   return (
     <form className="grid grid-cols-1 gap-8" action={formAction}>
@@ -114,7 +143,7 @@ export function AgentForm({
               <Input
                 id="agent-name"
                 name="name"
-                defaultValue={agent?.name}
+                defaultValue={agent?.name ?? initialValues?.name}
                 maxLength={80}
                 required
               />
@@ -131,7 +160,7 @@ export function AgentForm({
                   onCheckedChange={setEnabled}
                 />
               </Field>
-            ) : (
+            ) : marketplaceInstall ? null : (
               <Field>
                 <FieldLabel htmlFor="agent-id">ID (optional)</FieldLabel>
                 <Input id="agent-id" name="id" />
@@ -184,7 +213,7 @@ export function AgentForm({
               <Input
                 id="agent-model"
                 name="modelName"
-                defaultValue={agent?.modelName}
+                defaultValue={agent?.modelName ?? ""}
                 maxLength={200}
                 placeholder="Optional default model"
               />
@@ -305,7 +334,12 @@ export function AgentForm({
                       name={key}
                       type="number"
                       min="1"
-                      defaultValue={agent?.[key]}
+                      defaultValue={
+                        agent?.[key] ??
+                        (key === "verificationTimeoutSeconds"
+                          ? undefined
+                          : initialValues?.[key])
+                      }
                     />
                   </Field>
                 ))}
@@ -335,7 +369,13 @@ export function AgentForm({
           Cancel
         </Button>
         <Button type="submit" disabled={pending || !harnessId}>
-          {pending ? "Saving…" : agent ? "Save changes" : "Create agent"}
+          {pending
+            ? "Saving…"
+            : agent
+              ? "Save changes"
+              : marketplaceInstall
+                ? "Add"
+                : "Create agent"}
         </Button>
       </div>
     </form>

@@ -24,6 +24,7 @@ const labels: Record<string, string> = {
   edit: "Edit",
   executions: "Executions",
   namespace: "Namespace",
+  marketplace: "Marketplace",
   new: "Create",
   overview: "Overview",
   platform: "Platform",
@@ -41,6 +42,8 @@ const labels: Record<string, string> = {
 
 const linkableRoutes = new Set([
   "/agents",
+  "/marketplace",
+  "/marketplace/manage",
   "/credentials",
   "/sandboxes",
   "/tasks",
@@ -83,6 +86,12 @@ export function RouteBreadcrumb() {
   if (override) return <>{override}</>
 
   const segments = pathname.split("/").filter(Boolean)
+  if (
+    segments[0] === "marketplace" &&
+    segments[1] === "manage" &&
+    ["compare", "preview"].includes(segments[2] ?? "")
+  )
+    segments.splice(3)
   const sandbox = sandboxTrail(segments)
   if (sandbox) return sandbox
 
@@ -103,7 +112,11 @@ export function RouteBreadcrumb() {
             segment === "new" && segments[0] === "sandboxes"
               ? "Create sandbox"
               : (labels[segment] ??
-                decodeSegment(segment)
+                decodeSegment(
+                  segments[0] === "marketplace" && index === 1
+                    ? segment.replace(/-[a-f0-9]{8}$/, "")
+                    : segment
+                )
                   .replace(/[-_]+/g, " ")
                   .replace(/\b\w/g, (letter) => letter.toUpperCase()))
           const current = index === segments.length - 1

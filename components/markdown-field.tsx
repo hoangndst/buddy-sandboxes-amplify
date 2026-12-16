@@ -16,16 +16,24 @@ export function MarkdownField({
   rows,
   required,
   name,
+  defaultValue,
+  maxLength,
 }: {
   id: string
   label: string
-  value: string
-  onChange: (value: string) => void
+  value?: string
+  onChange?: (value: string) => void
+  defaultValue?: string
   rows: number
   required?: boolean
   name?: string
+  maxLength?: number
 }) {
   const [mode, setMode] = useState("edit")
+  const [internalValue, setInternalValue] = useState(
+    value ?? defaultValue ?? ""
+  )
+  const currentValue = value ?? internalValue
 
   return (
     <Field className="min-w-0">
@@ -48,9 +56,14 @@ export function MarkdownField({
         <Textarea
           id={id}
           name={name}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
+          value={currentValue}
+          onChange={(event) => {
+            const nextValue = event.target.value
+            if (onChange) onChange(nextValue)
+            else setInternalValue(nextValue)
+          }}
           rows={rows}
+          maxLength={maxLength}
           required={required}
           className="field-sizing-fixed resize-y font-sans text-base leading-6 md:text-sm"
         />
@@ -58,7 +71,10 @@ export function MarkdownField({
       {mode === "preview" ? (
         <Card size="sm" className="min-w-0 sm:max-h-96 sm:overflow-y-auto">
           <CardContent>
-            <MarkdownContent content={value} />
+            <MarkdownContent
+              allowImages={!id.startsWith("listing-")}
+              content={currentValue}
+            />
           </CardContent>
         </Card>
       ) : null}

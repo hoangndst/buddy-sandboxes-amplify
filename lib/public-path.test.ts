@@ -64,6 +64,23 @@ describe("public asset namespace", () => {
     expect(page.headers.get("location")).toBeNull()
   })
 
+  test("serves marketplace pages publicly without widening protected paths", () => {
+    const page = proxy(new NextRequest("http://localhost/marketplace"))
+    const detail = proxy(
+      new NextRequest(
+        "http://localhost/marketplace/architecture-review/install"
+      )
+    )
+    const adjacent = proxy(
+      new NextRequest("http://localhost/marketplace-admin")
+    )
+
+    expect(page.status).toBe(200)
+    expect(detail.status).toBe(200)
+    expect(adjacent.status).toBe(307)
+    expect(adjacent.headers.get("location")).toContain("/login")
+  })
+
   test("sends a signed-out device approval back to login with the code", () => {
     const page = proxy(
       new NextRequest("http://localhost/auth/device?user_code=ABCD2345EFGH")
