@@ -122,17 +122,6 @@ export function ThreadRenameButton({
   )
 }
 
-/** @deprecated Use ThreadRenameButton. Title lives in the breadcrumb. */
-export function ThreadTitle({
-  threadId,
-  title,
-}: {
-  threadId: string
-  title: string
-}) {
-  return <ThreadRenameButton threadId={threadId} title={title} />
-}
-
 export function ThreadControls({
   threadId,
   archived,
