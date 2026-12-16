@@ -1,6 +1,7 @@
 import Link from "next/link"
-import { ChatsCircleIcon } from "@phosphor-icons/react/ssr"
+import { ChatsCircleIcon, PlusIcon } from "@phosphor-icons/react/ssr"
 
+import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -36,12 +37,16 @@ export default async function ThreadsPage() {
   const threads = result.data.threads ?? []
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <h1 className="text-2xl font-medium tracking-tight">Threads</h1>
-        <Button nativeButton={false} render={<Link href="/threads/new" />}>
-          New thread
-        </Button>
-      </header>
+      <PageIntro
+        title="Threads"
+        description="Conversations between you and an agent, tied to a workspace sandbox."
+        action={
+          <Button nativeButton={false} render={<Link href="/threads/new" />}>
+            <PlusIcon data-icon="inline-start" />
+            New thread
+          </Button>
+        }
+      />
       {threads.length === 0 ? (
         <Empty>
           <EmptyHeader>

@@ -97,9 +97,19 @@ export const threadListSchema = z.object({
   total: z.number(),
 })
 
+export const threadTurnSchema = z.object({
+  taskId: z.string(),
+  executionId: text,
+  prompt: z.string(),
+  response: text,
+  status: z.string(),
+  createdAt: text,
+  completedAt: text,
+})
+
 export const threadDetailSchema = z.object({
   thread: threadSchema,
-  turns: z.array(z.record(z.string(), z.unknown())).nullish(),
+  turns: z.array(threadTurnSchema).nullish(),
 })
 
 export const credentialSchema = z.object({
@@ -143,6 +153,11 @@ export const tokenListSchema = z.array(tokenSchema).nullish()
 export const whoamiSchema = z.object({
   user: z.string(),
   namespace: z.string(),
+  activeNamespace: text,
+  activeNamespaceDisplayName: text,
+  activeNamespaceRole: text,
+  ownedNamespaces: count,
+  effectiveMaxOwnedNamespaces: count,
   role: text,
   authMode: text,
   email: text,

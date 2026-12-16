@@ -1,0 +1,58 @@
+import { describe, expect, test } from "bun:test"
+import { NextRequest } from "next/server"
+
+import { config, proxy } from "../proxy"
+
+import { isPublicAssetPath } from "./public-path"
+
+function proxyMatches(pathname: string) {
+  const pattern = config.matcher[0]
+  if (!pattern) throw new Error("proxy matcher is missing")
+  return new RegExp(`^${pattern}$`).test(pathname)
+}
+
+describe("public asset namespace", () => {
+  test("treats /assets files as public and leaves other paths protected", () => {
+    expect(isPublicAssetPath("/assets/buddy.svg")).toBe(true)
+    expect(isPublicAssetPath("/assets/buddy-favicon-32.png")).toBe(true)
+    expect(isPublicAssetPath("/assets/../sandboxes")).toBe(false)
+    expect(isPublicAssetPath("/buddy.svg")).toBe(false)
+    expect(isPublicAssetPath("/sandboxes")).toBe(false)
+    expect(isPublicAssetPath("/assets-private")).toBe(false)
+  })
+
+  test("keeps the proxy matcher on the namespace, not file extensions", () => {
+    expect(config.matcher.join(" ")).not.toMatch(/svg|png|jpe?g|webp|gif/)
+    expect(proxyMatches("/assets/buddy.svg")).toBe(false)
+    expect(proxyMatches("/assets/buddy-favicon-32.png")).toBe(false)
+    expect(proxyMatches("/buddy.svg")).toBe(true)
+    expect(proxyMatches("/sandboxes")).toBe(true)
+    expect(proxyMatches("/login")).toBe(false)
+    expect(proxyMatches("/api/auth/session")).toBe(false)
+  })
+
+  test("serves an asset without a session and redirects a protected page", () => {
+    const asset = proxy(new NextRequest("http://localhost/assets/buddy.svg"))
+    expect(asset.status).toBe(200)
+    expect(asset.headers.get("location")).toBeNull()
+
+    const page = proxy(new NextRequest("http://localhost/sandboxes"))
+    expect(page.status).toBe(307)
+    expect(page.headers.get("location")).toBe(
+      "http://localhost/login?next=%2Fsandboxes"
+    )
+
+    const extension = proxy(new NextRequest("http://localhost/buddy.svg"))
+    expect(extension.status).toBe(307)
+    expect(extension.headers.get("location")).toContain("/login")
+  })
+
+  test("lets a session cookie through to a protected page", () => {
+    const request = new NextRequest("http://localhost/sandboxes", {
+      headers: { cookie: "__Host-buddy_session=present" },
+    })
+    const response = proxy(request)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("location")).toBeNull()
+  })
+})

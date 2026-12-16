@@ -44,6 +44,8 @@ next-env.d.ts
 # agent tooling and instructions stay on this machine
 .cursor/
 .agents/
+.buddy/
+.dev/
 AGENTS.md
 CLAUDE.md
 

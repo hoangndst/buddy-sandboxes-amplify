@@ -1,6 +1,5 @@
-import { CreateNamespaceForm } from "@/components/forms"
+import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Table,
   TableBody,
@@ -17,50 +16,43 @@ export default async function NamespacesPage() {
     buddyParsed("namespaces", namespaceListSchema)
   )
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-medium tracking-tight">Namespaces</h1>
-        {"error" in result ? (
-          <Alert variant="destructive">
-            <AlertTitle>Request failed</AlertTitle>
-            <AlertDescription>{result.error}</AlertDescription>
-          </Alert>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Display</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Members</TableHead>
+    <div className="flex flex-col gap-6">
+      <PageIntro
+        title="Namespace settings"
+        description="Workspaces you belong to, and the role you have in each one. Create another from the sidebar switcher."
+      />
+      {"error" in result ? (
+        <Alert variant="destructive">
+          <AlertTitle>Request failed</AlertTitle>
+          <AlertDescription>{result.error}</AlertDescription>
+        </Alert>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Display</TableHead>
+              <TableHead>Role</TableHead>
+              <TableHead>Members</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {(result.data.items ?? []).map((item) => (
+              <TableRow key={item.name}>
+                <TableCell className="font-mono">{item.name}</TableCell>
+                <TableCell>
+                  {item.displayName || "None"}
+                  {item.isDefault ? " (default)" : ""}
+                </TableCell>
+                <TableCell>{item.role}</TableCell>
+                <TableCell className="tabular-nums">
+                  {item.memberCount ?? "None"}
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(result.data.items ?? []).map((item) => (
-                <TableRow key={item.name}>
-                  <TableCell className="font-mono">{item.name}</TableCell>
-                  <TableCell>
-                    {item.displayName || "None"}
-                    {item.isDefault ? " (default)" : ""}
-                  </TableCell>
-                  <TableCell>{item.role}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {item.memberCount ?? "None"}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>New namespace</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <CreateNamespaceForm />
-        </CardContent>
-      </Card>
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </div>
   )
 }

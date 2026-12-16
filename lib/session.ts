@@ -8,6 +8,7 @@ export type BuddySession = {
   expiresAt?: number
   user?: string
   namespace?: string
+  activeNamespace?: string
   role?: string
 }
 

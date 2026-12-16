@@ -91,7 +91,7 @@ export function CreateSandboxForm() {
             <FieldLabel htmlFor="web">Allow public web egress</FieldLabel>
           </Field>
           <FieldDescription>
-            Cluster-internal traffic and the cloud metadata service stay
+            Internal network traffic and the cloud metadata service stay
             blocked.
           </FieldDescription>
         </FieldSet>
