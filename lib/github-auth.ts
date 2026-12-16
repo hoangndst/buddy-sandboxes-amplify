@@ -5,6 +5,7 @@ const PUBLIC_APP_PREFIXES = [
   "/api/auth",
   "/auth/github",
   "/auth/provisioning",
+  "/invitations",
 ]
 
 export function isPublicAppPath(pathname: string) {

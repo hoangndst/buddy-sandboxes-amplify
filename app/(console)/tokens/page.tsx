@@ -1,89 +1,93 @@
-import { revokeToken } from "@/app/actions/resources"
-import { PageIntro } from "@/components/page-intro"
-import { SubmitButton } from "@/components/submit-button"
+import { TokensPanel, type TokenItem } from "@/components/tokens-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { buddyParsed, load } from "@/lib/buddy"
-import { tokenListSchema } from "@/lib/schemas"
+import { buddy, buddyParsed, load } from "@/lib/buddy"
+import { accountIdentitySchema, tokenListSchema } from "@/lib/schemas"
 
-export default async function TokensPage() {
-  const result = await load(() => buddyParsed("auth/tokens", tokenListSchema))
-  if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
-  }
-  const tokens = result.data ?? []
+export const metadata = { title: "Tokens & sessions" }
+
+function softTokens(raw: unknown): TokenItem[] {
+  const parsed = tokenListSchema.safeParse(raw)
+  if (parsed.success) return parsed.data
+  const list = Array.isArray(raw)
+    ? raw
+    : raw &&
+        typeof raw === "object" &&
+        Array.isArray((raw as { items?: unknown }).items)
+      ? (raw as { items: unknown[] }).items
+      : raw &&
+          typeof raw === "object" &&
+          Array.isArray((raw as { tokens?: unknown }).tokens)
+        ? (raw as { tokens: unknown[] }).tokens
+        : null
+  if (!list) return []
+  return list.flatMap((item) => {
+    if (!item || typeof item !== "object") return []
+    const row = item as Record<string, unknown>
+    if (typeof row.id !== "string" && typeof row.id !== "number") return []
+    return [
+      {
+        id: String(row.id),
+        kind: typeof row.kind === "string" ? row.kind : "session",
+        createdAt:
+          typeof row.createdAt === "string"
+            ? row.createdAt
+            : typeof row.createdAt === "number"
+              ? String(row.createdAt)
+              : "",
+        expiresAt: typeof row.expiresAt === "string" ? row.expiresAt : null,
+        absoluteExpiresAt:
+          typeof row.absoluteExpiresAt === "string"
+            ? row.absoluteExpiresAt
+            : null,
+        lastUsedAt: typeof row.lastUsedAt === "string" ? row.lastUsedAt : null,
+        current: row.current === true,
+        clientLabel:
+          typeof row.clientLabel === "string" ? row.clientLabel : undefined,
+      },
+    ]
+  })
+}
+
+export default async function TokensPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const params = await searchParams
+  const githubLinked =
+    typeof params.githubLinked === "string" ? params.githubLinked : undefined
+  const githubError =
+    typeof params.githubError === "string" ? params.githubError : undefined
+  const [tokens, identity] = await Promise.all([
+    load(async () => softTokens(await buddy("auth/tokens"))),
+    load(() => buddyParsed("auth/whoami", accountIdentitySchema)),
+  ])
   return (
-    <div className="flex flex-col gap-6">
-      <PageIntro
-        title="Tokens and sessions"
-        description="Review API tokens and browser sessions. Revoke credentials you no longer use. Secret values are never returned."
-      />
-      {tokens.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>No tokens</EmptyTitle>
-            <EmptyDescription>
-              This account has no sessions or API tokens to show.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+    <div className="mx-auto w-full max-w-5xl">
+      <header className="mb-8">
+        <h1 className="text-3xl font-medium tracking-tight">
+          Tokens & sessions
+        </h1>
+      </header>
+      {"error" in tokens ? (
+        <Alert variant="destructive">
+          <AlertTitle>Request failed</AlertTitle>
+          <AlertDescription>{tokens.error}</AlertDescription>
+        </Alert>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Kind</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>Expires</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {tokens.map((token) => (
-              <TableRow key={token.id}>
-                <TableCell>
-                  {token.kind}
-                  {token.current ? " (current)" : ""}
-                </TableCell>
-                <TableCell>
-                  {new Date(token.createdAt).toLocaleString()}
-                </TableCell>
-                <TableCell>
-                  {new Date(token.expiresAt).toLocaleString()}
-                </TableCell>
-                <TableCell>
-                  {token.current ? (
-                    <span className="text-xs text-muted-foreground">
-                      Sign out to end this session
-                    </span>
-                  ) : (
-                    <form action={revokeToken}>
-                      <input type="hidden" name="id" value={token.id} />
-                      <SubmitButton variant="outline">Revoke</SubmitButton>
-                    </form>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <TokensPanel
+          tokens={tokens.data}
+          externalIdentities={
+            "error" in identity
+              ? null
+              : (identity.data.externalIdentities ?? []).map((item) => ({
+                  provider: item.provider,
+                  login: item.login,
+                }))
+          }
+          githubLinked={githubLinked}
+          githubError={githubError}
+        />
       )}
     </div>
   )

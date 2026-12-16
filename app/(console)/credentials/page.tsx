@@ -1,111 +1,38 @@
-import Image from "next/image"
-
-import { deleteCredential } from "@/app/actions/resources"
-import { CredentialForm, GitCredentialForm } from "@/components/forms"
-import { PageIntro } from "@/components/page-intro"
+import { CredentialsConsole } from "@/components/credentials-console"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { SubmitButton } from "@/components/submit-button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
-import { credentialListSchema } from "@/lib/schemas"
+import { credentialListSchema, whoamiSchema } from "@/lib/schemas"
+
+export const metadata = { title: "Credentials" }
 
 export default async function CredentialsPage() {
-  const result = await load(() =>
-    buddyParsed("credentials", credentialListSchema)
-  )
+  const [result, identity] = await Promise.all([
+    load(() => buddyParsed("credentials", credentialListSchema)),
+    load(() => buddyParsed("auth/whoami", whoamiSchema)),
+  ])
+  const role =
+    "data" in identity
+      ? (identity.data.activeNamespaceRole ?? "member")
+      : "member"
+  const platformAdmin =
+    "data" in identity ? identity.data.role === "admin" : false
+  const canManage = platformAdmin || role === "owner" || role === "admin"
   return (
-    <div className="flex flex-col gap-6">
-      <PageIntro
-        title="Credentials"
-        description="Model provider and Git credentials for this workspace. Secret values are write-only."
-      />
-      <Card>
-        <CardHeader>
-          <CardTitle>Provider credentials</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {"error" in result ? (
-            <Alert variant="destructive">
-              <AlertTitle>Request failed</AlertTitle>
-              <AlertDescription>{result.error}</AlertDescription>
-            </Alert>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Service</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Scope</TableHead>
-                  <TableHead>Model</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(result.data.items ?? []).map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <span className="flex items-center gap-2">
-                        <ServiceMark service={item.service} />
-                        {item.service}
-                      </span>
-                    </TableCell>
-                    <TableCell>{item.name || "None"}</TableCell>
-                    <TableCell>{item.scope}</TableCell>
-                    <TableCell>{item.defaultModel || "None"}</TableCell>
-                    <TableCell>
-                      <form action={deleteCredential}>
-                        <input type="hidden" name="id" value={item.id} />
-                        <SubmitButton variant="outline">Delete</SubmitButton>
-                      </form>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Add provider credential</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CredentialForm />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Git credential</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <GitCredentialForm />
-          </CardContent>
-        </Card>
-      </div>
+    <div className="mx-auto w-full max-w-7xl">
+      <header className="mb-8">
+        <h1 className="text-3xl font-medium tracking-tight">Credentials</h1>
+      </header>
+      {"error" in result ? (
+        <Alert variant="destructive">
+          <AlertTitle>Request failed</AlertTitle>
+          <AlertDescription>{result.error}</AlertDescription>
+        </Alert>
+      ) : (
+        <CredentialsConsole
+          items={result.data.items ?? []}
+          canManageNamespace={canManage}
+        />
+      )}
     </div>
   )
-}
-
-function ServiceMark({ service }: { service: string }) {
-  const src =
-    service === "openai"
-      ? "/assets/openai.svg"
-      : service === "anthropic"
-        ? "/assets/claude.svg"
-        : service === "github"
-          ? "/assets/github.svg"
-          : service === "codex"
-            ? "/assets/codex.svg"
-            : null
-  if (!src) return null
-  return <Image src={src} alt="" width={16} height={16} unoptimized />
 }

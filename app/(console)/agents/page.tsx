@@ -1,94 +1,47 @@
-import Link from "next/link"
-import { PlusIcon, RobotIcon } from "@phosphor-icons/react/ssr"
-
-import { PageIntro } from "@/components/page-intro"
+import { AgentsConsole } from "@/components/agents-console"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
-import { agentListSchema } from "@/lib/schemas"
-import { statusVariant } from "@/lib/status"
+import { agentListSchema, whoamiSchema } from "@/lib/schemas"
+
+export const metadata = { title: "Agents" }
 
 export default async function AgentsPage() {
-  const result = await load(() => buddyParsed("agents", agentListSchema))
+  const [result, identity] = await Promise.all([
+    load(() => buddyParsed("agents", agentListSchema)),
+    load(() => buddyParsed("auth/whoami", whoamiSchema)),
+  ])
   if ("error" in result) {
     return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
+      <div className="mx-auto grid w-full max-w-7xl gap-4">
+        <Alert variant="destructive">
+          <AlertTitle>Request failed</AlertTitle>
+          <AlertDescription>{result.error}</AlertDescription>
+        </Alert>
+        <form action="/agents">
+          <button
+            type="submit"
+            className="inline-flex h-8 items-center rounded-none border border-input px-3 text-xs"
+          >
+            Retry loading agents
+          </button>
+        </form>
+      </div>
     )
   }
-  const agents = result.data.agents ?? []
+  const current = "data" in identity ? identity.data : null
+  const canManage = current?.role === "admin"
+  const namespace = current?.activeNamespace || current?.namespace || ""
+  const namespaceRole = current?.activeNamespaceRole ?? "member"
+  const canManageNamespace =
+    canManage || namespaceRole === "owner" || namespaceRole === "admin"
   return (
-    <div className="flex flex-col gap-6">
-      <PageIntro
-        title="Agents"
-        description="Harness profiles: which model and credential a task uses."
-        action={
-          <Button nativeButton={false} render={<Link href="/agents/new" />}>
-            <PlusIcon data-icon="inline-start" />
-            New agent
-          </Button>
-        }
+    <div className="mx-auto w-full max-w-7xl">
+      <AgentsConsole
+        agents={result.data.agents ?? []}
+        canManage={canManage}
+        canManageNamespace={canManageNamespace}
+        namespace={namespace}
       />
-      {agents.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <RobotIcon />
-            </EmptyMedia>
-            <EmptyTitle>No agents yet</EmptyTitle>
-            <EmptyDescription>
-              An agent pairs a harness, a model, and a credential.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Harness</TableHead>
-              <TableHead>Model</TableHead>
-              <TableHead>State</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {agents.map((agent) => (
-              <TableRow key={agent.id}>
-                <TableCell className="font-medium">{agent.name}</TableCell>
-                <TableCell>{agent.harnessId}</TableCell>
-                <TableCell>{agent.modelName}</TableCell>
-                <TableCell>
-                  <Badge
-                    variant={statusVariant(
-                      agent.enabled ? "enabled" : "disabled"
-                    )}
-                  >
-                    {agent.enabled ? "Enabled" : "Disabled"}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
     </div>
   )
 }

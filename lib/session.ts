@@ -37,4 +37,10 @@ export async function getSession() {
   return getIronSession<BuddySession>(await cookies(), options())
 }
 
+export function sessionIsCurrent(session: BuddySession) {
+  return Boolean(
+    session.token && session.expiresAt && session.expiresAt > Date.now()
+  )
+}
+
 export { buddyOrigin } from "@/lib/origin"

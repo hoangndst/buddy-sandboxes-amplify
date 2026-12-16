@@ -1,9 +1,12 @@
 import { CreateAgentForm } from "@/components/forms"
-import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { buddyParsed, load } from "@/lib/buddy"
 import { builtinHarnessChoices, choiceLabel } from "@/lib/form-choices"
-import { harnessListSchema, whoamiSchema } from "@/lib/schemas"
+import {
+  credentialListSchema,
+  harnessListSchema,
+  whoamiSchema,
+} from "@/lib/schemas"
 
 export default async function NewAgentPage() {
   const identity = await load(() => buddyParsed("auth/whoami", whoamiSchema))
@@ -15,8 +18,11 @@ export default async function NewAgentPage() {
       </Alert>
     )
   }
+  const canManage = identity.data.role === "admin"
+  const namespace =
+    identity.data.activeNamespace || identity.data.namespace || ""
   let harnesses = builtinHarnessChoices
-  if (identity.data.role === "admin") {
+  if (canManage) {
     const listed = await load(() =>
       buddyParsed("admin/harnesses", harnessListSchema)
     )
@@ -32,13 +38,35 @@ export default async function NewAgentPage() {
       }
     }
   }
+  const credentialsResult = await load(() =>
+    buddyParsed("credentials", credentialListSchema)
+  )
+  const credentials =
+    "data" in credentialsResult
+      ? (credentialsResult.data.items ?? []).flatMap((item) =>
+          item.id
+            ? [
+                {
+                  id: item.id,
+                  service: item.service,
+                  name: item.name,
+                  scope: item.scope,
+                },
+              ]
+            : []
+        )
+      : []
   return (
-    <div className="flex w-full max-w-lg flex-col gap-8">
-      <PageIntro
-        title="New agent"
-        description="Name the agent, then choose the runtime it uses."
+    <div className="mx-auto w-full max-w-3xl">
+      <header className="mb-8">
+        <h1 className="text-3xl font-medium tracking-tight">Create agent</h1>
+      </header>
+      <CreateAgentForm
+        harnesses={harnesses}
+        credentials={credentials}
+        canManage={canManage}
+        namespace={namespace}
       />
-      <CreateAgentForm harnesses={harnesses} />
     </div>
   )
 }

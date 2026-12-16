@@ -4,7 +4,8 @@ export function statusVariant(value?: string) {
     normalized === "running" ||
     normalized === "succeeded" ||
     normalized === "ready" ||
-    normalized === "enabled"
+    normalized === "enabled" ||
+    normalized === "active"
   ) {
     return "secondary" as const
   }
