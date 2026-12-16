@@ -94,7 +94,11 @@ export default async function ThreadPage({
             archived={archived}
             title={displayTitle}
           />
-          <Button nativeButton={false} variant="outline" render={<Link href="/threads" />}>
+          <Button
+            nativeButton={false}
+            variant="outline"
+            render={<Link href="/threads" />}
+          >
             <ArrowLeftIcon data-icon="inline-start" />
             Threads
           </Button>
@@ -103,7 +107,10 @@ export default async function ThreadPage({
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="flex min-w-0 flex-col gap-8">
           <section aria-labelledby="thread-rename-heading">
-            <h2 id="thread-rename-heading" className="mb-4 text-base font-medium">
+            <h2
+              id="thread-rename-heading"
+              className="mb-4 text-base font-medium"
+            >
               Title
             </h2>
             <ThreadRename threadId={thread.id} title={thread.title} />
@@ -120,7 +127,10 @@ export default async function ThreadPage({
             </section>
           )}
           <section aria-labelledby="thread-turns-heading">
-            <h2 id="thread-turns-heading" className="mb-4 text-base font-medium">
+            <h2
+              id="thread-turns-heading"
+              className="mb-4 text-base font-medium"
+            >
               Turns
             </h2>
             {items.length === 0 ? (

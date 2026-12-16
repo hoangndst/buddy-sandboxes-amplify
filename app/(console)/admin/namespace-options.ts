@@ -19,7 +19,9 @@ export async function adminNamespaces() {
   }
   if (identity.data.role !== "admin") redirect("/")
 
-  const users = await load(() => buddyParsed("admin/users", adminUserListSchema))
+  const users = await load(() =>
+    buddyParsed("admin/users", adminUserListSchema)
+  )
   const names = new Map<string, string>()
   const sandboxUsers = new Map<string, string>()
   if ("data" in users) {
@@ -36,7 +38,9 @@ export async function adminNamespaces() {
     }
   }
   const active =
-    identity.data.activeNamespace?.trim() || identity.data.namespace?.trim() || ""
+    identity.data.activeNamespace?.trim() ||
+    identity.data.namespace?.trim() ||
+    ""
   if (active && !names.has(active)) {
     const activeLabel =
       identity.data.activeNamespaceDisplayName?.trim() || active

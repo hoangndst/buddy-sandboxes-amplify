@@ -331,29 +331,27 @@ export default async function NamespacesPage() {
                 </TableHeader>
                 <TableBody>
                   {pending.map((item) => (
-                      <TableRow key={item.id}>
-                        <TableCell className="whitespace-normal">
-                          <div className="flex flex-col gap-1">
-                            <span className="break-all">
-                              {item.invitedEmail}
-                            </span>
-                            <span className="text-muted-foreground">
-                              Expires {formatWhen(item.expiresAt)}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell>{roleLabel(item.role)}</TableCell>
-                        <TableCell className="whitespace-normal">
-                          <NamespaceConfirm
-                            action={revokeInvitation}
-                            fields={{ namespace, invitationId: item.id }}
-                            title="Revoke invitation?"
-                            description={`${item.invitedEmail} can no longer use this invitation to join ${label}.`}
-                            confirm="Revoke invitation"
-                            trigger="Revoke"
-                          />
-                        </TableCell>
-                      </TableRow>
+                    <TableRow key={item.id}>
+                      <TableCell className="whitespace-normal">
+                        <div className="flex flex-col gap-1">
+                          <span className="break-all">{item.invitedEmail}</span>
+                          <span className="text-muted-foreground">
+                            Expires {formatWhen(item.expiresAt)}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>{roleLabel(item.role)}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        <NamespaceConfirm
+                          action={revokeInvitation}
+                          fields={{ namespace, invitationId: item.id }}
+                          title="Revoke invitation?"
+                          description={`${item.invitedEmail} can no longer use this invitation to join ${label}.`}
+                          confirm="Revoke invitation"
+                          trigger="Revoke"
+                        />
+                      </TableCell>
+                    </TableRow>
                   ))}
                 </TableBody>
               </Table>

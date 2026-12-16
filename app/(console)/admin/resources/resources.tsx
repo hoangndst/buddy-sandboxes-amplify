@@ -3,10 +3,7 @@
 import { useRouter } from "next/navigation"
 import { ArrowClockwiseIcon } from "@phosphor-icons/react"
 
-import {
-  AgentsConsole,
-  type AgentRow,
-} from "@/components/agents-console"
+import { AgentsConsole, type AgentRow } from "@/components/agents-console"
 import { TasksConsole, type TaskRow } from "@/components/tasks-console"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -62,9 +59,7 @@ export function Resources({
     const params = new URLSearchParams()
     if (next !== "sandboxes") params.set("tab", next)
     if (scope && scope !== "*") params.set("namespace", scope)
-    router.push(
-      params.size ? `/admin/resources?${params}` : "/admin/resources"
-    )
+    router.push(params.size ? `/admin/resources?${params}` : "/admin/resources")
   }
 
   return (
@@ -136,13 +131,11 @@ export function Resources({
                 {sandboxes.map((item) => (
                   <TableRow key={`${item.namespace ?? ""}-${item.name}`}>
                     <TableCell className="font-medium">{item.name}</TableCell>
-                    <TableCell className="max-w-80 whitespace-normal wrap-anywhere">
+                    <TableCell className="max-w-80 wrap-anywhere whitespace-normal">
                       {item.image?.trim() || "None"}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant={statusVariant(item.phase ?? undefined)}
-                      >
+                      <Badge variant={statusVariant(item.phase ?? undefined)}>
                         {item.phase?.trim() || "Unknown"}
                       </Badge>
                     </TableCell>

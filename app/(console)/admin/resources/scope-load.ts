@@ -31,9 +31,7 @@ export async function loadScopedAgents(
   if (namespaces.length === 0) return { data: [] }
   const results = await Promise.all(
     namespaces.map((name) =>
-      load(() =>
-        buddyParsed("agents", agentListSchema, namespaceHeader(name))
-      )
+      load(() => buddyParsed("agents", agentListSchema, namespaceHeader(name)))
     )
   )
   if (results.every((item) => "error" in item)) {
