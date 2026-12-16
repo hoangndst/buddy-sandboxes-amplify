@@ -1,18 +1,8 @@
-import Link from "next/link"
 import { notFound } from "next/navigation"
 
-import { sandboxAction } from "@/app/actions/resources"
-import { SubmitButton } from "@/components/submit-button"
+import { SandboxDetail } from "@/components/sandbox-detail"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Empty,
@@ -20,30 +10,36 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { buddy, buddyParsed, load } from "@/lib/buddy"
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
-import { fileListSchema, sandboxSchema } from "@/lib/schemas"
+import { canSuspendSandbox } from "@/lib/sandbox"
+import { sandboxSchema } from "@/lib/schemas"
 import { statusVariant } from "@/lib/status"
+
+function when(value?: string | null) {
+  if (!value) return undefined
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
+function rows(entries: Array<[string, string | undefined | null]>) {
+  return entries.filter((entry): entry is [string, string] => Boolean(entry[1]))
+}
 
 export default async function SandboxPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ name: string }>
+  searchParams: Promise<{ tab?: string }>
 }) {
   const { name } = await params
+  const query = await searchParams
   const parsed = sandboxName.safeParse(name)
   if (!parsed.success) notFound()
-  const encoded = encodeURIComponent(parsed.data)
   const result = await load(() =>
-    buddyParsed(`sandboxes/${encoded}`, sandboxSchema)
+    buddyParsed(`sandboxes/${encodeURIComponent(parsed.data)}`, sandboxSchema)
   )
   if ("error" in result) {
     return (
@@ -54,80 +50,206 @@ export default async function SandboxPage({
     )
   }
   const sandbox = result.data
-  const files = await load(() =>
-    buddyParsed(`sandboxes/${encoded}/files`, fileListSchema)
-  )
-  const logs = await load(() =>
-    buddy(`sandboxes/${encoded}/logs?tailLines=200`)
-  )
-  const logText =
-    "error" in logs
-      ? logs.error
-      : typeof logs.data === "string"
-        ? logs.data
-        : JSON.stringify(logs.data, null, 2)
-  const rows = [
-    ["Phase", sandbox.phase],
-    ["Image", sandbox.image],
+  const readOnly =
+    sandbox.effectiveWorkspace?.readOnly ??
+    Boolean(sandbox.workspace?.persistentVolumeClaim?.readOnly)
+  const mountPath =
+    sandbox.effectiveWorkspace?.mountPath ??
+    sandbox.workspace?.mountPath ??
+    "/workspace"
+  const credential = sandbox.credentialName
+    ? sandbox.credentialService
+      ? `${sandbox.credentialName} (${sandbox.credentialService})`
+      : sandbox.credentialName
+    : sandbox.credentialId
+  const network = sandbox.network
+  const detailRows = rows([
+    ["Container image", sandbox.image],
     ["Namespace", sandbox.namespace],
+    ["Provider credential", credential],
+    ["Created", when(sandbox.createdAt)],
+    ["Started", when(sandbox.startTime)],
     ["Pod", sandbox.podName],
-    ["Runtime", sandbox.runtimeClassName],
-    ["Suspension", sandbox.suspensionPhase],
-    ["Failure", sandbox.failureReason],
-    ["Details", sandbox.failureMessage],
-  ].filter((entry): entry is [string, string] => Boolean(entry[1]))
+    ["Pod address", sandbox.podIP],
+    ["Failure reason", sandbox.failureReason],
+    ["Failure details", sandbox.failureMessage],
+  ])
+  const workspaceRows = rows([
+    [
+      "Storage",
+      sandbox.workspaceRef
+        ? "Referenced persistent workspace"
+        : sandbox.workspace
+          ? sandbox.workspace.ephemeral
+            ? "Ephemeral"
+            : "Persistent"
+          : "Default",
+    ],
+    ["Workspace reference", sandbox.workspaceRef],
+    ["Mount path", mountPath],
+    ["Access", readOnly ? "Read only" : undefined],
+    ["Repository", sandbox.workspace?.git?.url],
+    ["Revision", sandbox.workspace?.git?.revision],
+    ["Repository subpath", sandbox.workspace?.git?.subpath],
+    [
+      "Volume claim",
+      sandbox.workspace?.persistentVolumeClaim
+        ? `${sandbox.workspace.persistentVolumeClaim.claimName}${sandbox.workspace.persistentVolumeClaim.readOnly ? " (read only)" : ""}`
+        : undefined,
+    ],
+  ])
+  const runtimeRows = rows([
+    ["Runtime class", sandbox.runtimeClassName ?? "Default"],
+    [
+      "Process namespace",
+      sandbox.shareProcessNamespace === undefined
+        ? undefined
+        : sandbox.shareProcessNamespace
+          ? "Shared"
+          : "Isolated",
+    ],
+    [
+      "Suspension",
+      sandbox.suspensionPhase || (sandbox.suspend ? "Suspended" : "Active"),
+    ],
+    [
+      "Web access",
+      network?.allowInternetWeb === undefined
+        ? undefined
+        : network.allowInternetWeb
+          ? "Allowed"
+          : "Blocked",
+    ],
+    [
+      "DNS",
+      network?.allowDNS === undefined
+        ? undefined
+        : network.allowDNS
+          ? "Allowed"
+          : "Blocked",
+    ],
+    [
+      "Internal network",
+      network?.blockClusterInternal === undefined
+        ? undefined
+        : network.blockClusterInternal
+          ? "Blocked"
+          : "Allowed",
+    ],
+    [
+      "Metadata service",
+      network?.blockMetadataService === undefined
+        ? undefined
+        : network.blockMetadataService
+          ? "Blocked"
+          : "Allowed",
+    ],
+    ["Allowed domains", network?.allowedDomains?.join(", ")],
+    [
+      "MCP servers",
+      sandbox.mcpServers
+        ?.map((server) => server.name)
+        .filter((value): value is string => Boolean(value))
+        .join(", "),
+    ],
+  ])
+  const labels = Object.entries(sandbox.labels ?? {})
+  const tab =
+    query.tab === "runtime" ||
+    query.tab === "workspace" ||
+    query.tab === "sessions" ||
+    query.tab === "configuration"
+      ? query.tab
+      : "overview"
+
   return (
-    <div className="flex flex-col gap-6">
-      <Breadcrumb>
-        <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbLink render={<Link href="/sandboxes" />}>
-              Sandboxes
-            </BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem>
-            <BreadcrumbPage>{sandbox.name}</BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-medium tracking-tight">
+    <div className="mx-auto w-full max-w-7xl">
+      <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-3xl font-medium tracking-tight">
             {sandbox.name}
           </h1>
-          <Badge variant={statusVariant(sandbox.phase)}>
-            {sandbox.phase || "Unknown"}
-          </Badge>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Sandbox environment
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <form action={sandboxAction}>
-            <input type="hidden" name="name" value={sandbox.name} />
-            <input type="hidden" name="action" value="suspend" />
-            <SubmitButton variant="outline">Suspend</SubmitButton>
-          </form>
-          <form action={sandboxAction}>
-            <input type="hidden" name="name" value={sandbox.name} />
-            <input type="hidden" name="action" value="resume" />
-            <SubmitButton variant="outline">Resume</SubmitButton>
-          </form>
-          <form action={sandboxAction}>
-            <input type="hidden" name="name" value={sandbox.name} />
-            <input type="hidden" name="action" value="delete" />
-            <SubmitButton variant="destructive">Delete</SubmitButton>
-          </form>
-        </div>
+        <Badge variant={statusVariant(sandbox.phase)}>
+          {sandbox.phase || "Unknown"}
+        </Badge>
       </header>
-      <Card>
-        <CardHeader>
-          <CardTitle>Details</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <SandboxDetail
+        name={sandbox.name}
+        phase={sandbox.phase}
+        suspend={sandbox.suspend}
+        suspensionPhase={sandbox.suspensionPhase}
+        canSuspend={canSuspendSandbox(sandbox)}
+        running={sandbox.phase?.toLowerCase() === "running"}
+        mountPath={mountPath}
+        readOnly={readOnly}
+        initialTab={tab}
+        overview={<DetailTable title="Environment details" rows={detailRows} />}
+        configuration={
+          <div className="flex flex-col gap-6">
+            <DetailTable title="Workspace" rows={workspaceRows} />
+            <DetailTable title="Runtime and network" rows={runtimeRows} />
+            <Card>
+              <CardHeader>
+                <CardTitle>Labels</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {labels.length === 0 ? (
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyTitle>No labels</EmptyTitle>
+                      <EmptyDescription>
+                        This sandbox has no reported labels.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  <Table>
+                    <TableBody>
+                      {labels.map(([key, value]) => (
+                        <TableRow key={key}>
+                          <TableCell className="w-48 text-muted-foreground">
+                            {key}
+                          </TableCell>
+                          <TableCell className="break-all">{value}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        }
+      />
+    </div>
+  )
+}
+
+function DetailTable({
+  title,
+  rows: entries,
+}: {
+  title: string
+  rows: Array<[string, string]>
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {entries.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing reported.</p>
+        ) : (
           <Table>
             <TableBody>
-              {rows.map(([label, value]) => (
+              {entries.map(([label, value]) => (
                 <TableRow key={label}>
-                  <TableCell className="w-40 text-muted-foreground">
+                  <TableCell className="w-48 text-muted-foreground">
                     {label}
                   </TableCell>
                   <TableCell className="break-all">{value}</TableCell>
@@ -135,59 +257,8 @@ export default async function SandboxPage({
               ))}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Workspace files</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {"error" in files ? (
-            <Alert variant="destructive">
-              <AlertTitle>Request failed</AlertTitle>
-              <AlertDescription>{files.error}</AlertDescription>
-            </Alert>
-          ) : (files.data.entries ?? []).length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>No files yet</EmptyTitle>
-                <EmptyDescription>
-                  The workspace is empty until a task writes into it.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Path</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Size</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(files.data.entries ?? []).map((entry) => (
-                  <TableRow key={entry.path}>
-                    <TableCell className="font-mono">{entry.path}</TableCell>
-                    <TableCell>{entry.type}</TableCell>
-                    <TableCell className="tabular-nums">{entry.size}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Logs</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <pre className="max-h-96 overflow-auto font-mono text-xs whitespace-pre-wrap">
-            {logText || "No log lines."}
-          </pre>
-        </CardContent>
-      </Card>
-    </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }

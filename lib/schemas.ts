@@ -9,12 +9,63 @@ export const sandboxSchema = z.object({
   image: text,
   namespace: text,
   createdAt: text,
+  startTime: text,
+  completionTime: text,
   failureReason: text,
   failureMessage: text,
   podName: text,
+  podIP: text,
   suspensionPhase: text,
   suspend: z.boolean().optional(),
   runtimeClassName: text,
+  shareProcessNamespace: z.boolean().optional(),
+  credentialId: text,
+  credentialName: text,
+  credentialService: text,
+  workspaceRef: text,
+  effectiveWorkspace: z
+    .object({
+      mountPath: z.string(),
+      readOnly: z.boolean().optional(),
+    })
+    .nullish(),
+  workspace: z
+    .object({
+      ephemeral: z.boolean().optional(),
+      mountPath: text,
+      git: z
+        .object({
+          url: text,
+          revision: text,
+          subpath: text,
+        })
+        .nullish(),
+      persistentVolumeClaim: z
+        .object({
+          claimName: z.string(),
+          readOnly: z.boolean().optional(),
+        })
+        .nullish(),
+    })
+    .nullish(),
+  network: z
+    .object({
+      allowInternetWeb: z.boolean().optional(),
+      allowDNS: z.boolean().optional(),
+      blockClusterInternal: z.boolean().optional(),
+      blockMetadataService: z.boolean().optional(),
+      allowedDomains: z.array(z.string()).nullish(),
+    })
+    .nullish(),
+  mcpServers: z
+    .array(
+      z.object({
+        name: text,
+        image: text,
+      })
+    )
+    .nullish(),
+  labels: z.record(z.string(), z.string()).nullish(),
 })
 
 export const sandboxListSchema = z.object({
@@ -175,6 +226,19 @@ export const fileEntrySchema = z.object({
   size: z.number(),
   mode: z.string(),
   modTime: z.string(),
+})
+
+export const sessionSchema = z.object({
+  id: z.string(),
+  command: z.array(z.string()).nullish(),
+  state: text,
+  workingDir: text,
+  createdAt: text,
+  exitCode: count,
+})
+
+export const sessionListSchema = z.object({
+  sessions: z.array(sessionSchema).nullish(),
 })
 
 export const fileListSchema = z.object({

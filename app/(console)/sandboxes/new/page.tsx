@@ -1,14 +1,32 @@
-import { CreateSandboxForm } from "@/components/forms"
-import { PageIntro } from "@/components/page-intro"
+import { CreateSandboxForm } from "@/components/create-sandbox-form"
+import { buddyParsed, load } from "@/lib/buddy"
+import { credentialListSchema } from "@/lib/schemas"
 
-export default function NewSandboxPage() {
+export default async function NewSandboxPage() {
+  const listed = await load(() =>
+    buddyParsed("credentials", credentialListSchema)
+  )
+  const credentials =
+    "data" in listed
+      ? (listed.data.items ?? []).flatMap((item) =>
+          item.id
+            ? [
+                {
+                  id: item.id,
+                  service: item.service,
+                  name: item.name,
+                  scope: item.scope,
+                },
+              ]
+            : []
+        )
+      : []
   return (
-    <div className="flex max-w-xl flex-col gap-6">
-      <PageIntro
-        title="New sandbox"
-        description="Isolated workspace. Metadata access and internal network traffic stay blocked."
-      />
-      <CreateSandboxForm />
+    <div className="mx-auto w-full max-w-3xl">
+      <header className="mb-8">
+        <h1 className="text-3xl font-medium tracking-tight">Create sandbox</h1>
+      </header>
+      <CreateSandboxForm credentials={credentials} />
     </div>
   )
 }
