@@ -28,13 +28,21 @@ describe("public asset namespace", () => {
     expect(proxyMatches("/buddy.svg")).toBe(true)
     expect(proxyMatches("/sandboxes")).toBe(true)
     expect(proxyMatches("/login")).toBe(false)
-    expect(proxyMatches("/api/auth/session")).toBe(false)
+    expect(proxyMatches("/api/auth/github/start")).toBe(false)
+    expect(proxyMatches("/auth/github/callback")).toBe(false)
+    expect(proxyMatches("/auth/provisioning")).toBe(false)
   })
 
   test("serves an asset without a session and redirects a protected page", () => {
     const asset = proxy(new NextRequest("http://localhost/assets/buddy.svg"))
     expect(asset.status).toBe(200)
     expect(asset.headers.get("location")).toBeNull()
+
+    const callback = proxy(
+      new NextRequest("http://localhost/auth/github/callback")
+    )
+    expect(callback.status).toBe(200)
+    expect(callback.headers.get("location")).toBeNull()
 
     const page = proxy(new NextRequest("http://localhost/sandboxes"))
     expect(page.status).toBe(307)

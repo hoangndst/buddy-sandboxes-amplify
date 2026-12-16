@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { isPublicAppPath } from "./lib/github-auth"
 import { isPublicAssetPath } from "./lib/public-path"
 
 export function proxy(request: NextRequest) {
-  if (isPublicAssetPath(request.nextUrl.pathname)) {
+  const pathname = request.nextUrl.pathname
+  if (isPublicAssetPath(pathname) || isPublicAppPath(pathname)) {
     return NextResponse.next()
   }
   const hasSession =
@@ -19,6 +21,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|login|api/auth|assets/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|login|api/auth|auth/github|auth/provisioning|assets/).*)",
   ],
 }
