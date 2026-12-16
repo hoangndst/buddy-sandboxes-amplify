@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
-import { buddy, BuddyError } from "@/lib/buddy"
+import { buddy, buddyParsed, BuddyError } from "@/lib/buddy"
 import { resourceId, sandboxName } from "@/lib/names"
+import { threadSchema } from "@/lib/schemas"
 
 function failure(error: unknown): { error: string } {
   if (error instanceof BuddyError) return { error: error.message }
@@ -163,10 +164,53 @@ export async function createThread(
       .optional()
       .parse(String(formData.get("title") ?? "") || undefined)
     const workspaceName = optionalName(formData.get("workspaceName"))
-    await mutate("threads", "POST", { agentId, title, workspaceName })
+    const created = await buddyParsed("threads", threadSchema, {
+      method: "POST",
+      body: JSON.stringify({ agentId, title, workspaceName }),
+    })
+    revalidatePath("/threads")
+    redirect(`/threads/${created.id}`)
   } catch (error) {
     return failure(error)
   }
+}
+
+export async function replyToThread(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  const threadId = resourceId.safeParse(formData.get("threadId"))
+  if (!threadId.success) return { error: "Invalid thread" }
+  try {
+    const prompt = z
+      .string()
+      .trim()
+      .min(1)
+      .max(20000)
+      .parse(formData.get("prompt"))
+    await buddy("tasks", {
+      method: "POST",
+      headers: { "idempotency-key": crypto.randomUUID() },
+      body: JSON.stringify({ prompt, threadId: threadId.data }),
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath(`/threads/${threadId.data}`)
+  return null
+}
+
+export async function archiveThread(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await mutate(`threads/${encodeURIComponent(id)}`, "PATCH", {
+    status: "archived",
+  })
+  revalidatePath(`/threads/${id}`)
+}
+
+export async function deleteThread(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await mutate(`threads/${encodeURIComponent(id)}`, "DELETE")
   revalidatePath("/threads")
   redirect("/threads")
 }

@@ -18,6 +18,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
+import { ThreadComposer, ThreadControls } from "@/components/thread-panel"
 import { buddyParsed, load } from "@/lib/buddy"
 import { resourceId } from "@/lib/names"
 import { threadDetailSchema } from "@/lib/schemas"
@@ -69,8 +70,16 @@ export default async function ThreadPage({
         </Badge>
       </header>
       <p className="text-sm text-muted-foreground">
-        Workspace {thread.workspaceName}. Agent {thread.agentName || "unnamed"}.
+        Workspace {thread.workspaceName || "none"}. Agent{" "}
+        {thread.agentName || "unnamed"}.
       </p>
+      <ThreadControls
+        threadId={thread.id}
+        archived={thread.status === "archived"}
+      />
+      {thread.status === "archived" ? null : (
+        <ThreadComposer threadId={thread.id} />
+      )}
       {items.length === 0 ? (
         <Empty>
           <EmptyHeader>
