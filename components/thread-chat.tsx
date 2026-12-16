@@ -257,8 +257,8 @@ export function ThreadChat({
 
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="flex w-full shrink-0 items-center justify-between gap-3 border-b py-2">
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex w-full shrink-0 items-center justify-between gap-3 border-b pb-3">
           <div className="min-w-0 flex-1">{header}</div>
           <Sheet>
             <SheetTrigger
@@ -279,7 +279,7 @@ export function ThreadChat({
               <SheetHeader className="border-b">
                 <SheetTitle>Thread details</SheetTitle>
                 <SheetDescription>
-                  Metadata and thread actions.
+                  Rename, metadata, and thread actions.
                 </SheetDescription>
               </SheetHeader>
               <div className="p-4">{details}</div>
@@ -326,7 +326,7 @@ export function ThreadChat({
               )}
             </Empty>
           ) : (
-            <MessageScroller className="absolute inset-0 h-full min-h-0">
+            <MessageScroller className="h-full min-h-0">
               <MessageScrollerViewport className="h-full">
                 <MessageScrollerContent
                   aria-busy={Boolean(busyTurn)}

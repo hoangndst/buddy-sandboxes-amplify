@@ -530,7 +530,7 @@ function ConsoleMain({ children }: { children: React.ReactNode }) {
         tabIndex={-1}
         className={
           fullWidth
-            ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
+            ? "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
             : "mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-4 py-6 lg:px-8 2xl:px-10"
         }
       >

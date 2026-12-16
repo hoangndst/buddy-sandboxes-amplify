@@ -58,7 +58,7 @@ export default async function ThreadPage({
   ].filter((entry): entry is [string, string] => Boolean(entry[1]))
 
   return (
-    <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden px-3 pt-2 pb-3 sm:px-4 lg:px-6">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <h1 className="sr-only">{displayTitle}</h1>
       <ThreadDetailBreadcrumb label={displayTitle} />
       <ThreadChat
@@ -69,22 +69,27 @@ export default async function ThreadPage({
         header={
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <StatusBadge status={thread.status} />
-            <span className="truncate text-sm text-muted-foreground">
-              {thread.agentName || "No agent"}
-            </span>
-            {thread.workspaceName ? (
+            {thread.agentName ? (
               <span className="truncate text-sm text-muted-foreground">
-                {thread.workspaceName}
+                {thread.agentName}
               </span>
             ) : null}
-            <ThreadRenameButton
-              threadId={thread.id}
-              title={thread.title || ""}
-            />
           </div>
         }
         details={
           <div className="flex flex-col gap-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Title
+                </p>
+                <p className="truncate text-sm">{displayTitle}</p>
+              </div>
+              <ThreadRenameButton
+                threadId={thread.id}
+                title={thread.title || ""}
+              />
+            </div>
             {info.length > 0 ? (
               <Table>
                 <TableBody>

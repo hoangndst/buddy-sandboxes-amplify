@@ -70,20 +70,21 @@ export function ThreadRenameButton({
         render={
           <Button
             type="button"
-            variant="ghost"
-            size="icon-sm"
+            variant="outline"
+            size="sm"
             aria-label="Rename thread"
             className="shrink-0"
           />
         }
       >
-        <PencilSimpleIcon />
+        <PencilSimpleIcon data-icon="inline-start" aria-hidden="true" />
+        Rename
       </DialogTrigger>
       <DialogContent className="sm:max-w-md" showCloseButton={!pending}>
         <DialogHeader>
-          <DialogTitle>Rename thread</DialogTitle>
+          <DialogTitle>Rename</DialogTitle>
           <DialogDescription>
-            Choose a short title for this conversation.
+            Update the title shown in the breadcrumb.
           </DialogDescription>
         </DialogHeader>
         <form action={action} className="flex flex-col gap-4">
