@@ -593,6 +593,7 @@ export function TasksConsole({
   userId = "",
   canManageNamespace = false,
   initialCreateOpen = false,
+  initialLoadFailed = false,
 }: {
   tasks: TaskRow[]
   hasMore?: boolean
@@ -602,6 +603,7 @@ export function TasksConsole({
   userId?: string
   canManageNamespace?: boolean
   initialCreateOpen?: boolean
+  initialLoadFailed?: boolean
 }) {
   const router = useRouter()
   const [tasks, setTasks] = useState(initialTasks)
@@ -772,7 +774,11 @@ export function TasksConsole({
       )}
 
       <section className="min-w-0">
-        {tasks.length ? (
+        {initialLoadFailed ? (
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Retry loading tasks
+          </Button>
+        ) : tasks.length ? (
           <div className="grid min-w-0 gap-8">
             {activeTasks.length > 0 && (
               <section

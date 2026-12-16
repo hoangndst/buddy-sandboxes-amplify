@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { AgentsConsole, type AgentRow } from "@/components/agents-console"
 import { TasksConsole, type TaskRow } from "@/components/tasks-console"
 import { StatusBadge } from "@/components/status-badge"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
@@ -38,6 +39,7 @@ export function Resources({
   choices,
   sandboxes,
   agents,
+  agentsError,
   tasks,
 }: {
   tab: "tasks" | "agents" | "sandboxes"
@@ -45,6 +47,7 @@ export function Resources({
   choices: { value: string; label: string }[]
   sandboxes: ResourceSandbox[] | null
   agents: AgentRow[] | null
+  agentsError: { error: string; status: number } | null
   tasks: TaskRow[] | null
 }) {
   const router = useRouter()
@@ -155,9 +158,18 @@ export function Resources({
       <TabsContent value="agents" className="min-w-0">
         {tab === "agents" ? (
           agents === null ? (
-            <Button variant="outline" onClick={() => router.refresh()}>
-              Retry loading agents
-            </Button>
+            <div className="flex min-w-0 flex-col items-start gap-3">
+              <Alert variant="destructive">
+                <AlertTitle>Could not load agents</AlertTitle>
+                <AlertDescription>
+                  {agentsError?.error ?? "The request failed."} (HTTP{" "}
+                  {agentsError?.status ?? "unknown"})
+                </AlertDescription>
+              </Alert>
+              <Button variant="outline" onClick={() => router.refresh()}>
+                Retry loading agents
+              </Button>
+            </div>
           ) : (
             <AgentsConsole agents={agents} platform />
           )

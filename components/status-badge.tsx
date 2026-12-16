@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge"
 import {
   CheckCircleIcon,
   ClockIcon,
-  MoonIcon,
   SpinnerIcon,
   XCircleIcon,
 } from "@phosphor-icons/react"
@@ -20,24 +19,19 @@ const statusIcon = (status: string) => {
     case "connected":
     case "ready":
     case "enabled":
-    case "active":
       return <CheckCircleIcon {...props} />
     case "failed":
     case "error":
     case "canceled":
     case "cancelled":
-    case "stopped":
+    case "terminated":
     case "disconnected":
     case "budgetexceeded":
     case "testtamperingdetected":
       return <XCircleIcon {...props} />
     case "running":
     case "verifying":
-    case "waking":
-    case "suspending":
       return <SpinnerIcon {...props} className="animate-spin" />
-    case "sleeping":
-      return <MoonIcon {...props} />
     case "pending":
     case "queued":
     case "starting":
@@ -59,7 +53,6 @@ const tone = (status: string) => {
     case "success":
     case "completed":
     case "enabled":
-    case "active":
       return "border-emerald-600/20 bg-emerald-600/10 text-emerald-800 dark:text-emerald-400"
     case "pending":
     case "queued":
@@ -67,16 +60,12 @@ const tone = (status: string) => {
     case "scheduled":
     case "creating":
     case "connecting":
-    case "waking":
-    case "suspending":
       return "border-amber-600/20 bg-amber-500/10 text-amber-800 dark:text-amber-400"
-    case "sleeping":
-      return "border-border bg-muted/40 text-muted-foreground"
     case "failed":
     case "error":
     case "canceled":
     case "cancelled":
-    case "stopped":
+    case "terminated":
     case "disconnected":
     case "budgetexceeded":
     case "testtamperingdetected":

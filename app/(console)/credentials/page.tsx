@@ -1,5 +1,4 @@
 import { CredentialsConsole } from "@/components/credentials-console"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { buddyParsed, load } from "@/lib/buddy"
 import { credentialListSchema, whoamiSchema } from "@/lib/schemas"
 
@@ -22,17 +21,11 @@ export default async function CredentialsPage() {
       <header className="mb-8">
         <h1 className="text-3xl font-medium tracking-tight">Credentials</h1>
       </header>
-      {"error" in result ? (
-        <Alert variant="destructive">
-          <AlertTitle>Request failed</AlertTitle>
-          <AlertDescription>{result.error}</AlertDescription>
-        </Alert>
-      ) : (
-        <CredentialsConsole
-          items={result.data.items ?? []}
-          canManageNamespace={canManage}
-        />
-      )}
+      <CredentialsConsole
+        items={"error" in result ? [] : (result.data.items ?? [])}
+        canManageNamespace={canManage}
+        loadFailed={"error" in result}
+      />
     </div>
   )
 }
