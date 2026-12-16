@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 
 import { ThreadDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { StatusBadge } from "@/components/status-badge"
 import { ThreadChat } from "@/components/thread-chat"
 import { ThreadControls, ThreadRenameButton } from "@/components/thread-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -59,20 +60,19 @@ export default async function ThreadPage({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <h1 className="sr-only">{displayTitle}</h1>
-      <ThreadDetailBreadcrumb label={displayTitle} status={thread.status} />
+      <ThreadDetailBreadcrumb label={displayTitle} />
       <ThreadChat
         threadId={thread.id}
         agentName={thread.agentName}
         archived={archived}
         turns={items}
         header={
-          thread.agentName ? (
-            <p className="truncate text-sm text-muted-foreground">
-              {thread.agentName}
-            </p>
-          ) : (
-            <span className="sr-only">Thread</span>
-          )
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="truncate text-sm font-medium">
+              {thread.agentName || "No agent"}
+            </span>
+            <StatusBadge status={thread.status} />
+          </div>
         }
         details={
           <div className="flex flex-col gap-6">
