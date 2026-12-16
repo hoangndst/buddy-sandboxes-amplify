@@ -124,20 +124,17 @@ export function RouteBreadcrumb() {
                 className={
                   index === 0 && segments.length > 2
                     ? "hidden sm:inline-flex"
-                    : "min-w-0"
+                    : undefined
                 }
               >
                 {current ? (
-                  <BreadcrumbPage className="truncate">{label}</BreadcrumbPage>
+                  <BreadcrumbPage>{label}</BreadcrumbPage>
                 ) : linkable ? (
-                  <BreadcrumbLink
-                    className="truncate"
-                    render={<Link href={href} />}
-                  >
+                  <BreadcrumbLink render={<Link href={href} />}>
                     {label}
                   </BreadcrumbLink>
                 ) : (
-                  <span className="truncate">{label}</span>
+                  label
                 )}
               </BreadcrumbItem>
             </Fragment>

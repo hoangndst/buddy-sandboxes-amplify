@@ -49,12 +49,14 @@ export function AgentsConsole({
   canManageNamespace = false,
   namespace = "",
   platform = false,
+  loadFailed = false,
 }: {
   agents: AgentRow[]
   canManage?: boolean
   canManageNamespace?: boolean
   namespace?: string
   platform?: boolean
+  loadFailed?: boolean
 }) {
   const router = useRouter()
   const [busy, startTransition] = useTransition()
@@ -103,7 +105,11 @@ export function AgentsConsole({
           ) : null}
         </header>
       ) : null}
-      {filtered.length ? (
+      {loadFailed ? (
+        <Button variant="outline" onClick={() => window.location.reload()}>
+          Retry loading agents
+        </Button>
+      ) : filtered.length ? (
         <div className="min-w-0 border">
           <Table className="min-w-[720px]">
             <TableHeader>

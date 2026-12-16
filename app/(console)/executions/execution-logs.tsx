@@ -6,22 +6,11 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { TextSkeleton } from "@/components/loading-content"
 import { toast } from "@/components/ui/toast"
 import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { cn } from "cn"
-
-function TextSkeleton({ label }: { label: string }) {
-  return (
-    <div role="status" aria-label={label} className="grid gap-3 p-4">
-      <Skeleton className="h-3 w-3/4" />
-      <Skeleton className="h-3 w-1/2" />
-      <Skeleton className="h-3 w-5/6" />
-      <Skeleton className="h-3 w-2/3" />
-    </div>
-  )
-}
 
 export function ExecutionLogs({
   id,
@@ -31,7 +20,6 @@ export function ExecutionLogs({
   className?: string
 }) {
   const [logs, setLogs] = useState("")
-  const [error, setError] = useState("")
   const [refreshing, setRefreshing] = useState(true)
   const [refreshKey, setRefreshKey] = useState(0)
   const [searchTerm, setSearchTerm] = useState("")
@@ -60,14 +48,12 @@ export function ExecutionLogs({
       .then((text) => {
         if (current) {
           setLogs(text)
-          setError("")
         }
       })
       .catch((cause: unknown) => {
         if (current) {
           const message =
             cause instanceof Error ? cause.message : "Could not load logs"
-          setError(message)
           setLogs("")
           toast.add({
             title: "Could not load execution logs",
@@ -136,12 +122,8 @@ export function ExecutionLogs({
         </Button>
       </CardHeader>
       <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {refreshing && !logs && !error ? (
+        {refreshing && !logs ? (
           <TextSkeleton label="Loading execution logs" />
-        ) : error ? (
-          <p role="alert" className="p-4 text-sm text-destructive">
-            {error}
-          </p>
         ) : (
           <pre
             ref={logOutputRef}

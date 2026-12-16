@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxListSchema } from "@/lib/schemas"
-import { sandboxDisplayStatus, sandboxThreadId } from "@/lib/sandbox-status"
 
 function formatSandboxCredential(sandbox: {
   credentialName?: string
@@ -50,10 +49,9 @@ export default async function SandboxesPage() {
     )
   }
   const items = result.data.items ?? []
-  const running = items.filter((item) => {
-    const status = sandboxDisplayStatus(item).toLowerCase()
-    return status === "running"
-  }).length
+  const running = items.filter(
+    (item) => item.phase?.toLowerCase() === "running"
+  ).length
   return (
     <div className="mx-auto w-full max-w-7xl">
       <header className="mb-8 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
@@ -77,34 +75,22 @@ export default async function SandboxesPage() {
                   <TableHead>Name</TableHead>
                   <TableHead>Container image</TableHead>
                   <TableHead>Credential</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Phase</TableHead>
                   <TableHead>Namespace</TableHead>
                   <TableHead className="text-right">Created</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {items.map((item) => {
-                  const status = sandboxDisplayStatus(item)
-                  const threadId = sandboxThreadId(item.labels)
                   return (
                     <TableRow key={item.name}>
                       <TableCell>
-                        <div className="flex min-w-0 flex-col gap-1">
-                          <Link
-                            className="font-medium hover:text-primary hover:underline"
-                            href={`/sandboxes/${encodeURIComponent(item.name)}`}
-                          >
-                            {item.name}
-                          </Link>
-                          {threadId ? (
-                            <Link
-                              className="text-xs text-muted-foreground hover:text-primary hover:underline"
-                              href={`/threads/${encodeURIComponent(threadId)}`}
-                            >
-                              Open thread
-                            </Link>
-                          ) : null}
-                        </div>
+                        <Link
+                          className="font-medium hover:text-primary hover:underline"
+                          href={`/sandboxes/${encodeURIComponent(item.name)}`}
+                        >
+                          {item.name}
+                        </Link>
                       </TableCell>
                       <TableCell className="max-w-80 truncate text-muted-foreground">
                         {item.image || "-"}
@@ -113,7 +99,7 @@ export default async function SandboxesPage() {
                         {formatSandboxCredential(item)}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={status} />
+                        <StatusBadge status={item.phase} />
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.namespace || "-"}

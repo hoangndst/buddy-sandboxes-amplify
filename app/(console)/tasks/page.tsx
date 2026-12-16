@@ -1,4 +1,3 @@
-import Link from "next/link"
 import { redirect } from "next/navigation"
 
 import { loadTasks } from "@/app/actions/resources"
@@ -8,8 +7,6 @@ import {
   type TaskCredential,
   type TaskRow,
 } from "@/components/tasks-console"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
 import { buddyParsed, load } from "@/lib/buddy"
 import { callerSchema } from "@/lib/namespace-views"
 import { agentListSchema, credentialListSchema } from "@/lib/schemas"
@@ -42,24 +39,6 @@ export default async function TasksPage({
     namespaceRole === "admin"
   const userId = current?.id ?? ""
 
-  if ("error" in tasksResult) {
-    return (
-      <div className="mx-auto grid w-full max-w-7xl gap-4">
-        <Alert variant="destructive">
-          <AlertTitle>Request failed</AlertTitle>
-          <AlertDescription>{tasksResult.error}</AlertDescription>
-        </Alert>
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link href="/tasks" />}
-        >
-          Retry loading tasks
-        </Button>
-      </div>
-    )
-  }
-
   const agents: TaskAgent[] =
     "error" in agentsResult
       ? []
@@ -83,17 +62,21 @@ export default async function TasksPage({
           scope: item.scope,
         }))
 
-  const tasks = (tasksResult.tasks ?? []) as TaskRow[]
+  const tasks =
+    "error" in tasksResult ? [] : ((tasksResult.tasks ?? []) as TaskRow[])
 
   return (
-    <TasksConsole
-      tasks={tasks}
-      agents={agents}
-      credentials={credentials}
-      userId={userId}
-      canManageNamespace={canManageNamespace}
-      initialCreateOpen={openCreate}
-      hasMore={tasks.length === taskBatchSize}
-    />
+    <div className="mx-auto w-full max-w-7xl">
+      <TasksConsole
+        tasks={tasks}
+        initialLoadFailed={"error" in tasksResult}
+        agents={agents}
+        credentials={credentials}
+        userId={userId}
+        canManageNamespace={canManageNamespace}
+        initialCreateOpen={openCreate}
+        hasMore={tasks.length === taskBatchSize}
+      />
+    </div>
   )
 }

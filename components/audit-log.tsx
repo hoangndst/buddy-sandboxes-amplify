@@ -11,6 +11,13 @@ import {
 import { TableSkeleton } from "@/components/loading-content"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   Empty,
@@ -324,38 +331,90 @@ export function AuditLog({
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="min-w-0 border">
-          <Table aria-label="Audit log">
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {flexRender(
-                        header.column.columnDef.header,
-                        header.getContext()
-                      )}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext()
-                      )}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <>
+          <div className="grid min-w-0 gap-2 md:hidden">
+            {table.getRowModel().rows.map(({ original: item }) => (
+              <Card key={item.eventId} size="sm" className="min-w-0">
+                <CardHeader className="grid-cols-[minmax(0,1fr)_auto] gap-x-3">
+                  <CardTitle className="min-w-0 font-mono text-xs wrap-anywhere">
+                    {item.action}
+                  </CardTitle>
+                  <CardAction>
+                    <Badge
+                      variant={
+                        item.outcome === "succeeded"
+                          ? "secondary"
+                          : "destructive"
+                      }
+                    >
+                      {outcomeLabels[item.outcome] ?? item.outcome}
+                    </Badge>
+                  </CardAction>
+                  <time
+                    className="text-xs text-muted-foreground"
+                    dateTime={item.occurredAt}
+                  >
+                    {new Date(item.occurredAt).toLocaleString()}
+                  </time>
+                </CardHeader>
+                <CardContent className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="text-muted-foreground">Actor</div>
+                    <div className="mt-1 wrap-anywhere">
+                      {item.actorDisplayName ||
+                        item.actorEmail ||
+                        item.actorUserId ||
+                        "System"}
+                      <span className="block text-muted-foreground">
+                        {item.actorType}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-muted-foreground">Resource</div>
+                    <code className="mt-1 block wrap-anywhere whitespace-normal">
+                      {[item.resourceType, item.resourceId]
+                        .filter(Boolean)
+                        .join("/") || "-"}
+                    </code>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="hidden min-w-0 border md:block">
+            <Table aria-label="Audit log">
+              <TableHeader>
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id}>
+                    {group.headers.map((header) => (
+                      <TableHead key={header.id}>
+                        {flexRender(
+                          header.column.columnDef.header,
+                          header.getContext()
+                        )}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.map((row) => (
+                  <TableRow key={row.id}>
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(
+                          cell.column.columnDef.cell,
+                          cell.getContext()
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
