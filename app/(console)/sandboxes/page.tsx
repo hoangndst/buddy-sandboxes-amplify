@@ -122,7 +122,7 @@ export default async function SandboxesPage() {
                           <StatusBadge status={status} />
                           {sleeping ? (
                             <span className="text-xs text-muted-foreground">
-                              Pod: —
+                              Pod: none
                             </span>
                           ) : null}
                         </div>
