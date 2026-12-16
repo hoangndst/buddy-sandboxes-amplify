@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/breadcrumb"
 
 const labels: Record<string, string> = {
+  account: "Account",
   admin: "Admin",
   agents: "Agents",
   credentials: "Credentials",
@@ -21,12 +22,15 @@ const labels: Record<string, string> = {
   overview: "Overview",
   new: "Create",
   sandboxes: "Sandboxes",
+  settings: "Settings",
   tasks: "Tasks",
   threads: "Threads",
   tokens: "Tokens and sessions",
 }
 
 const linkable = new Set([
+  "/account",
+  "/admin",
   "/agents",
   "/credentials",
   "/namespaces",
@@ -36,9 +40,49 @@ const linkable = new Set([
   "/tokens",
 ])
 
+function terminalName(segments: string[]) {
+  const terminal = segments.length === 3 && segments[2] === "terminal"
+  const session = segments.length === 4 && segments[2] === "sessions"
+  if (segments[0] !== "sandboxes" || (!terminal && !session)) return null
+  const raw = segments[1] ?? ""
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
 export function RouteBreadcrumb() {
   const pathname = usePathname()
   const segments = pathname.split("/").filter(Boolean)
+  const sandbox = terminalName(segments)
+  if (sandbox) {
+    const href = `/sandboxes/${encodeURIComponent(sandbox)}`
+    return (
+      <Breadcrumb>
+        <BreadcrumbList className="flex-nowrap">
+          <BreadcrumbItem className="hidden sm:inline-flex">
+            <BreadcrumbLink
+              className="truncate"
+              render={<Link href="/sandboxes" />}
+            >
+              Sandboxes
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator className="hidden sm:block" />
+          <BreadcrumbItem className="min-w-0">
+            <BreadcrumbLink className="truncate" render={<Link href={href} />}>
+              {sandbox}
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem className="min-w-0">
+            <BreadcrumbPage className="truncate">Terminal</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+    )
+  }
   if (segments.length === 0) segments.push("overview")
 
   return (

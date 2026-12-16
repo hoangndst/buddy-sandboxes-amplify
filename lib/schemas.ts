@@ -93,6 +93,20 @@ export const taskSchema = z.object({
   agentId: text,
   workspaceName: text,
   targetBranch: text,
+  credentialId: text,
+  credentialName: text,
+  credentialService: text,
+  modelName: text,
+  maxAttempts: count,
+  maxTotalTokens: count,
+  maxCostCents: count,
+  maxTurns: count,
+  usedInputTokens: count,
+  usedOutputTokens: count,
+  usedCachedTokens: count,
+  usedTurns: count,
+  usedCostCents: count,
+  testOracle: z.array(z.string()).nullish(),
   createdAt: text,
   updatedAt: text,
   errorMessage: text,
@@ -104,14 +118,27 @@ export const taskListSchema = z.object({
 
 export const executionSchema = z.object({
   id: z.string(),
+  taskId: text,
   status: text,
   attemptNumber: count,
+  workspaceName: text,
   sandboxName: text,
+  credentialName: text,
+  credentialService: text,
   exitCode: count,
   errorMessage: text,
   diffStat: text,
   createdAt: text,
+  startedAt: text,
+  completedAt: text,
   response: text,
+  verificationOutput: text,
+  verificationPassed: z.boolean().optional(),
+  usedInputTokens: count,
+  usedOutputTokens: count,
+  usedCachedTokens: count,
+  usedTurns: count,
+  usedCostCents: count,
 })
 
 export const executionListSchema = z.object({
@@ -126,6 +153,16 @@ export const agentSchema = z.object({
   modelName: z.string(),
   description: text,
   credentialName: text,
+  credentialId: text,
+  systemPrompt: text,
+  verificationCommand: text,
+  ownerKind: text,
+  ownerNamespace: text,
+  maxSteps: count,
+  timeoutSeconds: count,
+  verificationTimeoutSeconds: count,
+  createdAt: text,
+  updatedAt: text,
 })
 
 export const agentListSchema = z.object({
@@ -212,6 +249,50 @@ export const whoamiSchema = z.object({
   role: text,
   authMode: text,
   email: text,
+})
+
+export const accountIdentitySchema = whoamiSchema.extend({
+  id: z.string().optional(),
+  roles: z.array(z.string()).nullish(),
+  externalIdentities: z
+    .array(
+      z.object({
+        provider: z.string(),
+        login: z.string().nullish(),
+      })
+    )
+    .nullish(),
+})
+
+export const deviceInspectionSchema = z.object({
+  clientLabel: z.string(),
+  clientLabelVerified: z.boolean(),
+  requestedAt: z.string(),
+  expiresAt: z.string(),
+  credentialKind: z.string(),
+  credentialLifetimeSeconds: z.number(),
+  account: z.object({
+    displayName: z.string(),
+    role: z.string(),
+    namespace: z.string(),
+  }),
+  permissions: z.array(z.string()).nullish(),
+  providerCredentialsIncluded: z.boolean(),
+})
+
+export const invitationPreviewSchema = z.object({
+  namespace: z.string(),
+  namespaceDisplayName: z.string().nullish(),
+  invitedEmail: z.string(),
+  role: z.string(),
+  expiresAt: z.string(),
+})
+
+export const namespaceMembershipSchema = z.object({
+  namespace: z.string(),
+  userId: z.string(),
+  role: z.string(),
+  createdAt: z.string(),
 })
 
 export const sessionIssuedSchema = z.object({

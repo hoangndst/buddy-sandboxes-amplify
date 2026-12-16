@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
+import { canEditAgent, editorAccess } from "@/lib/agent-access"
 import { buddy, buddyParsed, BuddyError } from "@/lib/buddy"
 import { resourceId, sandboxName } from "@/lib/names"
 import { canSuspendSandbox } from "@/lib/sandbox"
-import { sandboxSchema, threadSchema } from "@/lib/schemas"
+import { agentSchema, sandboxSchema, threadSchema } from "@/lib/schemas"
 
 function failure(error: unknown): { error: string } {
   if (error instanceof BuddyError) return { error: error.message }
@@ -180,6 +181,91 @@ export async function createAgent(
   redirect("/agents")
 }
 
+export async function deleteAgent(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await mutate(`agents/${encodeURIComponent(id)}`, "DELETE")
+  revalidatePath("/agents")
+}
+
+export async function updateAgent(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  const parsedId = resourceId.safeParse(formData.get("id"))
+  if (!parsedId.success) return { error: "Invalid agent" }
+  const id = parsedId.data
+  try {
+    const agent = await buddyParsed(
+      `agents/${encodeURIComponent(id)}`,
+      agentSchema
+    )
+    const access = await editorAccess()
+    if (
+      !canEditAgent({
+        platformRole: access.platformRole,
+        namespaceRole: access.namespaceRole,
+        activeNamespace: access.activeNamespace,
+        ownerKind: agent.ownerKind,
+        ownerNamespace: agent.ownerNamespace,
+      })
+    ) {
+      return { error: "You cannot edit this agent" }
+    }
+    const name = z.string().trim().min(1).max(80).parse(formData.get("name"))
+    const harnessId = z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .parse(formData.get("harnessId"))
+    const text = (key: string) =>
+      z
+        .string()
+        .trim()
+        .max(20000)
+        .parse(String(formData.get(key) ?? ""))
+    const count = (key: string) => {
+      const raw = String(formData.get(key) ?? "").trim()
+      if (!raw) return undefined
+      return z.coerce.number().int().positive().parse(raw)
+    }
+    const enabled = z.enum(["true", "false"]).parse(formData.get("enabled"))
+    const modelName = z
+      .string()
+      .trim()
+      .max(200)
+      .parse(String(formData.get("modelName") ?? ""))
+    let credentialId: string | undefined
+    if (agent.ownerKind !== "platform" && formData.has("credentialId")) {
+      const raw = String(formData.get("credentialId") ?? "").trim()
+      credentialId = raw ? resourceId.parse(raw) : ""
+    }
+    const maxSteps = count("maxSteps")
+    const timeoutSeconds = count("timeoutSeconds")
+    const verificationTimeoutSeconds = count("verificationTimeoutSeconds")
+    await mutate(`agents/${encodeURIComponent(id)}`, "PATCH", {
+      name,
+      harnessId,
+      modelName,
+      description: text("description"),
+      systemPrompt: text("systemPrompt"),
+      verificationCommand: text("verificationCommand"),
+      enabled: enabled === "true",
+      ...(credentialId !== undefined ? { credentialId } : {}),
+      ...(maxSteps !== undefined ? { maxSteps } : {}),
+      ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
+      ...(verificationTimeoutSeconds !== undefined
+        ? { verificationTimeoutSeconds }
+        : {}),
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/agents")
+  revalidatePath(`/agents/${id}`)
+  redirect(`/agents/${encodeURIComponent(id)}`)
+}
+
 export async function createThread(
   _state: { error: string } | null,
   formData: FormData
@@ -227,6 +313,21 @@ export async function replyToThread(
   }
   revalidatePath(`/threads/${threadId.data}`)
   return null
+}
+
+export async function renameThread(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const id = resourceId.parse(formData.get("id"))
+    const title = z.string().trim().min(1).max(200).parse(formData.get("title"))
+    await mutate(`threads/${encodeURIComponent(id)}`, "PATCH", { title })
+    revalidatePath(`/threads/${id}`)
+    return null
+  } catch (error) {
+    return failure(error)
+  }
 }
 
 export async function archiveThread(formData: FormData) {

@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
 
 import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import {
@@ -336,7 +337,19 @@ export function SandboxSessions({
                         : "Unknown"}
                     </TableCell>
                     <TableCell>
-                      <div className="flex justify-end">
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          nativeButton={false}
+                          size="sm"
+                          variant="outline"
+                          render={
+                            <Link
+                              href={`/sandboxes/${encodeURIComponent(name)}/sessions/${encodeURIComponent(session.id)}`}
+                            />
+                          }
+                        >
+                          Open stream
+                        </Button>
                         {session.state === "running" ||
                         session.state === "pending" ? (
                           <AlertDialog

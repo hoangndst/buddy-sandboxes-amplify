@@ -24,6 +24,7 @@ describe("public asset namespace", () => {
   test("keeps the proxy matcher on the namespace, not file extensions", () => {
     expect(config.matcher.join(" ")).not.toMatch(/svg|png|jpe?g|webp|gif/)
     expect(proxyMatches("/assets/buddy.svg")).toBe(false)
+    expect(proxyMatches("/assets/evidence.json")).toBe(false)
     expect(proxyMatches("/assets/buddy-favicon-32.png")).toBe(false)
     expect(proxyMatches("/buddy.svg")).toBe(true)
     expect(proxyMatches("/sandboxes")).toBe(true)
@@ -53,6 +54,24 @@ describe("public asset namespace", () => {
     const extension = proxy(new NextRequest("http://localhost/buddy.svg"))
     expect(extension.status).toBe(307)
     expect(extension.headers.get("location")).toContain("/login")
+  })
+
+  test("serves invitation accept without a session", () => {
+    const page = proxy(
+      new NextRequest("http://localhost/invitations/accept?token=invite")
+    )
+    expect(page.status).toBe(200)
+    expect(page.headers.get("location")).toBeNull()
+  })
+
+  test("sends a signed-out device approval back to login with the code", () => {
+    const page = proxy(
+      new NextRequest("http://localhost/auth/device?user_code=ABCD2345EFGH")
+    )
+    expect(page.status).toBe(307)
+    expect(page.headers.get("location")).toBe(
+      "http://localhost/login?next=%2Fauth%2Fdevice%3Fuser_code%3DABCD2345EFGH"
+    )
   })
 
   test("lets a session cookie through to a protected page", () => {

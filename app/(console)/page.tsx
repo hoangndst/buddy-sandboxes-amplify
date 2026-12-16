@@ -84,7 +84,7 @@ export default async function OverviewPage() {
           nativeButton={false}
           render={<Link href="/sandboxes" />}
         >
-          View all sandboxes
+          View all
           <ArrowRightIcon data-icon="inline-end" />
         </Button>
       </div>
@@ -119,6 +119,7 @@ export default async function OverviewPage() {
                   <TableHead>Sandbox</TableHead>
                   <TableHead>Image</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Namespace</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -133,12 +134,15 @@ export default async function OverviewPage() {
                       </Link>
                     </TableCell>
                     <TableCell className="max-w-72 truncate text-muted-foreground">
-                      {sandbox.image || "None"}
+                      {sandbox.image || "-"}
                     </TableCell>
                     <TableCell>
                       <Badge variant={statusVariant(sandbox.phase)}>
                         {sandbox.phase || "Unknown"}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-right text-muted-foreground">
+                      {sandbox.namespace || "-"}
                     </TableCell>
                   </TableRow>
                 ))}

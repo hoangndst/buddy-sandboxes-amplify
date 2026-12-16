@@ -25,6 +25,27 @@ import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxListSchema } from "@/lib/schemas"
 import { statusVariant } from "@/lib/status"
 
+function credentialLabel(sandbox: {
+  credentialName?: string
+  credentialService?: string
+  credentialId?: string
+}) {
+  if (sandbox.credentialName) {
+    return sandbox.credentialService
+      ? `${sandbox.credentialName} (${sandbox.credentialService})`
+      : sandbox.credentialName
+  }
+  if (sandbox.credentialId) return sandbox.credentialId
+  return "-"
+}
+
+function createdLabel(value?: string) {
+  if (!value) return "-"
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return "-"
+  return date.toLocaleDateString()
+}
+
 export default async function SandboxesPage() {
   const result = await load(() => buddyParsed("sandboxes", sandboxListSchema))
   if ("error" in result) {
@@ -50,14 +71,17 @@ export default async function SandboxesPage() {
           </Button>
         }
       />
+      <p className="mb-3 text-sm text-muted-foreground">
+        {running} of {items.length} running
+      </p>
       {items.length === 0 ? (
         <Card>
           <CardContent>
             <Empty>
               <EmptyHeader>
-                <EmptyTitle>No sandboxes yet</EmptyTitle>
+                <EmptyTitle>Create your first sandbox</EmptyTitle>
                 <EmptyDescription>
-                  Start with a container image or a Git repository.
+                  Choose an image to get started.
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
@@ -73,48 +97,53 @@ export default async function SandboxesPage() {
           </CardContent>
         </Card>
       ) : (
-        <>
-          <p className="mb-4 text-sm text-muted-foreground">
-            {running} of {items.length} running
-          </p>
-          <Card className="overflow-x-auto py-0">
-            <CardContent className="px-0">
-              <Table className="min-w-[620px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Phase</TableHead>
-                    <TableHead>Image</TableHead>
-                    <TableHead>Namespace</TableHead>
+        <Card className="overflow-x-auto py-0">
+          <CardContent className="px-0">
+            <Table className="min-w-[780px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Container image</TableHead>
+                  <TableHead>Credential</TableHead>
+                  <TableHead>Phase</TableHead>
+                  <TableHead>Namespace</TableHead>
+                  <TableHead className="text-right">Created</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((sandbox) => (
+                  <TableRow key={sandbox.name}>
+                    <TableCell>
+                      <Link
+                        className="font-medium underline-offset-4 hover:underline"
+                        href={`/sandboxes/${encodeURIComponent(sandbox.name)}`}
+                      >
+                        {sandbox.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="max-w-80 truncate text-muted-foreground">
+                      {sandbox.image || "-"}
+                    </TableCell>
+                    <TableCell className="max-w-52 truncate text-muted-foreground">
+                      {credentialLabel(sandbox)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={statusVariant(sandbox.phase)}>
+                        {sandbox.phase || "Unknown"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {sandbox.namespace || "-"}
+                    </TableCell>
+                    <TableCell className="text-right text-muted-foreground">
+                      {createdLabel(sandbox.createdAt)}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((sandbox) => (
-                    <TableRow key={sandbox.name}>
-                      <TableCell>
-                        <Link
-                          className="font-medium underline-offset-4 hover:underline"
-                          href={`/sandboxes/${sandbox.name}`}
-                        >
-                          {sandbox.name}
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={statusVariant(sandbox.phase)}>
-                          {sandbox.phase || "Unknown"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="max-w-80 truncate">
-                        {sandbox.image || "None"}
-                      </TableCell>
-                      <TableCell>{sandbox.namespace || "None"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
     </div>
   )

@@ -192,38 +192,53 @@ export function CreateThreadForm({
   )
 }
 
+const providerChoices: Choice[] = [
+  { value: "openai", label: "OpenAI" },
+  { value: "anthropic", label: "Anthropic" },
+]
+
 export function CredentialForm() {
   const [state, action] = useActionState(saveCredential, null)
   return (
     <form action={action}>
       <FieldGroup>
+        <ChoiceSelect
+          id="service"
+          name="service"
+          label="Provider"
+          placeholder="Choose a provider"
+          choices={providerChoices}
+          required
+          defaultValue="openai"
+        />
         <Field>
-          <FieldLabel htmlFor="service">Service</FieldLabel>
-          <Input id="service" name="service" required placeholder="openai" />
+          <FieldLabel htmlFor="name">Credential name</FieldLabel>
+          <Input
+            id="name"
+            name="name"
+            maxLength={63}
+            placeholder="openai-primary"
+          />
         </Field>
         <Field>
-          <FieldLabel htmlFor="name">Name</FieldLabel>
-          <Input id="name" name="name" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="defaultModel">Default model</FieldLabel>
-          <Input id="defaultModel" name="defaultModel" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="value">Secret</FieldLabel>
+          <FieldLabel htmlFor="value">API key</FieldLabel>
           <Input
             id="value"
             name="value"
             type="password"
-            autoComplete="off"
+            autoComplete="new-password"
             required
           />
           <FieldDescription>
-            Sent once to Buddy. This app does not store it.
+            You cannot view the key after saving it.
           </FieldDescription>
         </Field>
+        <Field>
+          <FieldLabel htmlFor="defaultModel">Default model</FieldLabel>
+          <Input id="defaultModel" name="defaultModel" placeholder="Optional" />
+        </Field>
         <FormError error={state?.error} />
-        <SubmitButton>Save credential</SubmitButton>
+        <SubmitButton>Save provider key</SubmitButton>
       </FieldGroup>
     </form>
   )

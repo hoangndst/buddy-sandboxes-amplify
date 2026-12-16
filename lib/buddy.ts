@@ -15,6 +15,25 @@ export class BuddyError extends Error {
   }
 }
 
+export function readBuddyError(error: BuddyError, fallback: string) {
+  const text = error.message.trim()
+  if (!text) return fallback
+  try {
+    const parsed = JSON.parse(text) as {
+      error?: unknown
+      message?: unknown
+      detail?: unknown
+    }
+    if (!parsed || typeof parsed !== "object") return text
+    for (const value of [parsed.error, parsed.message, parsed.detail]) {
+      if (typeof value === "string" && value.trim()) return value.trim()
+    }
+  } catch {
+    // The API sometimes returns plain text.
+  }
+  return text
+}
+
 export async function buddy(
   path: string,
   init?: RequestInit

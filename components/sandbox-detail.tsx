@@ -1,7 +1,9 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { TerminalWindowIcon } from "@phosphor-icons/react"
 
 import { SandboxFiles } from "@/components/sandbox-files"
 import { SandboxLogs } from "@/components/sandbox-logs"
@@ -149,6 +151,20 @@ export function SandboxDetail({
                   Suspend
                 </Button>
               )}
+              {running ? (
+                <Button
+                  nativeButton={false}
+                  variant="outline"
+                  render={
+                    <Link
+                      href={`/sandboxes/${encodeURIComponent(name)}/terminal`}
+                    />
+                  }
+                >
+                  <TerminalWindowIcon data-icon="inline-start" />
+                  Terminal
+                </Button>
+              ) : null}
               <AlertDialog open={suspendOpen} onOpenChange={setSuspendOpen}>
                 <AlertDialogContent>
                   <AlertDialogHeader>
