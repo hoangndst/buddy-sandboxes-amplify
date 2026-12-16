@@ -16,6 +16,7 @@ export default async function NewSandboxPage() {
                   service: item.service,
                   name: item.name,
                   scope: item.scope,
+                  defaultModel: item.defaultModel ?? undefined,
                 },
               ]
             : []

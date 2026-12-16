@@ -1,0 +1,19 @@
+import { redirect } from "next/navigation"
+
+export default async function NamespacesAuditRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const raw = await searchParams
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(raw)) {
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item)
+    } else if (typeof value === "string") {
+      params.set(key, value)
+    }
+  }
+  const query = params.toString()
+  redirect(query ? `/namespace/audit-log?${query}` : "/namespace/audit-log")
+}

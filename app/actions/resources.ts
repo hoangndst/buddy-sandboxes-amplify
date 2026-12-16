@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
+import { canEditAgent, editorAccess } from "@/lib/agent-access"
 import { buddy, buddyParsed, BuddyError } from "@/lib/buddy"
 import { resourceId, sandboxName } from "@/lib/names"
 import { canSuspendSandbox } from "@/lib/sandbox"
-import { sandboxSchema, threadSchema } from "@/lib/schemas"
+import { agentSchema, sandboxSchema, threadSchema } from "@/lib/schemas"
 
 function failure(error: unknown): { error: string } {
   if (error instanceof BuddyError) return { error: error.message }
@@ -28,6 +29,16 @@ export async function createSandbox(
   formData: FormData
 ) {
   try {
+    const sandboxBody = String(formData.get("sandboxBody") ?? "").trim()
+    if (sandboxBody) {
+      const body = z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(sandboxBody))
+      const name = sandboxName.parse(String(body.name ?? ""))
+      await mutate("sandboxes", "POST", body)
+      revalidatePath("/sandboxes")
+      redirect(`/sandboxes/${encodeURIComponent(name)}`)
+    }
     const name = sandboxName.parse(formData.get("name"))
     const image = z.string().trim().min(1).max(300).parse(formData.get("image"))
     const provider = z
@@ -104,6 +115,12 @@ export async function sandboxAction(formData: FormData) {
   revalidatePath(`/sandboxes/${name}`)
 }
 
+function optionalPositiveInt(value: FormDataEntryValue | null) {
+  const raw = String(value ?? "").trim()
+  if (!raw) return undefined
+  return z.coerce.number().int().positive().parse(raw)
+}
+
 export async function createTask(
   _state: { error: string } | null,
   formData: FormData
@@ -123,11 +140,36 @@ export async function createTask(
       .max(200)
       .optional()
       .parse(String(formData.get("targetBranch") ?? "") || undefined)
+    const credentialId = optionalId(formData.get("credentialId"))
+    const modelName = z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .parse(String(formData.get("modelName") ?? "") || undefined)
+    const maxAttempts = optionalPositiveInt(formData.get("maxAttempts"))
+    const maxTotalTokens = optionalPositiveInt(formData.get("maxTotalTokens"))
+    const maxCostCents = optionalPositiveInt(formData.get("maxCostCents"))
+    const maxTurns = optionalPositiveInt(formData.get("maxTurns"))
+    const testOracleRaw = String(formData.get("testOracle") ?? "").trim()
+    const testOracle = testOracleRaw
+      ? testOracleRaw
+          .split(/[\n,]/)
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : undefined
     await mutate("tasks", "POST", {
       prompt,
       agentId,
       workspaceName,
       targetBranch,
+      ...(credentialId ? { credentialId } : {}),
+      ...(modelName ? { modelName } : {}),
+      ...(maxAttempts !== undefined ? { maxAttempts } : {}),
+      ...(maxTotalTokens !== undefined ? { maxTotalTokens } : {}),
+      ...(maxCostCents !== undefined ? { maxCostCents } : {}),
+      ...(maxTurns !== undefined ? { maxTurns } : {}),
+      ...(testOracle?.length ? { testOracle } : {}),
     })
   } catch (error) {
     return failure(error)
@@ -139,6 +181,7 @@ export async function createTask(
 export async function cancelTask(formData: FormData) {
   const id = resourceId.parse(formData.get("id"))
   await mutate(`tasks/${encodeURIComponent(id)}/cancel`, "POST")
+  revalidatePath("/tasks")
   revalidatePath(`/tasks/${id}`)
 }
 
@@ -152,25 +195,63 @@ export async function createAgent(
       .string()
       .trim()
       .min(1)
-      .max(120)
-      .parse(formData.get("harnessId"))
-    const modelName = z
-      .string()
-      .trim()
       .max(200)
-      .optional()
-      .parse(String(formData.get("modelName") ?? "") || undefined)
-    const description = z
-      .string()
-      .trim()
-      .max(500)
-      .optional()
-      .parse(String(formData.get("description") ?? "") || undefined)
+      .parse(formData.get("harnessId"))
+    const text = (key: string, max = 20000) =>
+      z
+        .string()
+        .trim()
+        .max(max)
+        .optional()
+        .parse(String(formData.get(key) ?? "") || undefined)
+    const count = (key: string) => {
+      const raw = String(formData.get(key) ?? "").trim()
+      if (!raw) return undefined
+      return z.coerce.number().int().positive().parse(raw)
+    }
+    const access = await editorAccess()
+    const ownerKindRaw = String(formData.get("ownerKind") ?? "").trim()
+    const ownerKind =
+      access.platformRole === "admin" && ownerKindRaw === "platform"
+        ? "platform"
+        : access.activeNamespace
+          ? "namespace"
+          : undefined
+    const credentialRaw = String(formData.get("credentialId") ?? "").trim()
+    const credentialId =
+      ownerKind === "platform"
+        ? undefined
+        : credentialRaw
+          ? resourceId.parse(credentialRaw)
+          : undefined
+    const modelName = text("modelName", 200)
+    const description = text("description")
+    const systemPrompt = text("systemPrompt")
+    const verificationCommand = text("verificationCommand")
+    const maxSteps = count("maxSteps")
+    const timeoutSeconds = count("timeoutSeconds")
+    const verificationTimeoutSeconds = count("verificationTimeoutSeconds")
     await mutate("agents", "POST", {
       name,
       harnessId,
-      modelName,
-      description,
+      ...(modelName ? { modelName } : {}),
+      ...(description ? { description } : {}),
+      ...(systemPrompt ? { systemPrompt } : {}),
+      ...(verificationCommand ? { verificationCommand } : {}),
+      ...(ownerKind
+        ? {
+            ownerKind,
+            ...(ownerKind === "namespace" && access.activeNamespace
+              ? { ownerNamespace: access.activeNamespace }
+              : {}),
+          }
+        : {}),
+      ...(credentialId ? { credentialId } : {}),
+      ...(maxSteps !== undefined ? { maxSteps } : {}),
+      ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
+      ...(verificationTimeoutSeconds !== undefined
+        ? { verificationTimeoutSeconds }
+        : {}),
       enabled: true,
     })
   } catch (error) {
@@ -178,6 +259,91 @@ export async function createAgent(
   }
   revalidatePath("/agents")
   redirect("/agents")
+}
+
+export async function deleteAgent(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await mutate(`agents/${encodeURIComponent(id)}`, "DELETE")
+  revalidatePath("/agents")
+}
+
+export async function updateAgent(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  const parsedId = resourceId.safeParse(formData.get("id"))
+  if (!parsedId.success) return { error: "Invalid agent" }
+  const id = parsedId.data
+  try {
+    const agent = await buddyParsed(
+      `agents/${encodeURIComponent(id)}`,
+      agentSchema
+    )
+    const access = await editorAccess()
+    if (
+      !canEditAgent({
+        platformRole: access.platformRole,
+        namespaceRole: access.namespaceRole,
+        activeNamespace: access.activeNamespace,
+        ownerKind: agent.ownerKind,
+        ownerNamespace: agent.ownerNamespace,
+      })
+    ) {
+      return { error: "You cannot edit this agent" }
+    }
+    const name = z.string().trim().min(1).max(80).parse(formData.get("name"))
+    const harnessId = z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .parse(formData.get("harnessId"))
+    const text = (key: string) =>
+      z
+        .string()
+        .trim()
+        .max(20000)
+        .parse(String(formData.get(key) ?? ""))
+    const count = (key: string) => {
+      const raw = String(formData.get(key) ?? "").trim()
+      if (!raw) return undefined
+      return z.coerce.number().int().positive().parse(raw)
+    }
+    const enabled = z.enum(["true", "false"]).parse(formData.get("enabled"))
+    const modelName = z
+      .string()
+      .trim()
+      .max(200)
+      .parse(String(formData.get("modelName") ?? ""))
+    let credentialId: string | undefined
+    if (agent.ownerKind !== "platform" && formData.has("credentialId")) {
+      const raw = String(formData.get("credentialId") ?? "").trim()
+      credentialId = raw ? resourceId.parse(raw) : ""
+    }
+    const maxSteps = count("maxSteps")
+    const timeoutSeconds = count("timeoutSeconds")
+    const verificationTimeoutSeconds = count("verificationTimeoutSeconds")
+    await mutate(`agents/${encodeURIComponent(id)}`, "PATCH", {
+      name,
+      harnessId,
+      modelName,
+      description: text("description"),
+      systemPrompt: text("systemPrompt"),
+      verificationCommand: text("verificationCommand"),
+      enabled: enabled === "true",
+      ...(credentialId !== undefined ? { credentialId } : {}),
+      ...(maxSteps !== undefined ? { maxSteps } : {}),
+      ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
+      ...(verificationTimeoutSeconds !== undefined
+        ? { verificationTimeoutSeconds }
+        : {}),
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/agents")
+  revalidatePath(`/agents/${id}`)
+  redirect(`/agents/${encodeURIComponent(id)}`)
 }
 
 export async function createThread(
@@ -229,6 +395,21 @@ export async function replyToThread(
   return null
 }
 
+export async function renameThread(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const id = resourceId.parse(formData.get("id"))
+    const title = z.string().trim().min(1).max(200).parse(formData.get("title"))
+    await mutate(`threads/${encodeURIComponent(id)}`, "PATCH", { title })
+    revalidatePath(`/threads/${id}`)
+    return null
+  } catch (error) {
+    return failure(error)
+  }
+}
+
 export async function archiveThread(formData: FormData) {
   const id = resourceId.parse(formData.get("id"))
   await mutate(`threads/${encodeURIComponent(id)}`, "PATCH", {
@@ -244,6 +425,12 @@ export async function deleteThread(formData: FormData) {
   redirect("/threads")
 }
 
+function optionalLimit(value: FormDataEntryValue | null) {
+  const raw = String(value ?? "").trim()
+  if (!raw) return 0
+  return z.coerce.number().int().nonnegative().parse(raw)
+}
+
 export async function saveCredential(
   _state: { error: string } | null,
   formData: FormData
@@ -256,33 +443,87 @@ export async function saveCredential(
       .max(80)
       .parse(formData.get("service"))
     const value = z.string().min(1).max(8192).parse(formData.get("value"))
-    const name = z
-      .string()
-      .trim()
-      .max(80)
-      .optional()
-      .parse(String(formData.get("name") ?? "") || undefined)
+    const name = z.string().trim().min(1).max(63).parse(formData.get("name"))
     const defaultModel = z
       .string()
       .trim()
-      .max(200)
+      .max(128)
       .optional()
       .parse(String(formData.get("defaultModel") ?? "") || undefined)
+    const baseUrl = z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .parse(String(formData.get("baseUrl") ?? "") || undefined)
+    const authType = z
+      .string()
+      .trim()
+      .max(120)
+      .optional()
+      .parse(String(formData.get("authType") ?? "") || undefined)
     await mutate(`credentials/${encodeURIComponent(service)}`, "PUT", {
       value,
       name,
-      defaultModel,
+      ...(defaultModel ? { defaultModel } : {}),
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(authType ? { authType } : {}),
+      requestsPerMinute: optionalLimit(formData.get("requestsPerMinute")),
+      tokensPerMinute: optionalLimit(formData.get("tokensPerMinute")),
+      maxConcurrent: optionalLimit(formData.get("maxConcurrent")),
     })
   } catch (error) {
     return failure(error)
   }
   revalidatePath("/credentials")
-  redirect("/credentials")
+  return null
+}
+
+export async function updateCredential(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const id = resourceId.parse(formData.get("id"))
+    const name = z.string().trim().min(1).max(63).parse(formData.get("name"))
+    const valueRaw = String(formData.get("value") ?? "").trim()
+    const defaultModel = String(formData.get("defaultModel") ?? "").trim()
+    const baseUrl = String(formData.get("baseUrl") ?? "").trim()
+    const authType = String(formData.get("authType") ?? "").trim()
+    const payload: Record<string, unknown> = {
+      name,
+      authType,
+      requestsPerMinute: optionalLimit(formData.get("requestsPerMinute")),
+      tokensPerMinute: optionalLimit(formData.get("tokensPerMinute")),
+      maxConcurrent: optionalLimit(formData.get("maxConcurrent")),
+      baseUrl,
+      defaultModel,
+    }
+    if (valueRaw) payload.value = valueRaw
+    await buddy(`credentials?id=${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/credentials")
+  return null
 }
 
 export async function deleteCredential(formData: FormData) {
-  const id = resourceId.parse(formData.get("id"))
-  await buddy(`credentials?id=${encodeURIComponent(id)}`, { method: "DELETE" })
+  const repository = String(formData.get("repository") ?? "").trim()
+  if (repository) {
+    await buddy(
+      `git-credentials?repository=${encodeURIComponent(repository)}`,
+      { method: "DELETE" }
+    )
+  } else {
+    const id = resourceId.parse(formData.get("id"))
+    await buddy(`credentials?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    })
+  }
   revalidatePath("/credentials")
 }
 
@@ -304,7 +545,7 @@ export async function saveGitCredential(
     return failure(error)
   }
   revalidatePath("/credentials")
-  redirect("/credentials")
+  return null
 }
 
 export async function createNamespace(
@@ -322,13 +563,15 @@ export async function createNamespace(
   } catch (error) {
     return failure(error)
   }
-  revalidatePath("/namespaces")
-  redirect("/namespaces")
+  revalidatePath("/namespace/settings")
+  redirect("/namespace/settings")
 }
 
 export async function revokeToken(formData: FormData) {
   const id = resourceId.parse(formData.get("id"))
+  const current = formData.get("current") === "true"
   await mutate(`auth/tokens/${encodeURIComponent(id)}`, "DELETE")
+  if (current) redirect("/login")
   revalidatePath("/tokens")
 }
 

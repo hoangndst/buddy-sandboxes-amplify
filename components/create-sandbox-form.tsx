@@ -1,13 +1,17 @@
 "use client"
 
-import { useActionState, useState } from "react"
-import Image from "next/image"
-import Link from "next/link"
-import { CaretDownIcon, CubeIcon } from "@phosphor-icons/react"
-
+import { CredentialSelect } from "@/components/credential-select"
+import type { ProviderCredential } from "@/lib/credential-label"
+import { useActionState, useEffect, useState } from "react"
 import { createSandbox } from "@/app/actions/resources"
-import { SubmitButton } from "@/components/submit-button"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import Link from "next/link"
+import Image from "next/image"
+import {
+  CaretDownIcon,
+  CubeIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import {
   Collapsible,
@@ -32,328 +36,1518 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { toast } from "@/components/ui/toast"
 
 const images = {
   codex: "ghcr.io/hoangndst/buddy-sandboxes-codex:0.173.0",
   claude: "ghcr.io/hoangndst/buddy-sandboxes-claude-code:2.1.335",
   opencode: "ghcr.io/hoangndst/buddy-sandboxes-opencode:1.19.6",
   hermes: "ghcr.io/hoangndst/buddy-sandboxes-hermes:0.19.0",
-} as const
-
-type ImageChoice = keyof typeof images | "custom"
-
-const imageNotes: Record<ImageChoice, string> = {
-  codex: "Codex image v0.173.0",
-  claude: "Claude Code image v2.1.335",
-  opencode: "OpenCode image v1.19.6",
-  hermes: "Hermes image v0.19.0",
-  custom: "Enter an image reference from your registry.",
 }
 
-export type SandboxCredential = {
-  id: string
-  service: string
-  name?: string | null
-  scope: string
+type KeyValue = { key: string; value: string }
+type MCPServerInput = {
+  name: string
+  image: string
+  port: string
+  command: string
+  args: string
+  env: KeyValue[]
+  requests: KeyValue[]
+  limits: KeyValue[]
+  mountWorkspace: boolean
+  mountWorkspaceReadOnly: boolean
+}
+
+function keyValueMap(rows: KeyValue[], field: string): Record<string, string> {
+  const values = rows.map(({ key, value }) => ({
+    key: key.trim(),
+    value: value.trim(),
+  }))
+  if (values.some(({ key, value }) => (key === "") !== (value === ""))) {
+    throw new Error(`Enter both a name and value for each ${field} entry.`)
+  }
+  return Object.fromEntries(
+    values
+      .filter(({ key, value }) => key && value)
+      .map(({ key, value }) => [key, value])
+  )
+}
+
+function lines(value: string): string[] {
+  return value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+}
+
+function envEntries(
+  rows: KeyValue[],
+  field: string
+): { name: string; value: string }[] {
+  const values = rows.map(({ key, value }) => ({
+    name: key.trim(),
+    value: value.trim(),
+  }))
+  if (values.some(({ name, value }) => name === "" && value !== "")) {
+    throw new Error(`Enter a name for each ${field} entry.`)
+  }
+  return values.filter(({ name }) => name)
 }
 
 export function CreateSandboxForm({
-  credentials,
+  credentials: providerCredentials = [],
 }: {
-  credentials: SandboxCredential[]
+  credentials?: ProviderCredential[]
 }) {
-  const [state, action] = useActionState(createSandbox, null)
-  const [imageChoice, setImageChoice] = useState<ImageChoice>("codex")
+  const [state, dispatch, pending] = useActionState(createSandbox, null)
+  const [name, setName] = useState("")
+  const [imageChoice, setImageChoice] = useState("codex")
   const [customImage, setCustomImage] = useState("")
   const [provider, setProvider] = useState("openai")
   const [credentialId, setCredentialId] = useState("")
   const [gitUrl, setGitUrl] = useState("")
-  const image = imageChoice === "custom" ? customImage : images[imageChoice]
-  const available = credentials.filter(
-    (item) => item.service === provider && item.scope !== "sandbox"
+  const [revision, setRevision] = useState("")
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [creationID, setCreationID] = useState("")
+  const [model, setModel] = useState("")
+  const [runtimeClassName, setRuntimeClassName] = useState("")
+  const [shareProcessNamespace, setShareProcessNamespace] = useState("")
+  const [maxDurationSeconds, setMaxDurationSeconds] = useState("")
+  const [env, setEnv] = useState<KeyValue[]>([])
+  const [labels, setLabels] = useState<KeyValue[]>([])
+  const [requests, setRequests] = useState<KeyValue[]>([])
+  const [limits, setLimits] = useState<KeyValue[]>([])
+  const [network, setNetwork] = useState({
+    allowAPIBroker: false,
+    allowInternetWeb: true,
+    allowDNS: true,
+    blockClusterInternal: true,
+    blockMetadataService: true,
+  })
+  const [networkChanged, setNetworkChanged] = useState(false)
+  const [allowedDomains, setAllowedDomains] = useState<string[]>([])
+  const [mcpServers, setMcpServers] = useState<MCPServerInput[]>([])
+  const image =
+    imageChoice === "custom"
+      ? customImage
+      : images[imageChoice as keyof typeof images]
+  const availableCredentials = providerCredentials.filter(
+    (item) =>
+      item.service === provider && item.scope !== "sandbox" && Boolean(item.id)
   )
+  useEffect(() => {
+    if (state?.error) {
+      toast.add({
+        title: "Could not create sandbox",
+        description: state.error,
+        type: "error",
+      })
+    }
+  }, [state])
 
-  function chooseImage(choice: ImageChoice) {
-    setImageChoice(choice)
-    setCredentialId("")
-    if (choice === "claude") setProvider("anthropic")
-    else if (choice === "custom") setProvider("none")
-    else setProvider("openai")
+  function updateNetwork(key: keyof typeof network, value: string) {
+    setNetwork((current) => ({ ...current, [key]: value === "true" }))
+    setNetworkChanged(true)
+  }
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (provider !== "none" && !credentialId) {
+      toast.add({
+        title: "Choose a provider credential",
+        description:
+          "Select a credential or change the model provider to None.",
+        type: "error",
+      })
+      return
+    }
+    try {
+      const envValues = envEntries(env, "environment variable")
+      const labelValues = keyValueMap(labels, "label")
+      const resourceRequests = keyValueMap(requests, "resource request")
+      const resourceLimits = keyValueMap(limits, "resource limit")
+      const serverInputs = mcpServers.filter(
+        (server) =>
+          server.name.trim() || server.image.trim() || server.port.trim()
+      )
+      const mcpValues = serverInputs.map((server) => {
+        const port = Number(server.port)
+        if (
+          !server.name.trim() ||
+          !server.image.trim() ||
+          !Number.isInteger(port) ||
+          port < 1 ||
+          port > 65535
+        ) {
+          throw new Error(
+            "Complete each MCP server name, image, and port, or remove the unfinished server."
+          )
+        }
+        const serverEnv = envEntries(server.env, "MCP environment variable")
+        const serverRequests = keyValueMap(
+          server.requests,
+          "MCP resource request"
+        )
+        const serverLimits = keyValueMap(server.limits, "MCP resource limit")
+        return {
+          name: server.name.trim(),
+          image: server.image.trim(),
+          port,
+          ...(lines(server.command).length
+            ? { command: lines(server.command) }
+            : {}),
+          ...(lines(server.args).length ? { args: lines(server.args) } : {}),
+          ...(serverEnv.length ? { env: serverEnv } : {}),
+          ...(Object.keys(serverRequests).length ||
+          Object.keys(serverLimits).length
+            ? {
+                resources: {
+                  ...(Object.keys(serverRequests).length
+                    ? { requests: serverRequests }
+                    : {}),
+                  ...(Object.keys(serverLimits).length
+                    ? { limits: serverLimits }
+                    : {}),
+                },
+              }
+            : {}),
+          ...(server.mountWorkspace ? { mountWorkspace: true } : {}),
+          ...(server.mountWorkspaceReadOnly
+            ? { mountWorkspaceReadOnly: true }
+            : {}),
+        }
+      })
+      if (
+        maxDurationSeconds &&
+        (!Number.isSafeInteger(Number(maxDurationSeconds)) ||
+          Number(maxDurationSeconds) < 1)
+      ) {
+        throw new Error(
+          "Maximum duration must be a positive whole number of seconds."
+        )
+      }
+      const resourceValues =
+        Object.keys(resourceRequests).length ||
+        Object.keys(resourceLimits).length
+          ? {
+              resources: {
+                ...(Object.keys(resourceRequests).length
+                  ? { requests: resourceRequests }
+                  : {}),
+                ...(Object.keys(resourceLimits).length
+                  ? { limits: resourceLimits }
+                  : {}),
+              },
+            }
+          : {}
+      const options = {
+        ...(creationID.trim() ? { creationID: creationID.trim() } : {}),
+        ...(provider.trim() && provider !== "none"
+          ? { provider: provider.trim() }
+          : {}),
+        ...(model.trim() ? { model: model.trim() } : {}),
+        ...(runtimeClassName.trim()
+          ? { runtimeClassName: runtimeClassName.trim() }
+          : {}),
+        ...(shareProcessNamespace
+          ? { shareProcessNamespace: shareProcessNamespace === "true" }
+          : {}),
+        ...(maxDurationSeconds
+          ? { maxDurationSeconds: Number(maxDurationSeconds) }
+          : {}),
+        ...(resourceValues.resources ? resourceValues : {}),
+        ...(envValues.length ? { env: envValues } : {}),
+        ...(Object.keys(labelValues).length ? { labels: labelValues } : {}),
+        ...(networkChanged || allowedDomains.some((domain) => domain.trim())
+          ? {
+              network: {
+                ...network,
+                ...(allowedDomains.some((domain) => domain.trim())
+                  ? {
+                      allowedDomains: allowedDomains
+                        .map((domain) => domain.trim())
+                        .filter(Boolean),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(mcpValues.length ? { mcpServers: mcpValues } : {}),
+      }
+      const body = {
+        ...options,
+        name,
+        image,
+        ...(provider !== "none" ? { credentialId } : {}),
+        command: ["/bin/sh", "-c"],
+        args: ["trap : TERM INT; sleep infinity & wait"],
+        workingDir: "/workspace",
+        workspace: {
+          ephemeral: true,
+          mountPath: "/workspace",
+          ...(gitUrl
+            ? { git: { url: gitUrl, ...(revision ? { revision } : {}) } }
+            : {}),
+        },
+      }
+      const payload = new FormData()
+      payload.set("sandboxBody", JSON.stringify(body))
+      dispatch(payload)
+    } catch (cause) {
+      toast.add({
+        title: "Could not create sandbox",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    }
   }
 
   return (
-    <form action={action}>
-      <input type="hidden" name="image" value={image} />
-      <input type="hidden" name="provider" value={provider} />
-      <input type="hidden" name="credentialId" value={credentialId} />
-      <FieldGroup className="max-w-3xl gap-8">
-        <Field>
-          <FieldLabel htmlFor="name">Sandbox name</FieldLabel>
-          <Input
-            id="name"
-            name="name"
-            autoComplete="off"
-            required
-            pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?"
-            maxLength={63}
-            placeholder="payments-dev"
-          />
-          <FieldDescription>
-            Use lowercase letters, numbers, and hyphens. Start and end with a
-            letter or number.
-          </FieldDescription>
-        </Field>
-        <FieldSet>
-          <FieldLegend>Agent image</FieldLegend>
-          <ToggleGroup
-            aria-label="Agent image"
-            value={[imageChoice]}
-            onValueChange={(values) => {
-              const choice = values[0]
-              if (
-                choice === "codex" ||
-                choice === "claude" ||
-                choice === "opencode" ||
-                choice === "hermes" ||
-                choice === "custom"
-              ) {
-                chooseImage(choice)
-              }
-            }}
-            variant="outline"
-            spacing={2}
-            className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3"
-          >
-            <ToggleGroupItem
-              value="codex"
-              className="h-14 justify-start gap-3 px-3"
-            >
-              <Image
-                className="dark:invert"
-                src="/assets/codex.svg"
-                alt=""
-                width={22}
-                height={22}
-                unoptimized
-              />
-              <span className="flex flex-col items-start">
-                <span>Codex</span>
-                <span className="text-muted-foreground">OpenAI</span>
-              </span>
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="claude"
-              className="h-14 justify-start gap-3 px-3"
-            >
-              <Image
-                src="/assets/claude.svg"
-                alt=""
-                width={22}
-                height={22}
-                unoptimized
-              />
-              <span className="flex flex-col items-start">
-                <span>Claude Code</span>
-                <span className="text-muted-foreground">Anthropic</span>
-              </span>
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="opencode"
-              className="h-14 justify-start gap-3 px-3"
-            >
-              <Image
-                className="dark:invert"
-                src="/assets/opencode.svg"
-                alt=""
-                width={18}
-                height={22}
-                unoptimized
-              />
-              <span className="flex flex-col items-start">
-                <span>OpenCode</span>
-                <span className="text-muted-foreground">OpenAI</span>
-              </span>
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="hermes"
-              className="h-14 justify-start gap-3 px-3"
-            >
-              <Image
-                className="dark:invert"
-                src="/assets/hermes.svg"
-                alt=""
-                width={22}
-                height={22}
-                unoptimized
-              />
-              <span className="flex flex-col items-start">
-                <span>Hermes</span>
-                <span className="text-muted-foreground">OpenAI</span>
-              </span>
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="custom"
-              className="h-14 justify-start gap-3 px-3"
-            >
-              <CubeIcon data-icon="inline-start" />
-              <span className="flex flex-col items-start">
-                <span>Custom</span>
-                <span className="text-muted-foreground">Your image</span>
-              </span>
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <FieldDescription>{imageNotes[imageChoice]}</FieldDescription>
-          {imageChoice === "custom" ? (
-            <Field>
-              <FieldLabel htmlFor="custom-image">Container image</FieldLabel>
-              <Input
-                id="custom-image"
-                autoComplete="off"
-                required
-                value={customImage}
-                onChange={(event) => setCustomImage(event.target.value)}
-                placeholder="registry.example.com/team/image:tag"
-              />
-            </Field>
-          ) : null}
+    <>
+      <form onSubmit={submit}>
+        <FieldGroup className="max-w-3xl">
           <Field>
-            <FieldLabel htmlFor="provider">Model provider</FieldLabel>
-            <Select
-              value={provider}
-              onValueChange={(value) => {
-                if (value) {
-                  setProvider(value)
-                  setCredentialId("")
-                }
-              }}
-            >
-              <SelectTrigger id="provider" className="w-full sm:max-w-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="openai">OpenAI</SelectItem>
-                  <SelectItem value="anthropic">Anthropic</SelectItem>
-                  <SelectItem value="none">None</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <FieldLabel htmlFor="name">Sandbox name</FieldLabel>
+            <Input
+              id="name"
+              autoComplete="off"
+              required
+              pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?"
+              maxLength={63}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="payments-dev"
+            />
             <FieldDescription>
-              Codex, OpenCode, and Hermes use OpenAI. Claude Code uses
-              Anthropic. Custom starts with none.
+              Use lowercase letters, numbers, and hyphens. Start and end with a
+              letter or number.
             </FieldDescription>
           </Field>
-          {provider === "none" ? null : (
+
+          <FieldSet>
+            <FieldLegend>Agent image</FieldLegend>
+            <ToggleGroup
+              aria-label="Agent image"
+              value={[imageChoice]}
+              onValueChange={(values) => {
+                const choice = values[0]
+                if (!choice) return
+                setImageChoice(choice)
+                setCredentialId("")
+                if (
+                  choice === "codex" ||
+                  choice === "opencode" ||
+                  choice === "hermes"
+                )
+                  setProvider("openai")
+                if (choice === "claude") setProvider("anthropic")
+                if (choice === "custom") setProvider("none")
+              }}
+              orientation="horizontal"
+              variant="outline"
+              spacing={2}
+              className="grid w-full max-w-3xl grid-cols-2 gap-2 sm:grid-cols-3"
+            >
+              <ToggleGroupItem
+                value="codex"
+                className="h-14 justify-start gap-3 px-3"
+              >
+                <Image
+                  className="dark:invert"
+                  src="/assets/codex.svg"
+                  alt=""
+                  width={22}
+                  height={22}
+                  unoptimized
+                />
+                <span className="flex flex-col items-start">
+                  <span>Codex</span>
+                  <span className="text-muted-foreground">OpenAI</span>
+                </span>
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="claude"
+                className="h-14 justify-start gap-3 px-3"
+              >
+                <Image
+                  src="/assets/claude.svg"
+                  alt=""
+                  width={22}
+                  height={22}
+                  unoptimized
+                />
+                <span className="flex flex-col items-start">
+                  <span>Claude Code</span>
+                  <span className="text-muted-foreground">Anthropic</span>
+                </span>
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="opencode"
+                className="h-14 justify-start gap-3 px-3"
+              >
+                <Image
+                  className="dark:invert"
+                  src="/assets/opencode.svg"
+                  alt=""
+                  width={18}
+                  height={22}
+                  unoptimized
+                />
+                <span className="flex flex-col items-start">
+                  <span>OpenCode</span>
+                  <span className="text-muted-foreground">OpenAI</span>
+                </span>
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="hermes"
+                className="h-14 justify-start gap-3 px-3"
+              >
+                <Image
+                  className="dark:invert"
+                  src="/assets/hermes.svg"
+                  alt=""
+                  width={22}
+                  height={22}
+                  unoptimized
+                />
+                <span className="flex flex-col items-start">
+                  <span>Hermes</span>
+                  <span className="text-muted-foreground">OpenAI</span>
+                </span>
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="custom"
+                className="h-14 justify-start gap-3 px-3"
+              >
+                <CubeIcon data-icon="inline-start" aria-hidden="true" />
+                <span className="flex flex-col items-start">
+                  <span>Custom</span>
+                  <span className="text-muted-foreground">Your image</span>
+                </span>
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <FieldDescription>
+              {imageChoice === "codex"
+                ? "Buddy Codex image v0.173.0"
+                : imageChoice === "claude"
+                  ? "Buddy Claude Code image v2.1.335"
+                  : imageChoice === "opencode"
+                    ? "Buddy OpenCode image v1.19.6"
+                    : imageChoice === "hermes"
+                      ? "Buddy Hermes image v0.19.0"
+                      : "Provide an image reference from your registry."}
+            </FieldDescription>
+            {imageChoice === "custom" && (
+              <Field>
+                <FieldLabel htmlFor="image">
+                  Container image reference
+                </FieldLabel>
+                <Input
+                  id="image"
+                  autoComplete="off"
+                  required
+                  value={customImage}
+                  onChange={(event) => setCustomImage(event.target.value)}
+                  placeholder="registry.example.com/team/image:tag"
+                />
+              </Field>
+            )}
             <Field>
-              <FieldLabel htmlFor="credential-id">
-                Provider credential
-              </FieldLabel>
+              <FieldLabel htmlFor="provider">Model provider</FieldLabel>
               <Select
-                value={credentialId}
+                value={provider}
                 onValueChange={(value) => {
-                  if (value) setCredentialId(value)
+                  if (value) {
+                    setProvider(value)
+                    setCredentialId("")
+                  }
                 }}
               >
-                <SelectTrigger
-                  id="credential-id"
-                  className="w-full sm:max-w-sm"
-                >
-                  <SelectValue placeholder="Choose a credential" />
+                <SelectTrigger id="provider" className="w-full sm:max-w-sm">
+                  <SelectValue>
+                    {provider === "anthropic" ? (
+                      <>
+                        <Image
+                          src="/assets/claude.svg"
+                          alt=""
+                          width={16}
+                          height={16}
+                          unoptimized
+                        />
+                        Anthropic
+                      </>
+                    ) : provider === "openai" ? (
+                      <>
+                        <Image
+                          className="dark:invert"
+                          src="/assets/openai.svg"
+                          alt=""
+                          width={16}
+                          height={16}
+                          unoptimized
+                        />
+                        OpenAI
+                      </>
+                    ) : (
+                      "None (no provider)"
+                    )}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {available.map((item) => (
-                      <SelectItem key={item.id} value={item.id}>
-                        {item.name || item.service}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="openai">
+                      <Image
+                        className="dark:invert"
+                        src="/assets/openai.svg"
+                        alt=""
+                        width={16}
+                        height={16}
+                        unoptimized
+                      />
+                      OpenAI
+                    </SelectItem>
+                    <SelectItem value="anthropic">
+                      <Image
+                        src="/assets/claude.svg"
+                        alt=""
+                        width={16}
+                        height={16}
+                        unoptimized
+                      />
+                      Anthropic
+                    </SelectItem>
+                    <SelectItem value="none">None (no provider)</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
               <FieldDescription>
-                {available.length === 0
-                  ? "No credential for this provider. Add one on the Credentials page."
-                  : "Used by the agent in this sandbox."}
+                Codex, OpenCode, and Hermes default to OpenAI; Claude Code
+                defaults to Anthropic. Change this for another supported
+                provider. Custom defaults to None.
               </FieldDescription>
             </Field>
-          )}
-        </FieldSet>
-        <Separator />
-        <FieldSet>
-          <FieldLegend>Repository</FieldLegend>
-          <FieldDescription>Cloned when the sandbox starts.</FieldDescription>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="gitUrl">Repository URL</FieldLabel>
-              <Input
-                id="gitUrl"
-                name="gitUrl"
-                type="url"
-                autoComplete="url"
-                value={gitUrl}
-                onChange={(event) => setGitUrl(event.target.value)}
-                placeholder="https://github.com/team/project.git"
-              />
-            </Field>
-            {gitUrl ? (
+            {provider !== "none" && (
               <Field>
-                <FieldLabel htmlFor="revision">Branch or revision</FieldLabel>
+                <FieldLabel htmlFor="credential-id">
+                  Provider credential
+                </FieldLabel>
+                <CredentialSelect
+                  id="credential-id"
+                  value={credentialId}
+                  onChange={setCredentialId}
+                  credentials={availableCredentials}
+                  className="w-full sm:max-w-sm"
+                />
+                <FieldDescription>
+                  If no keys are available, add one under Credentials.
+                </FieldDescription>
+              </Field>
+            )}
+          </FieldSet>
+
+          <Separator />
+
+          <FieldSet>
+            <FieldLegend>Repository</FieldLegend>
+            <FieldDescription>
+              The repository is cloned at startup.
+            </FieldDescription>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="git">Repository URL</FieldLabel>
                 <Input
-                  id="revision"
-                  name="revision"
-                  autoComplete="off"
-                  placeholder="main"
+                  id="git"
+                  type="url"
+                  autoComplete="url"
+                  value={gitUrl}
+                  onChange={(event) => setGitUrl(event.target.value)}
+                  placeholder="https://github.com/team/project.git"
                 />
               </Field>
-            ) : null}
+              {gitUrl && (
+                <Field>
+                  <FieldLabel htmlFor="revision">Branch or revision</FieldLabel>
+                  <Input
+                    id="revision"
+                    autoComplete="off"
+                    value={revision}
+                    onChange={(event) => setRevision(event.target.value)}
+                    placeholder="main"
+                  />
+                </Field>
+              )}
+            </div>
+          </FieldSet>
+
+          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <CollapsibleTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full justify-between px-0 sm:max-w-3xl"
+                  aria-expanded={advancedOpen}
+                />
+              }
+            >
+              Advanced options <CaretDownIcon aria-hidden="true" />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-5 border-t pt-5">
+              <FieldGroup>
+                <FieldSet>
+                  <FieldLegend>Runtime</FieldLegend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel htmlFor="creation-id">Creation ID</FieldLabel>
+                      <Input
+                        id="creation-id"
+                        value={creationID}
+                        onChange={(event) => setCreationID(event.target.value)}
+                        placeholder="Optional idempotency key"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="max-duration">
+                        Maximum duration (seconds)
+                      </FieldLabel>
+                      <Input
+                        id="max-duration"
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={maxDurationSeconds}
+                        onChange={(event) =>
+                          setMaxDurationSeconds(event.target.value)
+                        }
+                        placeholder="3600"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="model">Model</FieldLabel>
+                      <Input
+                        id="model"
+                        value={model}
+                        onChange={(event) => setModel(event.target.value)}
+                        placeholder="Model name"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="runtime-class">
+                        Runtime class
+                      </FieldLabel>
+                      <Input
+                        id="runtime-class"
+                        value={runtimeClassName}
+                        onChange={(event) =>
+                          setRuntimeClassName(event.target.value)
+                        }
+                        placeholder="Default runtime"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="share-process-namespace">
+                        Process namespace
+                      </FieldLabel>
+                      <Select
+                        items={{
+                          default: "Image default",
+                          false: "Isolated",
+                          true: "Shared",
+                        }}
+                        value={shareProcessNamespace || "default"}
+                        onValueChange={(value) =>
+                          setShareProcessNamespace(
+                            value === "default" ? "" : (value ?? "")
+                          )
+                        }
+                      >
+                        <SelectTrigger
+                          id="share-process-namespace"
+                          className="w-full"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="default">Image default</SelectItem>
+                          <SelectItem value="false">Isolated</SelectItem>
+                          <SelectItem value="true">Shared</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  </div>
+                </FieldSet>
+                <FieldSet>
+                  <FieldLegend>Environment variables</FieldLegend>
+                  {env.map((row, index) => (
+                    <div
+                      className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                      key={`env-${index}`}
+                    >
+                      <Field>
+                        <FieldLabel htmlFor={`env-name-${index}`}>
+                          Name
+                        </FieldLabel>
+                        <Input
+                          id={`env-name-${index}`}
+                          value={row.key}
+                          onChange={(event) =>
+                            setEnv((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, key: event.target.value }
+                                  : item
+                              )
+                            )
+                          }
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`env-value-${index}`}>
+                          Value
+                        </FieldLabel>
+                        <Input
+                          id={`env-value-${index}`}
+                          value={row.value}
+                          onChange={(event) =>
+                            setEnv((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, value: event.target.value }
+                                  : item
+                              )
+                            )
+                          }
+                        />
+                      </Field>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Remove environment variable"
+                        onClick={() =>
+                          setEnv((current) =>
+                            current.filter(
+                              (_, itemIndex) => itemIndex !== index
+                            )
+                          )
+                        }
+                      >
+                        <TrashIcon aria-hidden="true" />
+                      </Button>
+                    </div>
+                  ))}
+                  <div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setEnv((current) => [
+                          ...current,
+                          { key: "", value: "" },
+                        ])
+                      }
+                    >
+                      <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                      Add variable
+                    </Button>
+                  </div>
+                </FieldSet>
+
+                <FieldSet>
+                  <FieldLegend>Labels</FieldLegend>
+                  {labels.map((row, index) => (
+                    <div
+                      className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                      key={`label-${index}`}
+                    >
+                      <Field>
+                        <FieldLabel htmlFor={`label-key-${index}`}>
+                          Key
+                        </FieldLabel>
+                        <Input
+                          id={`label-key-${index}`}
+                          value={row.key}
+                          onChange={(event) =>
+                            setLabels((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, key: event.target.value }
+                                  : item
+                              )
+                            )
+                          }
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`label-value-${index}`}>
+                          Value
+                        </FieldLabel>
+                        <Input
+                          id={`label-value-${index}`}
+                          value={row.value}
+                          onChange={(event) =>
+                            setLabels((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, value: event.target.value }
+                                  : item
+                              )
+                            )
+                          }
+                        />
+                      </Field>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Remove label"
+                        onClick={() =>
+                          setLabels((current) =>
+                            current.filter(
+                              (_, itemIndex) => itemIndex !== index
+                            )
+                          )
+                        }
+                      >
+                        <TrashIcon aria-hidden="true" />
+                      </Button>
+                    </div>
+                  ))}
+                  <div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setLabels((current) => [
+                          ...current,
+                          { key: "", value: "" },
+                        ])
+                      }
+                    >
+                      <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                      Add label
+                    </Button>
+                  </div>
+                </FieldSet>
+
+                <FieldSet>
+                  <FieldLegend>Resources</FieldLegend>
+                  {(
+                    [
+                      ["Requests", requests, setRequests],
+                      ["Limits", limits, setLimits],
+                    ] as const
+                  ).map(([title, rows, setRows]) => (
+                    <FieldGroup key={title}>
+                      <FieldLabel>{title}</FieldLabel>
+                      {rows.map((row, index) => (
+                        <div
+                          className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                          key={`${title}-${index}`}
+                        >
+                          <Field>
+                            <FieldLabel htmlFor={`${title}-resource-${index}`}>
+                              Resource
+                            </FieldLabel>
+                            <Input
+                              id={`${title}-resource-${index}`}
+                              value={row.key}
+                              onChange={(event) =>
+                                setRows((current) =>
+                                  current.map((item, itemIndex) =>
+                                    itemIndex === index
+                                      ? { ...item, key: event.target.value }
+                                      : item
+                                  )
+                                )
+                              }
+                              placeholder="cpu"
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor={`${title}-value-${index}`}>
+                              Quantity
+                            </FieldLabel>
+                            <Input
+                              id={`${title}-value-${index}`}
+                              value={row.value}
+                              onChange={(event) =>
+                                setRows((current) =>
+                                  current.map((item, itemIndex) =>
+                                    itemIndex === index
+                                      ? { ...item, value: event.target.value }
+                                      : item
+                                  )
+                                )
+                              }
+                              placeholder="500m"
+                            />
+                          </Field>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Remove ${title.toLowerCase()} resource`}
+                            onClick={() =>
+                              setRows((current) =>
+                                current.filter(
+                                  (_, itemIndex) => itemIndex !== index
+                                )
+                              )
+                            }
+                          >
+                            <TrashIcon aria-hidden="true" />
+                          </Button>
+                        </div>
+                      ))}
+                      <div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setRows((current) => [
+                              ...current,
+                              { key: "", value: "" },
+                            ])
+                          }
+                        >
+                          <PlusIcon
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />
+                          Add resource
+                        </Button>
+                      </div>
+                    </FieldGroup>
+                  ))}
+                </FieldSet>
+
+                <FieldSet>
+                  <FieldLegend>Network policy</FieldLegend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {(
+                      [
+                        [
+                          "allowAPIBroker",
+                          "API broker",
+                          network.allowAPIBroker,
+                          "Blocked",
+                          "Allowed",
+                        ],
+                        [
+                          "allowInternetWeb",
+                          "Web access",
+                          network.allowInternetWeb,
+                          "Blocked",
+                          "Allowed",
+                        ],
+                        [
+                          "allowDNS",
+                          "DNS",
+                          network.allowDNS,
+                          "Blocked",
+                          "Allowed",
+                        ],
+                        [
+                          "blockClusterInternal",
+                          "Cluster internal access",
+                          network.blockClusterInternal,
+                          "Allowed",
+                          "Blocked",
+                        ],
+                        [
+                          "blockMetadataService",
+                          "Metadata service",
+                          network.blockMetadataService,
+                          "Allowed",
+                          "Blocked",
+                        ],
+                      ] as const
+                    ).map(([key, label, value, falseLabel, trueLabel]) => (
+                      <Field key={key}>
+                        <FieldLabel htmlFor={`network-${key}`}>
+                          {label}
+                        </FieldLabel>
+                        <Select
+                          items={{ false: falseLabel, true: trueLabel }}
+                          value={String(value)}
+                          onValueChange={(next) => {
+                            if (next) updateNetwork(key, next)
+                          }}
+                        >
+                          <SelectTrigger
+                            id={`network-${key}`}
+                            className="w-full"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="false">{falseLabel}</SelectItem>
+                            <SelectItem value="true">{trueLabel}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    ))}
+                  </div>
+                  <FieldGroup>
+                    <FieldLabel>Allowed domains</FieldLabel>
+                    {allowedDomains.map((domain, index) => (
+                      <div className="flex gap-2" key={`domain-${index}`}>
+                        <Field>
+                          <FieldLabel
+                            className="sr-only"
+                            htmlFor={`domain-${index}`}
+                          >
+                            Domain
+                          </FieldLabel>
+                          <Input
+                            id={`domain-${index}`}
+                            value={domain}
+                            onChange={(event) =>
+                              setAllowedDomains((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? event.target.value
+                                    : item
+                                )
+                              )
+                            }
+                            placeholder="example.com"
+                          />
+                        </Field>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Remove allowed domain"
+                          onClick={() =>
+                            setAllowedDomains((current) =>
+                              current.filter(
+                                (_, itemIndex) => itemIndex !== index
+                              )
+                            )
+                          }
+                        >
+                          <TrashIcon aria-hidden="true" />
+                        </Button>
+                      </div>
+                    ))}
+                    <div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setAllowedDomains((current) => [...current, ""])
+                        }
+                      >
+                        <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                        Add domain
+                      </Button>
+                    </div>
+                  </FieldGroup>
+                </FieldSet>
+
+                <FieldSet>
+                  <FieldLegend>MCP servers</FieldLegend>
+                  {mcpServers.map((server, index) => (
+                    <FieldGroup className="border-t pt-4" key={`mcp-${index}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <FieldLabel>Server {index + 1}</FieldLabel>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setMcpServers((current) =>
+                              current.filter(
+                                (_, itemIndex) => itemIndex !== index
+                              )
+                            )
+                          }
+                        >
+                          <TrashIcon
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />
+                          Remove server
+                        </Button>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <Field>
+                          <FieldLabel htmlFor={`mcp-name-${index}`}>
+                            Name
+                          </FieldLabel>
+                          <Input
+                            id={`mcp-name-${index}`}
+                            value={server.name}
+                            onChange={(event) =>
+                              setMcpServers((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? { ...item, name: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor={`mcp-image-${index}`}>
+                            Image
+                          </FieldLabel>
+                          <Input
+                            id={`mcp-image-${index}`}
+                            value={server.image}
+                            onChange={(event) =>
+                              setMcpServers((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? { ...item, image: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor={`mcp-port-${index}`}>
+                            Port
+                          </FieldLabel>
+                          <Input
+                            id={`mcp-port-${index}`}
+                            type="number"
+                            min="1"
+                            max="65535"
+                            value={server.port}
+                            onChange={(event) =>
+                              setMcpServers((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? { ...item, port: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                        </Field>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Field>
+                          <FieldLabel htmlFor={`mcp-command-${index}`}>
+                            Command
+                          </FieldLabel>
+                          <Textarea
+                            id={`mcp-command-${index}`}
+                            value={server.command}
+                            onChange={(event) =>
+                              setMcpServers((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? { ...item, command: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                            rows={3}
+                          />
+                          <FieldDescription>
+                            One argument per line.
+                          </FieldDescription>
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor={`mcp-args-${index}`}>
+                            Arguments
+                          </FieldLabel>
+                          <Textarea
+                            id={`mcp-args-${index}`}
+                            value={server.args}
+                            onChange={(event) =>
+                              setMcpServers((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? { ...item, args: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                            rows={3}
+                          />
+                          <FieldDescription>
+                            One argument per line.
+                          </FieldDescription>
+                        </Field>
+                      </div>
+                      <FieldGroup>
+                        <FieldLabel>Environment</FieldLabel>
+                        {server.env.map((row, rowIndex) => (
+                          <div
+                            className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                            key={`mcp-env-${rowIndex}`}
+                          >
+                            <Field>
+                              <FieldLabel
+                                className="sr-only"
+                                htmlFor={`mcp-env-name-${index}-${rowIndex}`}
+                              >
+                                Name
+                              </FieldLabel>
+                              <Input
+                                id={`mcp-env-name-${index}-${rowIndex}`}
+                                value={row.key}
+                                onChange={(event) =>
+                                  setMcpServers((current) =>
+                                    current.map((item, itemIndex) =>
+                                      itemIndex === index
+                                        ? {
+                                            ...item,
+                                            env: item.env.map(
+                                              (entry, entryIndex) =>
+                                                entryIndex === rowIndex
+                                                  ? {
+                                                      ...entry,
+                                                      key: event.target.value,
+                                                    }
+                                                  : entry
+                                            ),
+                                          }
+                                        : item
+                                    )
+                                  )
+                                }
+                                placeholder="Name"
+                              />
+                            </Field>
+                            <Field>
+                              <FieldLabel
+                                className="sr-only"
+                                htmlFor={`mcp-env-value-${index}-${rowIndex}`}
+                              >
+                                Value
+                              </FieldLabel>
+                              <Input
+                                id={`mcp-env-value-${index}-${rowIndex}`}
+                                value={row.value}
+                                onChange={(event) =>
+                                  setMcpServers((current) =>
+                                    current.map((item, itemIndex) =>
+                                      itemIndex === index
+                                        ? {
+                                            ...item,
+                                            env: item.env.map(
+                                              (entry, entryIndex) =>
+                                                entryIndex === rowIndex
+                                                  ? {
+                                                      ...entry,
+                                                      value: event.target.value,
+                                                    }
+                                                  : entry
+                                            ),
+                                          }
+                                        : item
+                                    )
+                                  )
+                                }
+                                placeholder="Value"
+                              />
+                            </Field>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              aria-label="Remove MCP environment variable"
+                              onClick={() =>
+                                setMcpServers((current) =>
+                                  current.map((item, itemIndex) =>
+                                    itemIndex === index
+                                      ? {
+                                          ...item,
+                                          env: item.env.filter(
+                                            (_, entryIndex) =>
+                                              entryIndex !== rowIndex
+                                          ),
+                                        }
+                                      : item
+                                  )
+                                )
+                              }
+                            >
+                              <TrashIcon aria-hidden="true" />
+                            </Button>
+                          </div>
+                        ))}
+                        <div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setMcpServers((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? {
+                                        ...item,
+                                        env: [
+                                          ...item.env,
+                                          { key: "", value: "" },
+                                        ],
+                                      }
+                                    : item
+                                )
+                              )
+                            }
+                          >
+                            <PlusIcon
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            Add variable
+                          </Button>
+                        </div>
+                      </FieldGroup>
+                      <FieldSet>
+                        <FieldLegend>Resources</FieldLegend>
+                        {(
+                          [
+                            ["Requests", "requests"],
+                            ["Limits", "limits"],
+                          ] as const
+                        ).map(([title, key]) => {
+                          const rows = server[key]
+                          return (
+                            <FieldGroup key={`${index}-${key}`}>
+                              <FieldLabel>{title}</FieldLabel>
+                              {rows.map((row, rowIndex) => (
+                                <div
+                                  className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                                  key={`${key}-${rowIndex}`}
+                                >
+                                  <Field>
+                                    <FieldLabel
+                                      className="sr-only"
+                                      htmlFor={`mcp-${key}-name-${index}-${rowIndex}`}
+                                    >
+                                      Resource
+                                    </FieldLabel>
+                                    <Input
+                                      id={`mcp-${key}-name-${index}-${rowIndex}`}
+                                      value={row.key}
+                                      onChange={(event) =>
+                                        setMcpServers((current) =>
+                                          current.map((item, itemIndex) =>
+                                            itemIndex === index
+                                              ? {
+                                                  ...item,
+                                                  [key]: item[key].map(
+                                                    (entry, entryIndex) =>
+                                                      entryIndex === rowIndex
+                                                        ? {
+                                                            ...entry,
+                                                            key: event.target
+                                                              .value,
+                                                          }
+                                                        : entry
+                                                  ),
+                                                }
+                                              : item
+                                          )
+                                        )
+                                      }
+                                      placeholder="Resource (for example, cpu)"
+                                    />
+                                  </Field>
+                                  <Field>
+                                    <FieldLabel
+                                      className="sr-only"
+                                      htmlFor={`mcp-${key}-value-${index}-${rowIndex}`}
+                                    >
+                                      Quantity
+                                    </FieldLabel>
+                                    <Input
+                                      id={`mcp-${key}-value-${index}-${rowIndex}`}
+                                      value={row.value}
+                                      onChange={(event) =>
+                                        setMcpServers((current) =>
+                                          current.map((item, itemIndex) =>
+                                            itemIndex === index
+                                              ? {
+                                                  ...item,
+                                                  [key]: item[key].map(
+                                                    (entry, entryIndex) =>
+                                                      entryIndex === rowIndex
+                                                        ? {
+                                                            ...entry,
+                                                            value:
+                                                              event.target
+                                                                .value,
+                                                          }
+                                                        : entry
+                                                  ),
+                                                }
+                                              : item
+                                          )
+                                        )
+                                      }
+                                      placeholder="Quantity (for example, 500m)"
+                                    />
+                                  </Field>
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    aria-label={`Remove MCP resource ${title.toLowerCase()}`}
+                                    onClick={() =>
+                                      setMcpServers((current) =>
+                                        current.map((item, itemIndex) =>
+                                          itemIndex === index
+                                            ? {
+                                                ...item,
+                                                [key]: item[key].filter(
+                                                  (_, entryIndex) =>
+                                                    entryIndex !== rowIndex
+                                                ),
+                                              }
+                                            : item
+                                        )
+                                      )
+                                    }
+                                  >
+                                    <TrashIcon aria-hidden="true" />
+                                  </Button>
+                                </div>
+                              ))}
+                              <div>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    setMcpServers((current) =>
+                                      current.map((item, itemIndex) =>
+                                        itemIndex === index
+                                          ? {
+                                              ...item,
+                                              [key]: [
+                                                ...item[key],
+                                                { key: "", value: "" },
+                                              ],
+                                            }
+                                          : item
+                                      )
+                                    )
+                                  }
+                                >
+                                  <PlusIcon
+                                    data-icon="inline-start"
+                                    aria-hidden="true"
+                                  />
+                                  Add resource
+                                </Button>
+                              </div>
+                            </FieldGroup>
+                          )
+                        })}
+                      </FieldSet>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {(
+                          [
+                            ["mountWorkspace", "Mount workspace"],
+                            [
+                              "mountWorkspaceReadOnly",
+                              "Mount workspace read-only",
+                            ],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <Field key={key}>
+                            <FieldLabel htmlFor={`mcp-${key}-${index}`}>
+                              {label}
+                            </FieldLabel>
+                            <Select
+                              items={{ false: "No", true: "Yes" }}
+                              value={String(server[key])}
+                              onValueChange={(value) => {
+                                if (value)
+                                  setMcpServers((current) =>
+                                    current.map((item, itemIndex) =>
+                                      itemIndex === index
+                                        ? { ...item, [key]: value === "true" }
+                                        : item
+                                    )
+                                  )
+                              }}
+                            >
+                              <SelectTrigger
+                                id={`mcp-${key}-${index}`}
+                                className="w-full"
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="false">No</SelectItem>
+                                <SelectItem value="true">Yes</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </Field>
+                        ))}
+                      </div>
+                    </FieldGroup>
+                  ))}
+                  <div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setMcpServers((current) => [
+                          ...current,
+                          {
+                            name: "",
+                            image: "",
+                            port: "",
+                            command: "",
+                            args: "",
+                            env: [],
+                            requests: [],
+                            limits: [],
+                            mountWorkspace: false,
+                            mountWorkspaceReadOnly: false,
+                          },
+                        ])
+                      }
+                    >
+                      <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                      Add MCP server
+                    </Button>
+                  </div>
+                </FieldSet>
+              </FieldGroup>
+            </CollapsibleContent>
+          </Collapsible>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="submit"
+              disabled={
+                pending || !image || (provider !== "none" && !credentialId)
+              }
+            >
+              {pending ? "Creating sandbox…" : "Create sandbox"}
+            </Button>
+            <Button
+              nativeButton={false}
+              variant="outline"
+              render={<Link href="/sandboxes" />}
+            >
+              Cancel
+            </Button>
           </div>
-        </FieldSet>
-        <Collapsible>
-          <CollapsibleTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full justify-between px-0"
-              />
-            }
-          >
-            Advanced options
-            <CaretDownIcon data-icon="inline-end" />
-          </CollapsibleTrigger>
-          <CollapsibleContent className="flex flex-col gap-4">
-            <Field>
-              <FieldLabel htmlFor="maxDurationSeconds">
-                Maximum duration (seconds)
-              </FieldLabel>
-              <Input
-                id="maxDurationSeconds"
-                name="maxDurationSeconds"
-                type="number"
-                min={1}
-                step={1}
-                placeholder="3600"
-              />
-            </Field>
-          </CollapsibleContent>
-        </Collapsible>
-        {state?.error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{state.error}</AlertDescription>
-          </Alert>
-        ) : null}
-        <div className="flex flex-wrap justify-end gap-2">
-          <SubmitButton>Create sandbox</SubmitButton>
-          <Button
-            nativeButton={false}
-            variant="outline"
-            render={<Link href="/sandboxes" />}
-          >
-            Cancel
-          </Button>
-        </div>
-      </FieldGroup>
-    </form>
+        </FieldGroup>
+      </form>
+    </>
   )
 }

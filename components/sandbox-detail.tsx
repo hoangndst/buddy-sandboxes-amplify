@@ -1,7 +1,9 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { TerminalWindowIcon } from "@phosphor-icons/react"
 
 import { SandboxFiles } from "@/components/sandbox-files"
 import { SandboxLogs } from "@/components/sandbox-logs"
@@ -31,8 +33,6 @@ const sandboxTabs = [
   "configuration",
 ] as const
 
-type SandboxTab = (typeof sandboxTabs)[number]
-
 export function SandboxDetail({
   name,
   phase,
@@ -42,7 +42,6 @@ export function SandboxDetail({
   running,
   mountPath,
   readOnly,
-  initialTab,
   overview,
   configuration,
 }: {
@@ -54,13 +53,16 @@ export function SandboxDetail({
   running: boolean
   mountPath: string
   readOnly: boolean
-  initialTab: SandboxTab
   overview: ReactNode
   configuration: ReactNode
 }) {
-  const [tab, setTab] = useState<SandboxTab>(initialTab)
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const tab =
+    sandboxTabs.find((value) => value === searchParams.get("tab")) ?? "overview"
   const [busy, setBusy] = useState(false)
   const [suspendOpen, setSuspendOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const router = useRouter()
   const suspended = suspensionPhase?.toLowerCase() === "suspended"
   const suspending = Boolean(suspend) && !suspended
@@ -68,16 +70,14 @@ export function SandboxDetail({
 
   function changeTab(value: string) {
     if (!sandboxTabs.some((item) => item === value)) return
-    const next = value as SandboxTab
-    setTab(next)
-    const params = new URLSearchParams(window.location.search)
-    if (next === "overview") params.delete("tab")
-    else params.set("tab", next)
+    const params = new URLSearchParams(searchParams.toString())
+    if (value === "overview") params.delete("tab")
+    else params.set("tab", value)
     const query = params.toString()
     window.history.pushState(
       null,
       "",
-      query ? `${window.location.pathname}?${query}` : window.location.pathname
+      query ? `${pathname}?${query}` : pathname
     )
   }
 
@@ -94,10 +94,7 @@ export function SandboxDetail({
         router.replace("/sandboxes")
         return
       }
-      toast.add({
-        title: kind === "suspend" ? "Suspend requested" : "Resume requested",
-        type: "success",
-      })
+      toast.add({ title: `Sandbox ${kind} requested`, type: "success" })
       router.refresh()
     } catch (error) {
       toast.add({
@@ -119,7 +116,7 @@ export function SandboxDetail({
         <TabsTrigger value="sessions">Sessions</TabsTrigger>
         <TabsTrigger value="configuration">Configuration</TabsTrigger>
       </TabsList>
-      <TabsContent value="overview" className="flex flex-col gap-6 pt-5">
+      <TabsContent value="overview" className="grid gap-6 pt-5">
         <Card>
           <CardHeader>
             <CardTitle>Sandbox operations</CardTitle>
@@ -149,20 +146,39 @@ export function SandboxDetail({
                   Suspend
                 </Button>
               )}
-              <AlertDialog open={suspendOpen} onOpenChange={setSuspendOpen}>
+              <Button
+                nativeButton={false}
+                variant="outline"
+                render={
+                  <Link
+                    href={`/sandboxes/${encodeURIComponent(name)}/terminal`}
+                  />
+                }
+              >
+                <TerminalWindowIcon data-icon="inline-start" aria-hidden />
+                Terminal
+              </Button>
+              <AlertDialog
+                open={Boolean(suspendOpen)}
+                onOpenChange={(open) => {
+                  if (!open && !busy) setSuspendOpen(false)
+                }}
+              >
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Suspend {name}?</AlertDialogTitle>
-                    <AlertDialogDescription>
+                    <AlertDialogTitle className="wrap-anywhere">
+                      Suspend {name}?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription className="wrap-anywhere">
                       Suspending the sandbox can interrupt running processes.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel disabled={busy}>
+                    <AlertDialogCancel disabled={!!busy}>
                       Cancel
                     </AlertDialogCancel>
                     <AlertDialogAction
-                      disabled={busy}
+                      disabled={!!busy}
                       onClick={() => {
                         setSuspendOpen(false)
                         void action("suspend")
@@ -173,7 +189,7 @@ export function SandboxDetail({
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
-              <AlertDialog>
+              <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
                 <AlertDialogTrigger
                   render={<Button variant="destructive" disabled={busy} />}
                 >
@@ -190,7 +206,10 @@ export function SandboxDetail({
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
                     <AlertDialogAction
                       variant="destructive"
-                      onClick={() => void action("delete")}
+                      onClick={() => {
+                        setDeleteOpen(false)
+                        void action("delete")
+                      }}
                     >
                       Delete sandbox
                     </AlertDialogAction>
@@ -200,7 +219,7 @@ export function SandboxDetail({
             </div>
             {!canSuspend && !suspended && !suspending && !resuming ? (
               <p className="text-xs text-muted-foreground">
-                Suspension needs a writable persistent workspace.
+                Suspension requires a writable persistent PVC workspace.
               </p>
             ) : null}
           </CardContent>
@@ -219,7 +238,7 @@ export function SandboxDetail({
           active={tab === "workspace"}
         />
       </TabsContent>
-      <TabsContent value="sessions" className="pt-5">
+      <TabsContent value="sessions" className="grid gap-6 pt-5">
         <SandboxSessions
           name={name}
           enabled={running}

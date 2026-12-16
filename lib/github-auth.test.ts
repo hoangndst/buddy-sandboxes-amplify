@@ -13,7 +13,10 @@ describe("github auth", () => {
     expect(isPublicAppPath("/api/auth/github/start")).toBe(true)
     expect(isPublicAppPath("/auth/github/callback")).toBe(true)
     expect(isPublicAppPath("/auth/provisioning")).toBe(true)
+    expect(isPublicAppPath("/invitations")).toBe(true)
+    expect(isPublicAppPath("/invitations/accept")).toBe(true)
     expect(isPublicAppPath("/sandboxes")).toBe(false)
+    expect(isPublicAppPath("/auth/device")).toBe(false)
     expect(isPublicAppPath("/auth/github-other")).toBe(false)
   })
 

@@ -115,6 +115,7 @@ export function LoginForm({
               <Separator className="flex-1" />
             </div>
             <form action={action}>
+              <input type="hidden" name="next" value={returnTo} />
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor="token">API token</FieldLabel>

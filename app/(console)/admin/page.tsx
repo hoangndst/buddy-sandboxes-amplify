@@ -1,6 +1,6 @@
+import Link from "next/link"
+
 import { PageIntro } from "@/components/page-intro"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Table,
   TableBody,
@@ -9,137 +9,71 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { buddyParsed, load } from "@/lib/buddy"
-import {
-  harnessListSchema,
-  settingsSchema,
-  userListSchema,
-} from "@/lib/schemas"
+
+import { adminBlock } from "./gate"
+
+const sections = [
+  {
+    href: "/admin/users",
+    title: "Users",
+    detail: "Tenant accounts, roles, and namespace quotas.",
+  },
+  {
+    href: "/admin/resources",
+    title: "Platform resources",
+    detail: "Sandboxes owned by a tenant user.",
+  },
+  {
+    href: "/admin/runtimes",
+    title: "Runtimes",
+    detail: "Built-in and registered harnesses.",
+  },
+  {
+    href: "/admin/audit-log",
+    title: "Audit log",
+    detail: "Namespace audit events.",
+  },
+  {
+    href: "/admin/settings",
+    title: "Settings",
+    detail: "Provisioning limits and defaults.",
+  },
+]
 
 export default async function AdminPage() {
-  const [settings, users, harnesses] = await Promise.all([
-    load(() => buddyParsed("admin/settings", settingsSchema)),
-    load(() => buddyParsed("admin/users", userListSchema)),
-    load(() => buddyParsed("admin/harnesses", harnessListSchema)),
-  ])
+  const blocked = await adminBlock()
+  if (blocked) return blocked
   return (
-    <div className="flex flex-col gap-6">
+    <div>
       <PageIntro
         title="Admin"
-        description="Runtime settings, users, and harnesses. Shown for the admin role."
+        description="Users, resources, runtimes, audit, and settings. Shown for the admin role."
       />
-      <Card>
-        <CardHeader>
-          <CardTitle>Runtime settings</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {"error" in settings ? (
-            <Alert variant="destructive">
-              <AlertTitle>Request failed</AlertTitle>
-              <AlertDescription>{settings.error}</AlertDescription>
-            </Alert>
-          ) : (
-            <Table>
-              <TableBody>
-                <TableRow>
-                  <TableCell>Provisioning</TableCell>
-                  <TableCell>
-                    {settings.data.provisioningEnabled ? "Enabled" : "Disabled"}
-                  </TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell>Default namespace quota</TableCell>
-                  <TableCell>
-                    {settings.data.defaultMaxOwnedNamespaces}
-                  </TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell>Tenant limit</TableCell>
-                  <TableCell>{settings.data.provisioningTenantLimit}</TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell>Concurrent limit</TableCell>
-                  <TableCell>
-                    {settings.data.provisioningConcurrentLimit}
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Users</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {"error" in users ? (
-            <Alert variant="destructive">
-              <AlertTitle>Request failed</AlertTitle>
-              <AlertDescription>{users.error}</AlertDescription>
-            </Alert>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Namespace</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(users.data.items ?? []).map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell>{user.displayName || user.email}</TableCell>
-                    <TableCell>{user.namespace}</TableCell>
-                    <TableCell>{user.role}</TableCell>
-                    <TableCell>
-                      {user.disabled ? "Disabled" : "Enabled"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Harnesses</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {"error" in harnesses ? (
-            <Alert variant="destructive">
-              <AlertTitle>Request failed</AlertTitle>
-              <AlertDescription>{harnesses.error}</AlertDescription>
-            </Alert>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Id</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Image</TableHead>
-                  <TableHead>Provider</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(harnesses.data.items ?? []).map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-mono">{item.id}</TableCell>
-                    <TableCell>{item.name || "None"}</TableCell>
-                    <TableCell className="max-w-80 truncate">
-                      {item.image || "None"}
-                    </TableCell>
-                    <TableCell>{item.provider || "None"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Section</TableHead>
+            <TableHead>Contents</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sections.map((section) => (
+            <TableRow key={section.href}>
+              <TableCell>
+                <Link
+                  className="font-medium underline-offset-4 hover:underline"
+                  href={section.href}
+                >
+                  {section.title}
+                </Link>
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {section.detail}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </div>
   )
 }

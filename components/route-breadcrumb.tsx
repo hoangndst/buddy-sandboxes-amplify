@@ -1,9 +1,11 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { Fragment } from "react"
 
+import { useBreadcrumbOverride } from "@/components/breadcrumb-override"
+import { SandboxBreadcrumb } from "@/components/sandbox-breadcrumb"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -14,44 +16,105 @@ import {
 } from "@/components/ui/breadcrumb"
 
 const labels: Record<string, string> = {
-  admin: "Admin",
+  account: "Account",
+  admin: "Administration",
   agents: "Agents",
+  "audit-log": "Audit log",
   credentials: "Credentials",
-  namespaces: "Namespace settings",
-  overview: "Overview",
+  edit: "Edit",
+  executions: "Executions",
+  namespace: "Namespace",
   new: "Create",
+  overview: "Overview",
+  platform: "Platform",
+  resources: "Platform resources",
+  runtimes: "Runtimes",
   sandboxes: "Sandboxes",
+  sessions: "Sessions",
+  settings: "Settings",
   tasks: "Tasks",
+  terminal: "Terminal",
   threads: "Threads",
-  tokens: "Tokens and sessions",
+  tokens: "Tokens & sessions",
+  users: "Users",
 }
 
-const linkable = new Set([
+const linkableRoutes = new Set([
   "/agents",
   "/credentials",
-  "/namespaces",
   "/sandboxes",
   "/tasks",
-  "/threads",
   "/tokens",
+  "/threads",
+  "/admin/resources",
+  "/admin/settings",
+  "/namespace/settings",
 ])
+
+function decodeSegment(raw: string) {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+function sandboxTrail(segments: string[]) {
+  if (segments[0] !== "sandboxes") return null
+  if (segments.length === 2 && segments[1] === "new") {
+    return <SandboxBreadcrumb create />
+  }
+  if (segments.length === 2) {
+    return <SandboxBreadcrumb name={decodeSegment(segments[1]!)} />
+  }
+  if (segments.length === 3 && segments[2] === "terminal") {
+    return <SandboxBreadcrumb name={decodeSegment(segments[1]!)} terminal />
+  }
+  if (segments.length === 4 && segments[2] === "sessions") {
+    return (
+      <SandboxBreadcrumb
+        name={decodeSegment(segments[1]!)}
+        terminal
+        leaf="Session"
+      />
+    )
+  }
+  return null
+}
 
 export function RouteBreadcrumb() {
   const pathname = usePathname()
+  const tab = useSearchParams().get("tab")
+  const override = useBreadcrumbOverride()?.override
+  if (override) return <>{override}</>
+
   const segments = pathname.split("/").filter(Boolean)
-  if (segments.length === 0) segments.push("overview")
+  const sandbox = sandboxTrail(segments)
+  if (sandbox) return sandbox
+
+  if (!segments.length) segments.push("overview")
+  if (pathname === "/admin/resources") {
+    segments.push(tab === "agents" || tab === "tasks" ? tab : "sandboxes")
+  }
+  if (pathname === "/admin/settings") {
+    segments.push(tab === "users" ? "users" : "platform")
+  }
 
   return (
     <Breadcrumb>
-      <BreadcrumbList className="flex-nowrap">
+      <BreadcrumbList className="flex-nowrap whitespace-nowrap">
         {segments.map((segment, index) => {
           const href = `/${segments.slice(0, index + 1).join("/")}`
           const label =
             segment === "new" && segments[0] === "sandboxes"
               ? "Create sandbox"
               : (labels[segment] ??
-                decodeURIComponent(segment).replaceAll("-", " "))
+                decodeSegment(segment)
+                  .replace(/[-_]+/g, " ")
+                  .replace(/\b\w/g, (letter) => letter.toUpperCase()))
           const current = index === segments.length - 1
+          const linkable = linkableRoutes.has(href)
+
           return (
             <Fragment key={href}>
               {index > 0 ? (
@@ -72,7 +135,7 @@ export function RouteBreadcrumb() {
               >
                 {current ? (
                   <BreadcrumbPage className="truncate">{label}</BreadcrumbPage>
-                ) : linkable.has(href) ? (
+                ) : linkable ? (
                   <BreadcrumbLink
                     className="truncate"
                     render={<Link href={href} />}

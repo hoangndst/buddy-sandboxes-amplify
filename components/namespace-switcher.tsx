@@ -248,7 +248,10 @@ export function NamespaceSwitcher({
             </DropdownMenuItem>
             <DropdownMenuItem
               render={
-                <Link href="/namespaces" onClick={() => setOpenMobile(false)} />
+                <Link
+                  href="/namespace/settings"
+                  onClick={() => setOpenMobile(false)}
+                />
               }
             >
               <GearIcon />

@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation"
 
+import { safeReturnTo } from "@/lib/github-auth"
 import { apiToken } from "@/lib/names"
 import { sessionIssuedSchema, whoamiSchema } from "@/lib/schemas"
 import { buddyOrigin, getSession } from "@/lib/session"
@@ -72,7 +73,7 @@ export async function signIn(
     identity.data.activeNamespace || identity.data.namespace
   session.role = identity.data.role
   await session.save()
-  redirect("/")
+  redirect(safeReturnTo(formData.get("next")))
 }
 
 export async function signOut() {
