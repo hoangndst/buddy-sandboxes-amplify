@@ -23,6 +23,7 @@ import {
 } from "@phosphor-icons/react"
 
 import { signOut } from "@/app/actions/auth"
+import { BreadcrumbOverrideProvider } from "@/components/breadcrumb-override"
 import { RouteBreadcrumb } from "@/components/route-breadcrumb"
 import {
   NamespaceSwitcher,
@@ -78,10 +79,9 @@ const workspace = [
 ]
 
 const adminItems = [
-  { href: "/admin/users", label: "Users" },
   { href: "/admin/resources", label: "Platform resources" },
   { href: "/admin/runtimes", label: "Runtimes" },
-  { href: "/admin/audit", label: "Audit log" },
+  { href: "/admin/audit-log", label: "Audit log" },
   { href: "/admin/settings", label: "Settings" },
 ]
 
@@ -193,14 +193,14 @@ function UserMenu({
               <UserCircleIcon />
               Account settings
             </DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/namespaces" />}>
+            <DropdownMenuItem render={<Link href="/namespace/settings" />}>
               <GearIcon />
               Namespace settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link href="/tokens" />}>
               <KeyIcon />
-              Tokens and sessions
+              Tokens & sessions
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
@@ -242,14 +242,14 @@ function ConsoleSidebar({
   const canViewAudit = namespaceRole === "owner" || namespaceRole === "admin"
   const namespaceItems = [
     {
-      href: "/namespaces",
+      href: "/namespace/settings",
       label: "Settings",
       icon: GearIcon,
     },
     ...(canViewAudit
       ? [
           {
-            href: "/namespaces/audit",
+            href: "/namespace/audit-log",
             label: "Audit log",
             icon: ScrollIcon,
           },
@@ -433,44 +433,46 @@ export function ConsoleFrame({
   children: React.ReactNode
 }) {
   return (
-    <SidebarProvider>
-      <ConsoleSidebar
-        user={user}
-        namespace={namespace}
-        namespaceLabel={namespaceLabel}
-        namespaceRole={namespaceRole}
-        namespaces={namespaces}
-        ownedCount={ownedCount}
-        maxOwned={maxOwned}
-        role={role}
-      />
-      <SidebarInset>
-        <Button
-          variant="outline"
-          size="sm"
-          nativeButton={false}
-          render={<a href="#main-content" />}
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
-        >
-          Skip to content
-        </Button>
-        <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
-          <div className="flex min-w-0 items-center gap-2 px-4">
-            <SidebarTrigger className="-ml-1" />
-            <Separator
-              orientation="vertical"
-              className="mr-2 data-vertical:h-4 data-vertical:self-auto"
-            />
-            <RouteBreadcrumb />
-          </div>
-        </header>
-        <main
-          id="main-content"
-          className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 py-6 lg:px-6"
-        >
-          {children}
-        </main>
-      </SidebarInset>
-    </SidebarProvider>
+    <BreadcrumbOverrideProvider>
+      <SidebarProvider>
+        <ConsoleSidebar
+          user={user}
+          namespace={namespace}
+          namespaceLabel={namespaceLabel}
+          namespaceRole={namespaceRole}
+          namespaces={namespaces}
+          ownedCount={ownedCount}
+          maxOwned={maxOwned}
+          role={role}
+        />
+        <SidebarInset>
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<a href="#main-content" />}
+            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
+          >
+            Skip to content
+          </Button>
+          <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
+            <div className="flex min-w-0 items-center gap-2 px-4">
+              <SidebarTrigger className="-ml-1" />
+              <Separator
+                orientation="vertical"
+                className="mr-2 data-vertical:h-4 data-vertical:self-auto"
+              />
+              <RouteBreadcrumb />
+            </div>
+          </header>
+          <main
+            id="main-content"
+            className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 py-6 lg:px-6"
+          >
+            {children}
+          </main>
+        </SidebarInset>
+      </SidebarProvider>
+    </BreadcrumbOverrideProvider>
   )
 }

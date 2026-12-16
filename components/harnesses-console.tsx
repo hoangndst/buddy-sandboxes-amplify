@@ -21,7 +21,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -63,7 +63,6 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { harnessNames } from "@/lib/harness-names"
-import { statusVariant } from "@/lib/status"
 
 export type Harness = {
   id: string
@@ -248,13 +247,10 @@ export function HarnessesConsole({ harnesses }: { harnesses: Harness[] }) {
                   </TableCell>
                   <TableCell>{item.provider || "-"}</TableCell>
                   <TableCell>
-                    <Badge
-                      variant={statusVariant(
-                        item.enabled ? "enabled" : "disabled"
-                      )}
-                    >
-                      {item.enabled ? "Enabled" : "Disabled"}
-                    </Badge>
+                    <StatusBadge
+                      status={item.enabled ? "enabled" : "disabled"}
+                      label={item.enabled ? "Enabled" : "Disabled"}
+                    />
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">

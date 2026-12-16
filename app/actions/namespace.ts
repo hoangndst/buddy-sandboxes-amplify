@@ -208,7 +208,7 @@ export async function revokeInvitation(
     return actionError(error)
   }
   refreshConsole()
-  redirect("/namespaces")
+  redirect("/namespace/settings")
 }
 
 export async function updateMemberRole(
@@ -234,7 +234,7 @@ export async function updateMemberRole(
     return actionError(error)
   }
   refreshConsole()
-  redirect("/namespaces")
+  redirect("/namespace/settings")
 }
 
 export async function removeMember(
@@ -254,7 +254,7 @@ export async function removeMember(
     return actionError(error)
   }
   refreshConsole()
-  redirect("/namespaces")
+  redirect("/namespace/settings")
 }
 
 export async function leaveNamespace(

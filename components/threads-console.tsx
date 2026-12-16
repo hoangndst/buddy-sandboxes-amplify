@@ -5,7 +5,7 @@ import { useMemo, useState } from "react"
 import { ChatsCircleIcon, PlusIcon, RobotIcon } from "@phosphor-icons/react"
 
 import { CreateThreadForm } from "@/components/forms"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -31,7 +31,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import type { Choice } from "@/lib/form-choices"
-import { statusVariant } from "@/lib/status"
 
 export type ThreadRow = {
   id: string
@@ -207,9 +206,7 @@ function ThreadTable({ threads }: { threads: ThreadRow[] }) {
                 {thread.workspaceName || "None"}
               </TableCell>
               <TableCell>
-                <Badge variant={statusVariant(thread.status)}>
-                  {thread.status || "Unknown"}
-                </Badge>
+                <StatusBadge status={thread.status} />
               </TableCell>
               <TableCell className="text-muted-foreground tabular-nums">
                 {formatUpdated(thread.updatedAt)}

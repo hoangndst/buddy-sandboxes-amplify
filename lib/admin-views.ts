@@ -52,6 +52,7 @@ export const adminSandboxSchema = z.object({
   phase: text,
   image: text,
   namespace: text,
+  createdAt: text,
 })
 
 export const adminSandboxListSchema = z.object({

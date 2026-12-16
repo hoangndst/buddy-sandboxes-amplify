@@ -1,14 +1,16 @@
-import { PageIntro } from "@/components/page-intro"
-import { buddyParsed, load } from "@/lib/buddy"
-import { adminSandboxListSchema, adminUserListSchema } from "@/lib/admin-views"
-import { choiceLabel } from "@/lib/form-choices"
-import { whoamiSchema } from "@/lib/schemas"
+import { redirect } from "next/navigation"
 
-import { adminBlock, RequestFailed } from "../gate"
+import { buddyParsed, load } from "@/lib/buddy"
+import { adminSandboxListSchema } from "@/lib/admin-views"
+
+import { adminNamespaces } from "../namespace-options"
+import { adminBlock } from "../gate"
 import { Resources } from "./resources"
 import { loadScopedAgents, loadScopedTasks } from "./scope-load"
 
 const namespaceName = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+
+export const metadata = { title: "Platform resources" }
 
 export default async function AdminResourcesPage({
   searchParams,
@@ -26,49 +28,25 @@ export default async function AdminResourcesPage({
   const requested =
     typeof query.namespace === "string" ? query.namespace.trim() : ""
   if (requested && requested !== "*" && !namespaceName.test(requested)) {
-    const { redirect } = await import("next/navigation")
     redirect("/admin/resources")
   }
 
-  const [identity, listed] = await Promise.all([
-    load(() => buddyParsed("auth/whoami", whoamiSchema)),
-    load(() => buddyParsed("admin/users", adminUserListSchema)),
-  ])
-  if ("error" in identity) {
-    return (
-      <div>
-        <PageIntro title="Platform resources" />
-        <RequestFailed error={identity.error} />
-      </div>
-    )
+  const { active, options, sandboxUsers, unavailable } = await adminNamespaces()
+  if (requested && !options.some((item) => item.value === requested)) {
+    options.push({ value: requested, label: requested })
   }
-  if ("error" in listed) {
-    return (
-      <div>
-        <PageIntro title="Platform resources" />
-        <RequestFailed error={listed.error} />
-      </div>
-    )
-  }
-
-  const users = listed.data.items ?? []
-  const active = identity.data.activeNamespace || identity.data.namespace
-  const choices = users.map((user) => ({
-    value: user.namespace,
-    label: choiceLabel(user.displayName || user.email, user.namespace),
-    userId: user.id,
-  }))
-  const uniqueNamespaces = [
-    ...new Map(choices.map((item) => [item.value, item])).values(),
-  ]
+  const choices =
+    tab === "sandboxes"
+      ? options.filter(
+          (item) => sandboxUsers.has(item.value) || item.value === active
+        )
+      : options
   const namespace =
-    uniqueNamespaces.find((item) => item.value === requested)?.value ||
-    (tab === "sandboxes" ? active || uniqueNamespaces[0]?.value : "") ||
+    choices.find((item) => item.value === requested)?.value ||
+    (tab === "sandboxes" ? active || choices[0]?.value : "") ||
     (tab === "sandboxes" ? "" : "*")
 
-  const sandboxUser = uniqueNamespaces.find(
-    (item) => item.value === namespace
-  )?.userId
+  const sandboxUser = sandboxUsers.get(namespace)
   const sandboxPath =
     tab === "sandboxes" && namespace
       ? namespace === active
@@ -78,43 +56,39 @@ export default async function AdminResourcesPage({
           : null
       : null
 
+  const namespaceValues = options.map((item) => item.value)
+
   const [sandboxes, agents, tasks] = await Promise.all([
     sandboxPath
       ? load(() => buddyParsed(sandboxPath, adminSandboxListSchema))
       : Promise.resolve(null),
     tab === "agents"
-      ? loadScopedAgents(
-          namespace,
-          uniqueNamespaces.map((item) => item.value)
-        )
+      ? loadScopedAgents(namespace, namespaceValues)
       : Promise.resolve(null),
     tab === "tasks"
-      ? loadScopedTasks(
-          namespace,
-          uniqueNamespaces.map((item) => item.value)
-        )
+      ? loadScopedTasks(namespace, namespaceValues)
       : Promise.resolve(null),
   ])
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <PageIntro title="Platform resources" />
+    <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6">
+      <h1 className="text-3xl font-medium tracking-tight">Platform resources</h1>
+      {unavailable ? (
+        <p role="status">Could not load namespaces from user accounts.</p>
+      ) : null}
       <Resources
         tab={tab}
         namespace={namespace}
-        choices={uniqueNamespaces.map(({ value, label }) => ({
-          value,
-          label,
-        }))}
+        choices={choices}
         sandboxes={
           sandboxes === null
-            ? []
+            ? null
             : "error" in sandboxes
               ? null
               : (sandboxes.data.items ?? [])
         }
-        agents={agents === null ? [] : "error" in agents ? null : agents.data}
-        tasks={tasks === null ? [] : "error" in tasks ? null : tasks.data}
+        agents={agents === null ? null : "error" in agents ? null : agents.data}
+        tasks={tasks === null ? null : "error" in tasks ? null : tasks.data}
       />
     </div>
   )

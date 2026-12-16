@@ -29,7 +29,7 @@ const sections = [
     detail: "Built-in and registered harnesses.",
   },
   {
-    href: "/admin/audit",
+    href: "/admin/audit-log",
     title: "Audit log",
     detail: "Namespace audit events.",
   },

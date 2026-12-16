@@ -1,26 +1,15 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { LinkSimpleIcon, TicketIcon } from "@phosphor-icons/react"
+import { useEffect, useRef, useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
+import { LinkSimpleIcon } from "@phosphor-icons/react"
 
 import { revokeToken } from "@/app/actions/resources"
 import { GitHubMark } from "@/components/github-mark"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Card, CardContent } from "@/components/ui/card"
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,7 +19,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -47,9 +35,10 @@ export type TokenItem = {
   id: string
   kind: string
   createdAt: string
-  expiresAt: string
+  expiresAt?: string | null
+  absoluteExpiresAt?: string | null
   lastUsedAt?: string | null
-  current: boolean
+  current?: boolean
   clientLabel?: string
 }
 
@@ -58,35 +47,11 @@ export type LinkedAccount = {
   login?: string | null
 }
 
-const kindLabels: Record<string, string> = {
-  session: "Session",
-  cli: "CLI",
-  api: "API",
-}
-
 const githubErrors: Record<string, string> = {
   authorization_failed: "GitHub authorization was cancelled or failed.",
   capacity_exhausted:
     "Registration capacity is temporarily full. Try again shortly.",
   exchange_failed: "Could not finish linking GitHub. Try again.",
-}
-
-function kindLabel(kind: string) {
-  return kindLabels[kind] ?? kind
-}
-
-function formatTimestamp(value: string | null | undefined, empty: string) {
-  if (!value) return "None"
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return empty
-  return date.toLocaleString()
-}
-
-function formatDate(value: string | null | undefined, empty: string) {
-  if (!value) return empty
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return empty
-  return date.toLocaleDateString()
 }
 
 export function TokensPanel({
@@ -100,9 +65,13 @@ export function TokensPanel({
   githubLinked?: string
   githubError?: string
 }) {
+  const router = useRouter()
+  const [target, setTarget] = useState<TokenItem | null>(null)
+  const [busy, setBusy] = useState("")
   const [linking, setLinking] = useState(false)
+  const [pending, startTransition] = useTransition()
   const notificationShown = useRef(false)
-  const hasGitHub = Boolean(
+  const hasGitHubIdentity = Boolean(
     externalIdentities?.some(
       (identity) => identity.provider.toLowerCase() === "github"
     )
@@ -150,8 +119,69 @@ export function TokensPanel({
     }
   }
 
+  function revoke(token: TokenItem) {
+    setBusy(token.id)
+    startTransition(async () => {
+      try {
+        const formData = new FormData()
+        formData.set("id", token.id)
+        if (token.current) formData.set("current", "true")
+        await revokeToken(formData)
+        toast.add({
+          title: token.current ? "Signed out" : "Token revoked",
+          type: "success",
+        })
+        if (!token.current) router.refresh()
+      } catch (cause) {
+        toast.add({
+          title: "Could not revoke token",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+        setBusy("")
+      }
+    })
+  }
+
+  const busyRevoke = busy !== "" || pending
+
   return (
     <div className="grid gap-8">
+      <AlertDialog
+        open={Boolean(target)}
+        onOpenChange={(open) => {
+          if (!open && !busyRevoke) setTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="wrap-anywhere">
+              {target?.current ? "Sign out of this session?" : "Revoke token?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              {target?.current ? (
+                "You’ll need to sign in again."
+              ) : (
+                <>Clients using {target?.id} will lose access.</>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busyRevoke}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busyRevoke}
+              onClick={() => {
+                if (target) revoke(target)
+                setTarget(null)
+              }}
+            >
+              {target?.current ? "Sign out" : "Revoke token"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <section
         className="grid gap-4"
         aria-labelledby="connected-accounts-title"
@@ -217,7 +247,7 @@ export function TokensPanel({
                     </div>
                   )
                 })}
-                {!hasGitHub ? (
+                {!hasGitHubIdentity ? (
                   <>
                     {externalIdentities.length > 0 ? <Separator /> : null}
                     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -260,34 +290,19 @@ export function TokensPanel({
           </h2>
         </header>
         <Card>
-          <CardHeader>
-            <CardTitle className="sr-only">Sessions and tokens</CardTitle>
-            <CardDescription>
-              Kind, last use, and expiry for each record returned by the API.
-            </CardDescription>
-          </CardHeader>
           <CardContent>
             {tokens.length === 0 ? (
               <Empty>
                 <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <TicketIcon />
-                  </EmptyMedia>
                   <EmptyTitle>No active tokens or sessions</EmptyTitle>
-                  <EmptyDescription>
-                    This account has no sessions or API tokens to show.
-                  </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
               <div className="overflow-x-auto">
-                <Table
-                  aria-label="Sessions and tokens"
-                  className="min-w-[640px]"
-                >
+                <Table className="min-w-[640px]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Session</TableHead>
+                      <TableHead>Credential</TableHead>
                       <TableHead>Created</TableHead>
                       <TableHead>Last used</TableHead>
                       <TableHead>Expires</TableHead>
@@ -298,44 +313,54 @@ export function TokensPanel({
                     {tokens.map((token) => {
                       const canRevoke =
                         token.kind === "session" || token.kind === "cli"
+                      const expires = token.absoluteExpiresAt
+                        ? new Date(token.absoluteExpiresAt).toLocaleDateString()
+                        : token.expiresAt
+                          ? new Date(token.expiresAt).toLocaleDateString()
+                          : "-"
                       return (
                         <TableRow key={token.id}>
-                          <TableCell className="max-w-80 whitespace-normal">
-                            <span className="flex flex-col gap-1">
-                              <span>
-                                {token.clientLabel || kindLabel(token.kind)}
-                              </span>
-                              <span className="flex flex-wrap items-center gap-2">
-                                <Badge variant="outline">
-                                  {kindLabel(token.kind)}
-                                </Badge>
-                                {token.current ? (
-                                  <Badge variant="secondary">Current</Badge>
-                                ) : null}
-                              </span>
+                          <TableCell>
+                            <span className="font-mono text-xs">
+                              {token.id}
                             </span>
-                          </TableCell>
-                          <TableCell>
-                            {formatDate(token.createdAt, "None")}
-                          </TableCell>
-                          <TableCell>
-                            {formatTimestamp(token.lastUsedAt, "Never")}
-                          </TableCell>
-                          <TableCell>
-                            {formatDate(token.expiresAt, "None")}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {token.current ? (
-                              <span className="text-xs text-muted-foreground">
-                                Sign out to end this session
+                            {token.clientLabel ? (
+                              <span className="ml-2 text-sm text-muted-foreground">
+                                {token.clientLabel}
                               </span>
-                            ) : canRevoke ? (
-                              <RevokeTokenButton
-                                id={token.id}
-                                label={
-                                  token.clientLabel || kindLabel(token.kind)
-                                }
-                              />
+                            ) : null}
+                            <span className="ml-2">
+                              <Badge variant="outline">{token.kind}</Badge>
+                            </span>
+                            {token.current ? (
+                              <Badge className="ml-2" variant="secondary">
+                                Current
+                              </Badge>
+                            ) : null}
+                          </TableCell>
+                          <TableCell>
+                            {new Date(token.createdAt).toLocaleDateString()}
+                          </TableCell>
+                          <TableCell>
+                            {token.lastUsedAt
+                              ? new Date(token.lastUsedAt).toLocaleString()
+                              : "Never"}
+                          </TableCell>
+                          <TableCell>{expires}</TableCell>
+                          <TableCell className="text-right">
+                            {canRevoke ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busyRevoke}
+                                onClick={() => setTarget(token)}
+                              >
+                                {busy === token.id
+                                  ? "Revoking…"
+                                  : token.current
+                                    ? "Sign out"
+                                    : "Revoke"}
+                              </Button>
                             ) : (
                               <span
                                 className="text-xs text-muted-foreground"
@@ -356,34 +381,5 @@ export function TokensPanel({
         </Card>
       </section>
     </div>
-  )
-}
-
-function RevokeTokenButton({ id, label }: { id: string; label: string }) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger render={<Button size="sm" variant="outline" />}>
-        Revoke
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="break-all">
-            Revoke {label}?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            Clients using this token will lose access.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <form action={revokeToken}>
-            <input type="hidden" name="id" value={id} />
-            <AlertDialogAction type="submit" variant="destructive">
-              Revoke token
-            </AlertDialogAction>
-          </form>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   )
 }

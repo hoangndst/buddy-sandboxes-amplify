@@ -110,6 +110,9 @@ export const taskSchema = z.object({
   createdAt: text,
   updatedAt: text,
   errorMessage: text,
+  userId: text,
+  createdBy: text,
+  createdByDisplayName: text,
 })
 
 export const taskListSchema = z.object({
@@ -125,6 +128,7 @@ export const executionSchema = z.object({
   sandboxName: text,
   credentialName: text,
   credentialService: text,
+  resolvedCredentialId: text,
   exitCode: count,
   errorMessage: text,
   diffStat: text,
@@ -154,6 +158,7 @@ export const agentSchema = z.object({
   description: text,
   credentialName: text,
   credentialId: text,
+  credentialService: text,
   systemPrompt: text,
   verificationCommand: text,
   ownerKind: text,
@@ -161,6 +166,8 @@ export const agentSchema = z.object({
   maxSteps: count,
   timeoutSeconds: count,
   verificationTimeoutSeconds: count,
+  createdBy: text,
+  createdByDisplayName: text,
   createdAt: text,
   updatedAt: text,
 })
@@ -207,6 +214,16 @@ export const credentialSchema = z.object({
   name: text,
   defaultModel: text,
   namespace: text,
+  repository: text,
+  baseUrl: text,
+  authType: text,
+  requestsPerMinute: count,
+  tokensPerMinute: count,
+  maxConcurrent: count,
+  createdBy: text,
+  createdByDisplayName: text,
+  updatedBy: text,
+  updatedByDisplayName: text,
   updatedAt: text,
 })
 
@@ -226,17 +243,40 @@ export const namespaceListSchema = z.object({
   items: z.array(namespaceSchema).nullish(),
 })
 
-export const tokenSchema = z.object({
-  id: z.string(),
-  kind: z.string(),
-  createdAt: z.string(),
-  expiresAt: z.string(),
-  lastUsedAt: z.string().nullish(),
-  current: z.boolean(),
-  clientLabel: text,
-})
+export const tokenSchema = z
+  .object({
+    id: z.coerce.string(),
+    kind: z.coerce
+      .string()
+      .nullish()
+      .transform((value) => value ?? "session"),
+    createdAt: z.coerce
+      .string()
+      .nullish()
+      .transform((value) => value ?? ""),
+    expiresAt: z.coerce.string().nullish(),
+    absoluteExpiresAt: z.coerce.string().nullish(),
+    lastUsedAt: z.coerce.string().nullish(),
+    current: z
+      .boolean()
+      .nullish()
+      .transform((value) => value ?? undefined),
+    clientLabel: text,
+  })
+  .passthrough()
 
-export const tokenListSchema = z.array(tokenSchema).nullish()
+export const tokenListSchema = z.preprocess((raw) => {
+  if (raw == null) return []
+  if (Array.isArray(raw)) return raw
+  if (typeof raw === "object") {
+    const record = raw as Record<string, unknown>
+    for (const key of ["items", "tokens", "data"] as const) {
+      const value = record[key]
+      if (Array.isArray(value)) return value
+    }
+  }
+  return raw
+}, z.array(tokenSchema))
 
 export const whoamiSchema = z.object({
   user: z.string(),

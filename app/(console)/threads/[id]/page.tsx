@@ -2,8 +2,8 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeftIcon } from "@phosphor-icons/react/ssr"
 
+import { StatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -21,7 +21,6 @@ import {
 import { buddyParsed, load } from "@/lib/buddy"
 import { resourceId } from "@/lib/names"
 import { threadDetailSchema } from "@/lib/schemas"
-import { statusVariant } from "@/lib/status"
 
 function when(value?: string | null) {
   if (!value) return undefined
@@ -74,9 +73,7 @@ export default async function ThreadPage({
       <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-6">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={statusVariant(thread.status)}>
-              {thread.status || "Unknown"}
-            </Badge>
+            <StatusBadge status={thread.status} />
           </div>
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="text-3xl font-medium tracking-tight break-words">
@@ -151,9 +148,7 @@ export default async function ThreadPage({
                     <CardHeader>
                       <CardTitle className="flex flex-wrap items-center gap-2">
                         Turn {index + 1}
-                        <Badge variant={statusVariant(turn.status)}>
-                          {turn.status}
-                        </Badge>
+                        <StatusBadge status={turn.status} />
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-4 text-sm">

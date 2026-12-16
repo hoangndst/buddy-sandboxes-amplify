@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 
+import { AgentDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { EditAgentForm } from "@/components/edit-agent-form"
 import type {
   AgentCredentialChoice,
@@ -114,6 +115,11 @@ export default async function EditAgentPage({
 
   return (
     <div className="mx-auto w-full max-w-3xl">
+      <AgentDetailBreadcrumb
+        id={agent.id}
+        label={agent.name || agent.id}
+        edit
+      />
       <header className="mb-8">
         <h1 className="text-3xl font-medium tracking-tight break-words">
           {title}

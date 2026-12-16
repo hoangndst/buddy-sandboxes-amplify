@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation"
+import { Suspense } from "react"
 
 import { SandboxDetail } from "@/components/sandbox-detail"
+import { StatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Empty,
@@ -15,7 +16,6 @@ import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
 import { canSuspendSandbox } from "@/lib/sandbox"
 import { sandboxSchema } from "@/lib/schemas"
-import { statusVariant } from "@/lib/status"
 
 function when(value?: string | null) {
   if (!value) return undefined
@@ -35,7 +35,7 @@ export default async function SandboxPage({
   searchParams: Promise<{ tab?: string }>
 }) {
   const { name } = await params
-  const query = await searchParams
+  await searchParams
   const parsed = sandboxName.safeParse(name)
   if (!parsed.success) notFound()
   const result = await load(() =>
@@ -154,14 +154,6 @@ export default async function SandboxPage({
     ],
   ])
   const labels = Object.entries(sandbox.labels ?? {})
-  const tab =
-    query.tab === "runtime" ||
-    query.tab === "workspace" ||
-    query.tab === "sessions" ||
-    query.tab === "configuration"
-      ? query.tab
-      : "overview"
-
   return (
     <div className="mx-auto w-full max-w-7xl">
       <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -173,12 +165,11 @@ export default async function SandboxPage({
             Sandbox environment
           </p>
         </div>
-        <Badge variant={statusVariant(sandbox.phase)}>
-          {sandbox.phase || "Unknown"}
-        </Badge>
+        <StatusBadge status={sandbox.phase} />
       </header>
-      <SandboxDetail
-        name={sandbox.name}
+      <Suspense>
+        <SandboxDetail
+          name={sandbox.name}
         phase={sandbox.phase}
         suspend={sandbox.suspend}
         suspensionPhase={sandbox.suspensionPhase}
@@ -186,7 +177,6 @@ export default async function SandboxPage({
         running={sandbox.phase?.toLowerCase() === "running"}
         mountPath={mountPath}
         readOnly={readOnly}
-        initialTab={tab}
         overview={<DetailTable title="Environment details" rows={detailRows} />}
         configuration={
           <div className="flex flex-col gap-6">
@@ -224,7 +214,8 @@ export default async function SandboxPage({
             </Card>
           </div>
         }
-      />
+        />
+      </Suspense>
     </div>
   )
 }

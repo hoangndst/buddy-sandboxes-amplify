@@ -5,6 +5,8 @@ import { z } from "zod"
 
 import { adminBlock, RequestFailed } from "../gate"
 
+export const metadata = { title: "Runtimes" }
+
 function toHarness(item: z.infer<typeof adminHarnessSchema>): Harness {
   return {
     id: item.id,
@@ -31,5 +33,9 @@ export default async function AdminRuntimesPage() {
     return <RequestFailed error={result.error} />
   }
   const harnesses = (result.data.items ?? []).map(toHarness)
-  return <HarnessesConsole harnesses={harnesses} />
+  return (
+    <div className="mx-auto w-full min-w-0 max-w-7xl">
+      <HarnessesConsole harnesses={harnesses} />
+    </div>
+  )
 }

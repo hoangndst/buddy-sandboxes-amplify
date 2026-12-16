@@ -85,7 +85,7 @@ export function AccountSettings({
   return (
     <div className="grid grid-cols-1 gap-5">
       <Card>
-        <CardHeader className="grid-cols-[auto_1fr] items-center gap-3">
+        <CardHeader className="flex items-center gap-3">
           <Avatar size="lg">
             <AvatarFallback>
               {name.slice(0, 1).toUpperCase() || "B"}
@@ -143,7 +143,7 @@ export function AccountSettings({
         </CardContent>
       </Card>
       <Card>
-        <CardHeader className="sm:grid-cols-[1fr_auto] sm:items-center">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Connected accounts</CardTitle>
           <Button
             size="sm"

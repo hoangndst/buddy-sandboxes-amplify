@@ -1,18 +1,12 @@
 import Link from "next/link"
 import { ArrowRightIcon, PlusIcon } from "@phosphor-icons/react/ssr"
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/status-badge"
+import { ToastOnMount } from "@/components/toast-on-mount"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
@@ -27,35 +21,25 @@ import {
 } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
 import { overviewSchema } from "@/lib/schemas"
-import { statusVariant } from "@/lib/status"
+
+export const metadata = { title: "Overview" }
 
 export default async function OverviewPage() {
   const result = await load(() => buddyParsed("overview", overviewSchema))
-  if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
-  }
-  const overview = result.data
-  const recent = (overview.recentSandboxes ?? []).slice(0, 8)
-  const activeNote =
-    overview.tasksActive === 1
-      ? "1 active"
-      : overview.tasksActive > 1
-        ? `${overview.tasksActive} active`
-        : null
-  const stats = [
-    ["Sandboxes", overview.sandboxesTotal, null],
-    ["Running", overview.sandboxesRunning, null],
-    ["Tasks", overview.tasksTotal, activeNote],
-  ] as const
+  const failed = "error" in result
+  const overview = failed ? null : result.data
+  const sandboxes = overview?.recentSandboxes ?? []
+  const sandboxesTotal = overview?.sandboxesTotal ?? sandboxes.length
+  const running = overview?.sandboxesRunning ?? 0
+  const taskCount = overview?.tasksTotal ?? 0
+  const tasksActive = overview?.tasksActive ?? 0
+  const activeNote = tasksActive ? `${tasksActive} active` : null
   return (
-    <div>
+    <div className="mx-auto w-full max-w-7xl">
       <header className="mb-8 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-        <h1 className="text-3xl font-medium tracking-tight">Overview</h1>
+        <div className="min-w-0">
+          <h1 className="text-3xl font-medium tracking-tight">Overview</h1>
+        </div>
         <Button nativeButton={false} render={<Link href="/sandboxes/new" />}>
           <PlusIcon data-icon="inline-start" />
           Create sandbox
@@ -65,54 +49,48 @@ export default async function OverviewPage() {
         className="mb-8 grid gap-4 sm:grid-cols-3"
         aria-label="Workspace summary"
       >
-        {stats.map(([label, value, note]) => (
+        {(
+          [
+            ["Sandboxes", failed ? "-" : sandboxesTotal, null],
+            ["Running", failed ? "-" : running, null],
+            ["Tasks", failed ? "-" : taskCount, activeNote],
+          ] as const
+        ).map(([label, value, note]) => (
           <Card key={label}>
-            <CardHeader className="gap-2">
-              <CardDescription>{label}</CardDescription>
-              <p className="font-mono text-3xl font-normal tabular-nums">
+            <CardContent className="grid gap-2">
+              <span className="text-sm text-muted-foreground">{label}</span>
+              <strong className="font-mono text-3xl font-normal tabular-nums">
                 {value}
-              </p>
-              {note ? <CardDescription>{note}</CardDescription> : null}
-            </CardHeader>
+              </strong>
+              {note ? (
+                <span className="text-xs text-muted-foreground">{note}</span>
+              ) : null}
+            </CardContent>
           </Card>
         ))}
       </section>
-      <div className="mb-4 flex items-baseline justify-between gap-4">
+      <div className="mt-8 mb-3 flex items-baseline justify-between gap-4">
         <h2 className="text-base font-medium">Recent sandboxes</h2>
-        <Button
-          variant="link"
-          nativeButton={false}
-          render={<Link href="/sandboxes" />}
+        <Link
+          href="/sandboxes"
+          className="text-sm text-primary hover:underline"
         >
-          View all
-          <ArrowRightIcon data-icon="inline-end" />
-        </Button>
+          View all{" "}
+          <ArrowRightIcon
+            className="ml-1 inline"
+            size={16}
+            aria-hidden="true"
+          />
+        </Link>
       </div>
-      {recent.length === 0 ? (
-        <Card>
-          <CardContent>
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>No sandboxes yet</EmptyTitle>
-                <EmptyDescription>
-                  Start with a container image or a Git repository.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button
-                  nativeButton={false}
-                  render={<Link href="/sandboxes/new" />}
-                >
-                  <PlusIcon data-icon="inline-start" />
-                  Create sandbox
-                </Button>
-              </EmptyContent>
-            </Empty>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="overflow-x-auto py-0">
-          <CardContent className="px-0">
+      {failed ? (
+        <ToastOnMount
+          title="Workspace data is unavailable"
+          description="Refresh the page to try again."
+        />
+      ) : sandboxes.length ? (
+        <Card className="overflow-x-auto">
+          <CardContent className="p-0">
             <Table className="min-w-[620px]">
               <TableHeader>
                 <TableRow>
@@ -123,11 +101,11 @@ export default async function OverviewPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {recent.map((sandbox) => (
+                {sandboxes.slice(0, 8).map((sandbox) => (
                   <TableRow key={sandbox.name}>
                     <TableCell>
                       <Link
-                        className="font-medium underline-offset-4 hover:underline"
+                        className="font-medium hover:text-primary hover:underline"
                         href={`/sandboxes/${encodeURIComponent(sandbox.name)}`}
                       >
                         {sandbox.name}
@@ -137,9 +115,7 @@ export default async function OverviewPage() {
                       {sandbox.image || "-"}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={statusVariant(sandbox.phase)}>
-                        {sandbox.phase || "Unknown"}
-                      </Badge>
+                      <StatusBadge status={sandbox.phase} />
                     </TableCell>
                     <TableCell className="text-right text-muted-foreground">
                       {sandbox.namespace || "-"}
@@ -148,6 +124,26 @@ export default async function OverviewPage() {
                 ))}
               </TableBody>
             </Table>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent>
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>No sandboxes yet</EmptyTitle>
+                <EmptyDescription>
+                  Start with a container image or Git repository.
+                </EmptyDescription>
+              </EmptyHeader>
+              <Button
+                nativeButton={false}
+                render={<Link href="/sandboxes/new" />}
+              >
+                <PlusIcon data-icon="inline-start" />
+                Create sandbox
+              </Button>
+            </Empty>
           </CardContent>
         </Card>
       )}

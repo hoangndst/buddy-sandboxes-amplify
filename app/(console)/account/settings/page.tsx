@@ -32,8 +32,8 @@ export default async function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6">
-      <header>
+    <div className="mx-auto w-full max-w-3xl">
+      <header className="mb-6">
         <h1 className="text-3xl font-medium tracking-tight">
           Account settings
         </h1>

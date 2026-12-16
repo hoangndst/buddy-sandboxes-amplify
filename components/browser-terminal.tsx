@@ -18,7 +18,7 @@ import "@xterm/xterm/css/xterm.css"
 
 import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/status-badge"
 import {
   Card,
   CardContent,
@@ -108,17 +108,6 @@ function sessionSocketUrl(
   url.searchParams.set("take_lease", "true")
   url.searchParams.set("ticket", ticket)
   return url
-}
-
-function statusVariantFor(status: TerminalStatus) {
-  if (status === "connected") return "secondary" as const
-  if (status === "disconnected") return "destructive" as const
-  return "outline" as const
-}
-
-function statusLabel(status: TerminalStatus) {
-  if (status === "disconnected") return "Connection lost"
-  return status.charAt(0).toUpperCase() + status.slice(1)
 }
 
 export function BrowserTerminal({
@@ -445,11 +434,14 @@ export function BrowserTerminal({
         <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Badge variant={statusVariantFor(status)}>
-                {statusLabel(status)}
-              </Badge>
+              <StatusBadge
+                status={status}
+                label={
+                  status === "disconnected" ? "Connection lost" : undefined
+                }
+              />
               <span className="font-mono text-xs text-muted-foreground">
-                {sessionId}
+                {sessionId ?? command}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">

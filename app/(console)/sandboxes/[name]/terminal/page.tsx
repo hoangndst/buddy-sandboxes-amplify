@@ -3,14 +3,13 @@ import { notFound } from "next/navigation"
 import { ArrowLeftIcon } from "@phosphor-icons/react/ssr"
 
 import { BrowserTerminal } from "@/components/browser-terminal"
+import { StatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
 import { sandboxSchema } from "@/lib/schemas"
 import { buddyOrigin } from "@/lib/session"
-import { statusVariant } from "@/lib/status"
 
 export default async function SandboxTerminalPage({
   params,
@@ -39,13 +38,11 @@ export default async function SandboxTerminalPage({
     "/workspace"
 
   return (
-    <div className="flex min-h-[calc(100svh-9rem)] w-full flex-1 flex-col gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2">
+      <header className="mb-2 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-medium">Terminal</h1>
-          <Badge variant={statusVariant(sandbox.phase)}>
-            {sandbox.phase || "Unknown"}
-          </Badge>
+          <StatusBadge status={sandbox.phase} />
           <span className="text-sm text-muted-foreground">{sandbox.name}</span>
         </div>
         <Button

@@ -10,17 +10,19 @@ export function SubmitButton({
   children,
   variant = "default",
   className,
+  disabled = false,
 }: {
   children: string
   variant?: "default" | "outline" | "destructive"
   className?: string
+  disabled?: boolean
 }) {
   const { pending } = useFormStatus()
   return (
     <Button
       type="submit"
       variant={variant}
-      disabled={pending}
+      disabled={pending || disabled}
       className={cn("self-start", className)}
     >
       {pending ? <Spinner data-icon="inline-start" /> : null}

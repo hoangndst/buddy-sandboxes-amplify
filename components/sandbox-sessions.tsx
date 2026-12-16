@@ -15,7 +15,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -56,7 +56,6 @@ import {
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
-import { statusVariant } from "@/lib/status"
 
 type Session = {
   id: string
@@ -216,7 +215,7 @@ export function SandboxSessions({
                   </SelectContent>
                 </Select>
                 <FieldDescription>
-                  A terminal is enabled for interactive commands.
+                  A PTY is enabled for interactive commands.
                 </FieldDescription>
               </Field>
               {shell === "custom" ? (
@@ -294,7 +293,7 @@ export function SandboxSessions({
               <EmptyHeader>
                 <EmptyTitle>No process sessions</EmptyTitle>
                 <EmptyDescription>
-                  Start a command to see it here.
+                  Start a supervised command to see it here.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -321,9 +320,7 @@ export function SandboxSessions({
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <Badge variant={statusVariant(session.state)}>
-                          {session.state || "Unknown"}
-                        </Badge>
+                        <StatusBadge status={session.state} />
                         {session.exitCode !== undefined ? (
                           <span className="text-xs text-muted-foreground">
                             Exit {session.exitCode}

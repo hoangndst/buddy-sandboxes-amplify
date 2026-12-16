@@ -1,24 +1,24 @@
-import Link from "next/link"
 import { notFound } from "next/navigation"
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { ExecutionLogs } from "@/app/(console)/executions/execution-logs"
+import { ExecutionWorkspace } from "@/app/(console)/executions/execution-workspace"
+import { CopyResponseButton } from "@/components/copy-response-button"
+import { CredentialName } from "@/components/credential-name"
+import { ExecutionDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { MarkdownContent } from "@/components/markdown-content"
+import { StatusBadge } from "@/components/status-badge"
+import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { buddy, buddyParsed, load } from "@/lib/buddy"
+import { buddyParsed, load } from "@/lib/buddy"
 import { resourceId } from "@/lib/names"
 import { executionSchema } from "@/lib/schemas"
-import { statusVariant } from "@/lib/status"
 
-const active = new Set([
+const activeStatuses = new Set([
   "pending",
   "queued",
   "starting",
@@ -26,12 +26,6 @@ const active = new Set([
   "running",
   "verifying",
 ])
-
-function when(value?: string | null) {
-  if (!value) return undefined
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
-}
 
 export default async function ExecutionPage({
   params,
@@ -46,168 +40,133 @@ export default async function ExecutionPage({
     buddyParsed(`executions/${encoded}`, executionSchema)
   )
   if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
+    notFound()
   }
   const execution = result.data
-  const logs = await load(() => buddy(`executions/${encoded}/logs`))
-  const logText =
-    "error" in logs
-      ? logs.error
-      : typeof logs.data === "string"
-        ? logs.data
-        : JSON.stringify(logs.data, null, 2)
-  const running = active.has((execution.status ?? "").toLowerCase())
-  const credential = execution.credentialName
-    ? execution.credentialService
-      ? `${execution.credentialName} (${execution.credentialService})`
-      : execution.credentialName
-    : undefined
-  const details: Array<[string, string]> = [
-    ["Execution", execution.id],
-    ["Task", execution.taskId],
-    ["Workspace", execution.workspaceName],
-    ["Sandbox", execution.sandboxName],
-    ["Credential", credential],
-    ["Exit code", execution.exitCode?.toString()],
-    [
-      "Verification",
-      execution.verificationPassed === undefined
-        ? undefined
-        : execution.verificationPassed
-          ? "Passed"
-          : "Failed",
-    ],
-    ["Created", when(execution.createdAt)],
-    ["Started", when(execution.startedAt)],
-    ["Completed", when(execution.completedAt)],
-    ["Error", execution.errorMessage],
-    ["Diff", execution.diffStat],
-  ].filter((entry): entry is [string, string] => Boolean(entry[1]))
+  if (!execution.id) notFound()
+
+  const hasResponse = Boolean(execution.response?.trim())
+  const hasVerificationOutput = Boolean(execution.verificationOutput)
+  const isActive = activeStatuses.has((execution.status ?? "").toLowerCase())
+
+  const details = [
+    { label: "Execution", value: execution.id },
+    { label: "Task", value: execution.taskId ?? "-" },
+    { label: "Sandbox", value: execution.sandboxName ?? "-" },
+    {
+      label: "Resolved credential",
+      value: (
+        <CredentialName
+          binding={execution}
+          id={execution.resolvedCredentialId}
+          fallback="-"
+        />
+      ),
+    },
+    { label: "Exit code", value: String(execution.exitCode ?? "-") },
+    {
+      label: "Verification",
+      value:
+        execution.verificationPassed === undefined
+          ? "-"
+          : execution.verificationPassed
+            ? "Passed"
+            : "Failed",
+    },
+    {
+      label: "Created",
+      value: execution.createdAt
+        ? new Date(execution.createdAt).toLocaleString()
+        : "-",
+    },
+    {
+      label: "Started",
+      value: execution.startedAt
+        ? new Date(execution.startedAt).toLocaleString()
+        : "-",
+    },
+    {
+      label: "Completed",
+      value: execution.completedAt
+        ? new Date(execution.completedAt).toLocaleString()
+        : "-",
+    },
+    ...(execution.errorMessage
+      ? [{ label: "Error", value: execution.errorMessage, wide: true }]
+      : []),
+    ...(execution.diffStat
+      ? [{ label: "Diff", value: execution.diffStat, wide: true }]
+      : []),
+  ]
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-medium tracking-tight">
-            Execution {execution.attemptNumber ?? ""}
-          </h1>
-          <Badge variant={statusVariant(execution.status)}>
-            {execution.status || "Unknown"}
-          </Badge>
-        </div>
-        {execution.taskId ? (
-          <Button
-            nativeButton={false}
-            variant="outline"
-            render={
-              <Link href={`/tasks/${encodeURIComponent(execution.taskId)}`} />
-            }
-          >
-            Back to task
-          </Button>
-        ) : null}
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-4">
+      {execution.taskId ? (
+        <ExecutionDetailBreadcrumb
+          taskId={execution.taskId}
+          workspaceLabel={execution.workspaceName || "Scratch workspace"}
+          attemptNumber={execution.attemptNumber}
+        />
+      ) : null}
+      <header className="flex shrink-0 flex-wrap items-center gap-3">
+        <h1 className="text-3xl font-medium tracking-tight">
+          Execution {execution.attemptNumber}
+        </h1>
+        <StatusBadge status={execution.status} />
       </header>
-      <Tabs defaultValue={execution.response?.trim() ? "response" : "logs"}>
-        <TabsList>
-          <TabsTrigger value="response">Response</TabsTrigger>
-          <TabsTrigger value="logs">Logs</TabsTrigger>
-          {execution.verificationOutput ? (
-            <TabsTrigger value="verification">Verification</TabsTrigger>
-          ) : null}
-          <TabsTrigger value="details">Details</TabsTrigger>
-        </TabsList>
-        <TabsContent value="response" className="pt-5">
-          {execution.response?.trim() ? (
-            <Card>
-              <CardContent className="text-sm whitespace-pre-wrap">
-                {execution.response}
-              </CardContent>
-            </Card>
-          ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>
-                  {running
-                    ? "Response not available yet"
-                    : "No response returned"}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {running
-                    ? "The execution is still running. Check Logs for current output."
-                    : "Check Logs for output from this execution."}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-        </TabsContent>
-        <TabsContent value="logs" className="pt-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Logs</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <pre className="max-h-[70vh] overflow-auto font-mono text-xs whitespace-pre-wrap">
-                {logText || "No log lines."}
-              </pre>
+      <ExecutionWorkspace
+        details={details}
+        defaultTab={hasResponse ? "response" : "logs"}
+        hasVerificationOutput={hasVerificationOutput}
+        response={
+          <Card className="flex min-h-[18rem] min-w-0 flex-1 flex-col">
+            {hasResponse ? (
+              <CardHeader className="flex shrink-0 flex-row justify-end">
+                <CopyResponseButton content={execution.response!} />
+              </CardHeader>
+            ) : null}
+            <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {hasResponse ? (
+                <div className="min-h-0 min-w-0 flex-1 overflow-auto bg-muted p-2 sm:p-4">
+                  <MarkdownContent content={execution.response!} />
+                </div>
+              ) : (
+                <Empty className="items-start py-6 text-left">
+                  <EmptyHeader className="items-start">
+                    <EmptyTitle>
+                      {isActive
+                        ? "Response not available yet"
+                        : "No response returned"}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {isActive
+                        ? "The execution is still running. Check Logs for current output."
+                        : "Check Logs for output from this execution."}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
             </CardContent>
           </Card>
-        </TabsContent>
-        {execution.verificationOutput ? (
-          <TabsContent value="verification" className="pt-5">
-            <Card>
-              <CardContent>
-                <pre className="max-h-[70vh] overflow-auto font-mono text-xs whitespace-pre-wrap">
+        }
+        logs={
+          <ExecutionLogs
+            id={execution.id}
+            className="h-full min-h-[18rem] flex-1"
+          />
+        }
+        verification={
+          hasVerificationOutput ? (
+            <Card className="flex min-h-[18rem] min-w-0 flex-1 flex-col">
+              <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <pre className="min-h-0 w-full flex-1 overflow-auto bg-muted p-4 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
                   {execution.verificationOutput}
                 </pre>
               </CardContent>
             </Card>
-          </TabsContent>
-        ) : null}
-        <TabsContent value="details" className="pt-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Execution details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableBody>
-                  {details.map(([label, value]) => (
-                    <TableRow key={label}>
-                      <TableCell className="w-48 text-muted-foreground">
-                        {label}
-                      </TableCell>
-                      <TableCell className="break-all">
-                        {label === "Sandbox" && execution.sandboxName ? (
-                          <Link
-                            className="underline-offset-4 hover:underline"
-                            href={`/sandboxes/${encodeURIComponent(execution.sandboxName)}`}
-                          >
-                            {value}
-                          </Link>
-                        ) : label === "Task" && execution.taskId ? (
-                          <Link
-                            className="underline-offset-4 hover:underline"
-                            href={`/tasks/${encodeURIComponent(execution.taskId)}`}
-                          >
-                            {value}
-                          </Link>
-                        ) : (
-                          value
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+          ) : undefined
+        }
+      />
     </div>
   )
 }

@@ -1,11 +1,10 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { ArrowClockwiseIcon } from "@phosphor-icons/react"
 
 import { AgentsConsole, type AgentRow } from "@/components/agents-console"
 import { TasksConsole, type TaskRow } from "@/components/tasks-console"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
@@ -25,13 +24,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { statusVariant } from "@/lib/status"
 
 export type ResourceSandbox = {
   name: string
   image?: string | null
   phase?: string | null
-  namespace?: string | null
+  createdAt?: string | null
 }
 
 export function Resources({
@@ -111,9 +109,8 @@ export function Resources({
               <EmptyTitle>No namespaces available</EmptyTitle>
             </EmptyHeader>
           </Empty>
-        ) : sandboxes === null ? (
+        ) : !sandboxes ? (
           <Button variant="outline" onClick={() => router.refresh()}>
-            <ArrowClockwiseIcon data-icon="inline-start" />
             Retry loading sandboxes
           </Button>
         ) : sandboxes.length ? (
@@ -124,22 +121,24 @@ export function Resources({
                   <TableHead>Name</TableHead>
                   <TableHead>Image</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Namespace</TableHead>
+                  <TableHead>Created</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {sandboxes.map((item) => (
-                  <TableRow key={`${item.namespace ?? ""}-${item.name}`}>
-                    <TableCell className="font-medium">{item.name}</TableCell>
+                  <TableRow key={item.name}>
+                    <TableCell>{item.name}</TableCell>
                     <TableCell className="max-w-80 wrap-anywhere whitespace-normal">
-                      {item.image?.trim() || "None"}
+                      {item.image || "-"}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={statusVariant(item.phase ?? undefined)}>
-                        {item.phase?.trim() || "Unknown"}
-                      </Badge>
+                      <StatusBadge status={item.phase ?? undefined} />
                     </TableCell>
-                    <TableCell>{item.namespace?.trim() || "None"}</TableCell>
+                    <TableCell>
+                      {item.createdAt
+                        ? new Date(item.createdAt).toLocaleDateString()
+                        : "-"}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -157,11 +156,10 @@ export function Resources({
         {tab === "agents" ? (
           agents === null ? (
             <Button variant="outline" onClick={() => router.refresh()}>
-              <ArrowClockwiseIcon data-icon="inline-start" />
               Retry loading agents
             </Button>
           ) : (
-            <AgentsConsole agents={agents} canCreate={false} platform />
+            <AgentsConsole agents={agents} platform />
           )
         ) : null}
       </TabsContent>
@@ -169,17 +167,10 @@ export function Resources({
         {tab === "tasks" ? (
           tasks === null ? (
             <Button variant="outline" onClick={() => router.refresh()}>
-              <ArrowClockwiseIcon data-icon="inline-start" />
               Retry loading tasks
             </Button>
           ) : (
-            <TasksConsole
-              key={namespace}
-              tasks={tasks}
-              agents={[]}
-              sandboxes={[]}
-              platform
-            />
+            <TasksConsole key={namespace} tasks={tasks} agents={[]} platform />
           )
         ) : null}
       </TabsContent>

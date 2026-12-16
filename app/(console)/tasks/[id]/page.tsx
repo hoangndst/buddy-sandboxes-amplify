@@ -1,10 +1,12 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
-import { cancelTask } from "@/app/actions/resources"
-import { SubmitButton } from "@/components/submit-button"
+import { CopyResponseButton } from "@/components/copy-response-button"
+import { CredentialName } from "@/components/credential-name"
+import { TaskDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { MarkdownContent } from "@/components/markdown-content"
+import { StatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Empty,
@@ -23,7 +25,6 @@ import {
 import { buddyParsed, load } from "@/lib/buddy"
 import { resourceId } from "@/lib/names"
 import { executionListSchema, taskSchema } from "@/lib/schemas"
-import { statusVariant } from "@/lib/status"
 
 const finished = new Set([
   "succeeded",
@@ -34,15 +35,8 @@ const finished = new Set([
   "testtamperingdetected",
 ])
 
-function when(value?: string | null) {
-  if (!value) return undefined
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
-}
-
-function money(cents?: number) {
-  if (cents === undefined) return undefined
-  return `$${(cents / 100).toFixed(4)}`
+function date(value?: string) {
+  return value ? new Date(value).toLocaleString() : "-"
 }
 
 export default async function TaskPage({
@@ -68,106 +62,159 @@ export default async function TaskPage({
   }
   const task = result.data
   const rows = "error" in executions ? [] : (executions.data.executions ?? [])
-  const response = [...rows]
+  const latest = [...rows]
     .reverse()
-    .find((execution) => execution.response?.trim())?.response
-  const done = finished.has(task.status.trim().toLowerCase())
-  const workspace = task.workspaceName || "Scratch workspace"
-  const tokens =
-    task.usedInputTokens === undefined &&
-    task.usedOutputTokens === undefined &&
-    task.usedCachedTokens === undefined
-      ? undefined
-      : `${((task.usedInputTokens ?? 0) + (task.usedOutputTokens ?? 0) + (task.usedCachedTokens ?? 0)).toLocaleString()}${task.maxTotalTokens ? ` / ${task.maxTotalTokens.toLocaleString()}` : ""}`
-  const cost =
-    task.usedCostCents === undefined
-      ? undefined
-      : `${money(task.usedCostCents)}${task.maxCostCents ? ` / ${money(task.maxCostCents)}` : ""}`
-  const turns =
-    task.usedTurns === undefined
-      ? undefined
-      : `${task.usedTurns}${task.maxTurns ? ` / ${task.maxTurns}` : ""}`
-  const credential = task.credentialName
-    ? task.credentialService
-      ? `${task.credentialName} (${task.credentialService})`
-      : task.credentialName
-    : task.credentialId
-  const info: Array<[string, string]> = [
-    ["Namespace", task.namespace],
-    ["Agent", task.agentName || (task.agentId ? "Unnamed agent" : undefined)],
-    ["Provider credential", credential],
-    ["Model", task.modelName],
-    ["Target branch", task.targetBranch],
-    ["Max attempts", task.maxAttempts?.toString()],
-    ["Total tokens", tokens],
-    ["Cached tokens", task.usedCachedTokens?.toLocaleString()],
-    ["Turns", turns],
-    ["Cost", cost],
-    ["Test oracle", task.testOracle?.join(", ")],
-    ["Submitted", when(task.createdAt)],
-    ["Updated", when(task.updatedAt)],
-    ["Error", task.errorMessage],
-  ].filter((entry): entry is [string, string] => Boolean(entry[1]))
-
+    .find((execution) => Boolean(execution.response?.trim()))
+  const taskResponse = latest?.response
+  const hasTaskResponse = Boolean(taskResponse?.trim())
+  const terminalTask = finished.has(task.status.trim().toLowerCase())
+  const workspaceLabel = task.workspaceName || "Scratch workspace"
+  const agentLabel = task.agentName || (task.agentId ? "Unnamed agent" : "-")
+  const totalTokens =
+    (task.usedInputTokens ?? 0) +
+    (task.usedOutputTokens ?? 0) +
+    (task.usedCachedTokens ?? 0)
+  const costLabel = `$${((task.usedCostCents ?? 0) / 100).toFixed(4)}${task.maxCostCents ? ` / $${(task.maxCostCents / 100).toFixed(2)}` : ""}`
+  const tokensLabel = `${totalTokens.toLocaleString()}${task.maxTotalTokens ? ` / ${task.maxTotalTokens.toLocaleString()}` : ""}`
+  const turnsLabel = `${task.usedTurns ?? 0}${task.maxTurns ? ` / ${task.maxTurns}` : ""}`
   return (
     <div className="mx-auto w-full max-w-7xl">
+      <TaskDetailBreadcrumb label={workspaceLabel} />
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b pb-5">
         <div className="min-w-0">
           <h1 className="text-3xl font-medium tracking-tight break-words">
-            {workspace}
+            {workspaceLabel}
           </h1>
+          <p className="mt-2 font-mono text-xs break-all text-muted-foreground">
+            {task.id}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={statusVariant(task.status)}>
-            {task.status || "Unknown"}
-          </Badge>
-          {done ? null : (
-            <form action={cancelTask}>
-              <input type="hidden" name="id" value={task.id} />
-              <SubmitButton variant="outline">Cancel</SubmitButton>
-            </form>
-          )}
-        </div>
+        <StatusBadge status={task.status} />
       </header>
+
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="flex min-w-0 flex-col gap-8">
-          <section aria-labelledby="prompt-heading">
+        <div className="grid min-w-0 gap-8">
+          <section className="min-w-0" aria-labelledby="prompt-heading">
             <h2 id="prompt-heading" className="mb-4 text-base font-medium">
               Prompt
             </h2>
-            <Card>
-              <CardContent className="text-sm whitespace-pre-wrap">
-                {task.prompt || "No prompt provided."}
+            <Card className="min-w-0">
+              <CardContent>
+                <MarkdownContent
+                  content={task.prompt || "No prompt provided."}
+                />
               </CardContent>
             </Card>
           </section>
-          {response || (rows.length > 0 && done) ? (
-            <section aria-labelledby="response-heading">
+
+          {latest || (rows.length > 0 && terminalTask) ? (
+            <section className="min-w-0" aria-labelledby="response-heading">
               <h2 id="response-heading" className="mb-4 text-base font-medium">
                 Response
               </h2>
-              <Card>
-                <CardContent className="text-sm whitespace-pre-wrap">
-                  {response || "No response. Check the run logs."}
+              <Card className="flex min-w-0 flex-col">
+                {hasTaskResponse ? (
+                  <CardHeader className="flex flex-row justify-end">
+                    <CopyResponseButton content={taskResponse!} />
+                  </CardHeader>
+                ) : null}
+                <CardContent className="flex min-w-0 flex-col">
+                  {hasTaskResponse ? (
+                    <div className="max-h-[70dvh] min-w-0 overflow-auto bg-muted p-2 sm:p-4">
+                      <MarkdownContent content={taskResponse!} />
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No response. Check the run logs.
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             </section>
           ) : null}
-          <section aria-labelledby="attempts-heading">
+
+          <section className="min-w-0" aria-labelledby="attempts-heading">
             <div className="mb-4 flex items-baseline justify-between gap-4">
               <h2 id="attempts-heading" className="text-base font-medium">
                 Execution attempts
               </h2>
               <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                {"error" in executions ? "" : rows.length}
+                {rows.length}
               </span>
             </div>
-            {"error" in executions ? (
-              <Alert variant="destructive">
-                <AlertTitle>Request failed</AlertTitle>
-                <AlertDescription>{executions.error}</AlertDescription>
-              </Alert>
-            ) : rows.length === 0 ? (
+            {rows.length ? (
+              <div className="overflow-x-auto border-y">
+                <Table className="min-w-[960px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Attempt</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Usage</TableHead>
+                      <TableHead>Credential</TableHead>
+                      <TableHead>Sandbox</TableHead>
+                      <TableHead>Created</TableHead>
+                      <TableHead>Started</TableHead>
+                      <TableHead>Completed</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((execution) => {
+                      const execTokens =
+                        (execution.usedInputTokens ?? 0) +
+                        (execution.usedOutputTokens ?? 0) +
+                        (execution.usedCachedTokens ?? 0)
+                      const execCost = `$${((execution.usedCostCents ?? 0) / 100).toFixed(4)}`
+                      return (
+                        <TableRow key={execution.id}>
+                          <TableCell>
+                            <Link
+                              className="font-medium hover:underline"
+                              href={`/executions/${encodeURIComponent(execution.id)}`}
+                            >
+                              {execution.attemptNumber}
+                            </Link>
+                            <span className="block font-mono text-xs text-muted-foreground">
+                              {execution.id}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={execution.status} />
+                          </TableCell>
+                          <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+                            {execTokens.toLocaleString()} tok, {execCost},{" "}
+                            {execution.usedTurns ?? 0} turns
+                          </TableCell>
+                          <TableCell className="max-w-36 font-mono text-xs break-all text-muted-foreground">
+                            <CredentialName binding={execution} fallback="-" />
+                          </TableCell>
+                          <TableCell>
+                            {execution.sandboxName ? (
+                              <Link
+                                className="hover:underline"
+                                href={`/sandboxes/${encodeURIComponent(execution.sandboxName)}`}
+                              >
+                                {execution.sandboxName}
+                              </Link>
+                            ) : (
+                              "-"
+                            )}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {date(execution.createdAt)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">
+                            {date(execution.startedAt)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">
+                            {date(execution.completedAt)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : (
               <Empty className="border-y py-8">
                 <EmptyHeader>
                   <EmptyTitle>No execution attempts</EmptyTitle>
@@ -176,87 +223,65 @@ export default async function TaskPage({
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
-            ) : (
-              <div className="overflow-x-auto border-y">
-                <Table className="min-w-[720px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Attempt</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Usage</TableHead>
-                      <TableHead>Sandbox</TableHead>
-                      <TableHead>Created</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((execution) => {
-                      const used =
-                        (execution.usedInputTokens ?? 0) +
-                        (execution.usedOutputTokens ?? 0) +
-                        (execution.usedCachedTokens ?? 0)
-                      return (
-                        <TableRow key={execution.id}>
-                          <TableCell>
-                            <Link
-                              className="font-medium underline-offset-4 hover:underline"
-                              href={`/executions/${encodeURIComponent(execution.id)}`}
-                            >
-                              {execution.attemptNumber ?? "Run"}
-                            </Link>
-                            <span className="block font-mono text-xs text-muted-foreground">
-                              {execution.id}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={statusVariant(execution.status)}>
-                              {execution.status || "Unknown"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="font-mono text-xs text-muted-foreground">
-                            {used.toLocaleString()} tokens
-                            {execution.usedCostCents === undefined
-                              ? ""
-                              : `, ${money(execution.usedCostCents)}`}
-                          </TableCell>
-                          <TableCell>
-                            {execution.sandboxName ? (
-                              <Link
-                                className="underline-offset-4 hover:underline"
-                                href={`/sandboxes/${encodeURIComponent(execution.sandboxName)}`}
-                              >
-                                {execution.sandboxName}
-                              </Link>
-                            ) : (
-                              "None"
-                            )}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {when(execution.createdAt) || "Unknown"}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
             )}
           </section>
         </div>
-        <aside aria-label="Task information">
+
+        <aside className="min-w-0" aria-label="Task information">
           <Card>
             <CardHeader>
               <CardTitle>Task information</CardTitle>
             </CardHeader>
             <CardContent>
-              <Table>
+              <Table className="table-fixed">
                 <TableBody>
-                  {info.map(([label, value]) => (
+                  {(
+                    [
+                      ["Namespace", task.namespace || "-"],
+                      ["Agent", agentLabel],
+                      [
+                        "Provider credential",
+                        <CredentialName
+                          key="credential"
+                          binding={task}
+                          id={task.credentialId}
+                          fallback="-"
+                        />,
+                      ],
+                      ["Target branch", task.targetBranch || "-"],
+                      ["Max attempts", String(task.maxAttempts ?? "-")],
+                      ["Total tokens", tokensLabel],
+                      [
+                        "Cached tokens",
+                        String((task.usedCachedTokens ?? 0).toLocaleString()),
+                      ],
+                      ["Turns", turnsLabel],
+                      ["Cost", costLabel],
+                      [
+                        "Test oracle",
+                        task.testOracle?.length
+                          ? task.testOracle.join(", ")
+                          : "-",
+                      ],
+                      ["Submitted", date(task.createdAt)],
+                      ["Updated", date(task.updatedAt)],
+                    ] as const
+                  ).map(([label, value]) => (
                     <TableRow key={label}>
-                      <TableCell className="w-1/2 text-muted-foreground">
+                      <TableCell className="w-1/2 pl-0 whitespace-normal text-muted-foreground">
                         {label}
                       </TableCell>
-                      <TableCell className="w-1/2 text-right break-words">
-                        {value}
+                      <TableCell className="w-1/2 min-w-0 pr-0 text-right break-words whitespace-normal">
+                        {label === "Agent" && task.agentId ? (
+                          <Link
+                            className="hover:underline"
+                            href={`/agents/${encodeURIComponent(task.agentId)}`}
+                          >
+                            {value}
+                          </Link>
+                        ) : (
+                          value
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

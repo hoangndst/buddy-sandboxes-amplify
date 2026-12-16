@@ -1,41 +1,20 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeftIcon, PencilSimpleIcon } from "@phosphor-icons/react/ssr"
 
+import { CredentialName } from "@/components/credential-name"
+import { AgentDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { HarnessIcon } from "@/components/harness-icon"
+import { MarkdownContent } from "@/components/markdown-content"
+import { StatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { canEditAgent, editorAccess } from "@/lib/agent-access"
 import { buddyParsed, load } from "@/lib/buddy"
+import { harnessNames } from "@/lib/harness-names"
 import { resourceId } from "@/lib/names"
 import { agentSchema } from "@/lib/schemas"
-import { statusVariant } from "@/lib/status"
-
-function when(value?: string | null) {
-  if (!value) return undefined
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
-}
-
-function seconds(value?: number) {
-  if (value === undefined) return undefined
-  return `${value} sec`
-}
-
-function ownerLabel(kind?: string) {
-  if (!kind) return undefined
-  if (kind === "namespace") return "Namespace"
-  if (kind === "platform") return "Platform"
-  return "Personal"
-}
 
 export default async function AgentPage({
   params,
@@ -67,149 +46,149 @@ export default async function AgentPage({
     ownerKind: agent.ownerKind,
     ownerNamespace: agent.ownerNamespace,
   })
-  const credential = agent.credentialName || agent.credentialId
-  const rows: Array<[string, string]> = [
-    ["Harness", agent.harnessId],
-    ["Model", agent.modelName],
-    ["Provider credential", credential],
-    ["Owner", ownerLabel(agent.ownerKind)],
-    ["Namespace", agent.ownerNamespace],
-    ["Max steps", agent.maxSteps?.toString()],
-    ["Timeout", seconds(agent.timeoutSeconds)],
-    ["Verification timeout", seconds(agent.verificationTimeoutSeconds)],
-    ["Created", when(agent.createdAt)],
-    ["Updated", when(agent.updatedAt)],
-  ].filter((entry): entry is [string, string] => Boolean(entry[1]))
-  const hasInstructions = Boolean(
-    agent.description || agent.systemPrompt || agent.verificationCommand
-  )
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-6">
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+    <article className="mx-auto w-full max-w-7xl">
+      <AgentDetailBreadcrumb id={agent.id} label={agent.name} />
+      <header className="mb-8 flex flex-wrap items-start justify-between gap-4 border-b pb-6">
+        <div className="min-w-0">
+          <div className="mb-3 flex items-center gap-2">
+            <HarnessIcon id={agent.harnessId} />
             <span className="text-sm text-muted-foreground">
-              {agent.harnessId}
+              {harnessNames[agent.harnessId] || agent.harnessId}
             </span>
-            <Badge
-              variant={statusVariant(agent.enabled ? "enabled" : "disabled")}
-            >
-              {agent.enabled ? "Enabled" : "Disabled"}
-            </Badge>
+            <StatusBadge
+              status={agent.enabled ? "enabled" : "disabled"}
+              label={agent.enabled ? "Enabled" : "Disabled"}
+            />
           </div>
-          <div className="flex min-w-0 flex-col gap-2">
-            <h1 className="text-3xl font-medium tracking-tight break-words">
-              {agent.name.trim() || "Agent"}
-            </h1>
-            <p className="font-mono text-xs break-all text-muted-foreground">
-              {agent.id}
-            </p>
-          </div>
+          <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">
+            {agent.name}
+          </h1>
+          <p className="mt-2 font-mono text-xs wrap-anywhere text-muted-foreground">
+            {agent.id}
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {canEdit ? (
-            <Button
-              nativeButton={false}
-              render={
-                <Link href={`/agents/${encodeURIComponent(agent.id)}/edit`} />
-              }
-            >
-              <PencilSimpleIcon data-icon="inline-start" />
-              Edit
-            </Button>
-          ) : null}
+        {canEdit ? (
           <Button
             nativeButton={false}
-            variant="outline"
-            render={<Link href="/agents" />}
+            render={
+              <Link href={`/agents/${encodeURIComponent(agent.id)}/edit`} />
+            }
           >
-            <ArrowLeftIcon data-icon="inline-start" />
-            Agents
+            Edit
           </Button>
-        </div>
+        ) : null}
       </header>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="flex min-w-0 flex-col gap-6">
-          {hasInstructions ? (
-            <>
-              {agent.description ? (
-                <section aria-labelledby="agent-description-heading">
-                  <h2
-                    id="agent-description-heading"
-                    className="mb-4 text-base font-medium"
-                  >
-                    Description
-                  </h2>
-                  <Card>
-                    <CardContent className="max-h-64 overflow-auto text-sm whitespace-pre-wrap">
-                      {agent.description}
-                    </CardContent>
-                  </Card>
-                </section>
-              ) : null}
-              {agent.systemPrompt ? (
-                <section aria-labelledby="agent-prompt-heading">
-                  <h2
-                    id="agent-prompt-heading"
-                    className="mb-4 text-base font-medium"
-                  >
-                    System prompt
-                  </h2>
-                  <Card>
-                    <CardContent className="max-h-[32rem] overflow-auto text-sm whitespace-pre-wrap">
-                      {agent.systemPrompt}
-                    </CardContent>
-                  </Card>
-                </section>
-              ) : null}
-              {agent.verificationCommand ? (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Verification command</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <code className="block font-mono text-xs break-all">
-                      {agent.verificationCommand}
-                    </code>
-                  </CardContent>
-                </Card>
-              ) : null}
-            </>
-          ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>No instructions</EmptyTitle>
-                <EmptyDescription>
-                  This agent has no description, system prompt, or verification
-                  command.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle>Configuration</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableBody>
-                {rows.map(([label, value]) => (
-                  <TableRow key={label}>
-                    <TableCell className="text-muted-foreground">
-                      {label}
-                    </TableCell>
-                    <TableCell className="text-right break-all">
-                      {value}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <section className="grid min-w-0 gap-6" aria-label="Agent instructions">
+          {agent.description ? (
+            <section
+              className="min-w-0"
+              aria-labelledby="agent-description-heading"
+            >
+              <h2
+                id="agent-description-heading"
+                className="mb-4 text-base font-medium"
+              >
+                Description
+              </h2>
+              <Card className="min-w-0">
+                <CardContent>
+                  <div className="max-h-64 overflow-auto">
+                    <MarkdownContent content={agent.description} />
+                  </div>
+                </CardContent>
+              </Card>
+            </section>
+          ) : null}
+          {agent.systemPrompt ? (
+            <section className="min-w-0" aria-labelledby="agent-prompt-heading">
+              <h2
+                id="agent-prompt-heading"
+                className="mb-4 text-base font-medium"
+              >
+                System prompt
+              </h2>
+              <Card className="min-w-0">
+                <CardContent>
+                  <div className="max-h-[32rem] overflow-auto">
+                    <MarkdownContent content={agent.systemPrompt} />
+                  </div>
+                </CardContent>
+              </Card>
+            </section>
+          ) : null}
+          {agent.verificationCommand ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Verification command</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <code className="block font-mono text-xs break-all">
+                  {agent.verificationCommand}
+                </code>
+              </CardContent>
+            </Card>
+          ) : null}
+        </section>
+        <aside className="min-w-0" aria-label="Agent configuration">
+          <Card>
+            <CardHeader>
+              <CardTitle>Configuration</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Table className="table-fixed">
+                <TableBody>
+                  {[
+                    [
+                      "Owner",
+                      agent.ownerKind === "namespace"
+                        ? "Namespace"
+                        : agent.ownerKind === "platform"
+                          ? "Platform"
+                          : "Personal",
+                    ],
+                    ["Namespace", agent.ownerNamespace || "-"],
+                    [
+                      "Provider credential",
+                      <CredentialName
+                        key="credential"
+                        binding={agent}
+                        id={agent.credentialId}
+                        fallback="Not assigned"
+                      />,
+                    ],
+                    ["Model", agent.modelName],
+                    ["Max steps", agent.maxSteps ?? "-"],
+                    [
+                      "Timeout",
+                      agent.timeoutSeconds
+                        ? `${agent.timeoutSeconds} sec`
+                        : "-",
+                    ],
+                    [
+                      "Verification timeout",
+                      agent.verificationTimeoutSeconds
+                        ? `${agent.verificationTimeoutSeconds} sec`
+                        : "-",
+                    ],
+                  ].map(([label, value]) => (
+                    <TableRow key={String(label)}>
+                      <TableCell className="pl-0 whitespace-normal text-muted-foreground">
+                        {label}
+                      </TableCell>
+                      <TableCell className="pr-0 text-right wrap-anywhere whitespace-normal">
+                        {value}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </aside>
       </div>
-    </div>
+    </article>
   )
 }

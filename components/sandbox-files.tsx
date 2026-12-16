@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react"
 import {
+  ArchiveIcon,
   ArrowClockwiseIcon,
   CaretRightIcon,
   DownloadSimpleIcon,
@@ -23,6 +24,11 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+} from "@/components/ui/code-block"
+import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -34,6 +40,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { toast } from "@/components/ui/toast"
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import { cn } from "cn"
 
 type FileEntry = {
@@ -71,6 +78,40 @@ function formatSize(size = 0) {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${unit}`
 }
 
+function codeLanguage(name: string) {
+  const basename = name.split("/").pop()?.toLowerCase() ?? ""
+  if (basename === "dockerfile") return "docker"
+  const extension = basename.split(".").pop() ?? ""
+  const languages: Record<string, string> = {
+    bash: "bash",
+    c: "c",
+    cc: "cpp",
+    cpp: "cpp",
+    css: "css",
+    diff: "diff",
+    go: "go",
+    h: "c",
+    hpp: "cpp",
+    html: "html",
+    ini: "ini",
+    js: "javascript",
+    jsx: "jsx",
+    json: "json",
+    md: "markdown",
+    mjs: "javascript",
+    py: "python",
+    rs: "rust",
+    sh: "bash",
+    sql: "sql",
+    toml: "toml",
+    ts: "typescript",
+    tsx: "tsx",
+    yml: "yaml",
+    yaml: "yaml",
+  }
+  return languages[extension] ?? "text"
+}
+
 export function SandboxFiles({
   name,
   rootPath,
@@ -92,11 +133,20 @@ export function SandboxFiles({
   const [selected, setSelected] = useState<FileEntry | null>(null)
   const [preview, setPreview] = useState<FilePreview | null>(null)
   const [previewError, setPreviewError] = useState("")
-  const [uploading, setUploading] = useState(false)
+  const [uploading, setUploading] = useState<"file" | "archive" | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const archiveInput = useRef<HTMLInputElement>(null)
   const displayRoot = rootPath.replace(/\/+$/, "") || "/"
+  const currentWorkspacePath =
+    activeDirectory === "."
+      ? displayRoot
+      : `${displayRoot === "/" ? "" : displayRoot}/${activeDirectory}`
   const root = directories["."]
   const segments = activeDirectory === "." ? [] : activeDirectory.split("/")
+  const highlightedLines = useHighlightedCode(
+    preview?.content ?? "",
+    codeLanguage(selected?.name ?? "")
+  )
 
   useEffect(() => {
     if (!active || !enabled || root) return
@@ -202,11 +252,11 @@ export function SandboxFiles({
   async function upload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ""
-    if (!file || readOnly) return
+    if (!file || readOnly || uploading) return
     const path =
       activeDirectory === "." ? file.name : `${activeDirectory}/${file.name}`
     const params = new URLSearchParams({ path })
-    setUploading(true)
+    setUploading("file")
     try {
       const response = await buddyClient(
         `sandboxes/${encodeURIComponent(name)}/files/content?${params}`,
@@ -231,7 +281,53 @@ export function SandboxFiles({
         type: "error",
       })
     } finally {
-      setUploading(false)
+      setUploading(null)
+    }
+  }
+
+  async function uploadArchive(event: React.ChangeEvent<HTMLInputElement>) {
+    const archive = event.currentTarget.files?.[0]
+    event.currentTarget.value = ""
+    if (!archive || readOnly || uploading) return
+    const params = new URLSearchParams({ path: currentWorkspacePath })
+    setUploading("archive")
+    try {
+      const response = await fetch(
+        `/api/buddy/sandboxes/${encodeURIComponent(name)}/upload?${params}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/x-tar" },
+          body: archive,
+        }
+      )
+      if (!response.ok) throw new Error(await buddyClientError(response))
+      toast.add({
+        title: "Archive uploaded",
+        description: archive.name,
+        type: "success",
+      })
+      const destination = activeDirectory
+      const isDestinationDescendant = (path: string) =>
+        destination === "." ? path !== "." : path.startsWith(`${destination}/`)
+      setDirectories((current) => {
+        const next = { ...current }
+        for (const path of Object.keys(current)) {
+          if (path === destination || isDestinationDescendant(path)) {
+            delete next[path]
+          }
+        }
+        return next
+      })
+      const result = await loadDirectory(name, destination)
+      setDirectories((current) => ({ ...current, [destination]: result }))
+    } catch (cause) {
+      toast.add({
+        title: "Could not upload archive",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setUploading(null)
     }
   }
 
@@ -290,14 +386,31 @@ export function SandboxFiles({
             aria-label="Choose a file to upload"
             onChange={upload}
           />
+          <input
+            ref={archiveInput}
+            className="sr-only"
+            type="file"
+            accept=".tar,application/x-tar"
+            aria-label="Choose a tar archive to upload"
+            onChange={uploadArchive}
+          />
           <Button
             variant="outline"
             size="xs"
-            disabled={uploading || readOnly}
+            disabled={Boolean(uploading) || readOnly}
             onClick={() => fileInput.current?.click()}
           >
             <UploadSimpleIcon data-icon="inline-start" />
-            {uploading ? "Uploading…" : "Upload file"}
+            {uploading === "file" ? "Uploading…" : "Upload file"}
+          </Button>
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={Boolean(uploading) || readOnly}
+            onClick={() => archiveInput.current?.click()}
+          >
+            <ArchiveIcon data-icon="inline-start" />
+            {uploading === "archive" ? "Uploading…" : "Upload archive"}
           </Button>
           <Button variant="outline" size="xs" onClick={downloadWorkspace}>
             <DownloadSimpleIcon data-icon="inline-start" />
@@ -306,7 +419,7 @@ export function SandboxFiles({
           <Button
             variant="outline"
             size="xs"
-            disabled={uploading}
+            disabled={Boolean(uploading)}
             onClick={refresh}
           >
             <ArrowClockwiseIcon data-icon="inline-start" />
@@ -438,9 +551,18 @@ export function SandboxFiles({
               </EmptyHeader>
             </Empty>
           ) : preview?.content !== undefined ? (
-            <pre className="h-[min(60vh,34rem)] overflow-auto p-3 font-mono text-xs whitespace-pre">
-              {preview.content}
-            </pre>
+            <div className="h-[min(60vh,34rem)] overflow-auto">
+              <CodeBlock
+                size="sm"
+                className="min-h-full border-0 bg-transparent"
+              >
+                <CodeBlockContent lineNumbers className="min-h-full px-0 py-2">
+                  {highlightedLines.map((line, index) => (
+                    <CodeBlockLine key={index}>{line}</CodeBlockLine>
+                  ))}
+                </CodeBlockContent>
+              </CodeBlock>
+            </div>
           ) : (
             <Empty className="h-[min(60vh,34rem)]">
               <EmptyHeader>
