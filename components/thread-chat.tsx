@@ -258,12 +258,7 @@ export function ThreadChat({
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-        <div
-          className={cn(
-            chatColumn,
-            "flex shrink-0 items-center justify-between gap-3 border-b py-3"
-          )}
-        >
+        <div className="flex w-full shrink-0 items-center justify-between gap-3 border-b py-2">
           <div className="min-w-0 flex-1">{header}</div>
           <Sheet>
             <SheetTrigger
@@ -273,12 +268,12 @@ export function ThreadChat({
                   variant="outline"
                   size="sm"
                   className="shrink-0"
+                  aria-label="Thread details"
                 />
               }
             >
               <InfoIcon data-icon="inline-start" aria-hidden="true" />
-              <span className="hidden sm:inline">Details</span>
-              <span className="sm:hidden">Info</span>
+              Details
             </SheetTrigger>
             <SheetContent className="w-[min(24rem,calc(100vw-1rem))] max-w-none overflow-y-auto p-0 sm:max-w-none">
               <SheetHeader className="border-b">
@@ -371,7 +366,11 @@ export function ThreadChat({
                           <Trace>
                             <TraceLine status={turnTraceStatus(turn.status)}>
                               <TraceTitle>
-                                {assistant} · turn {index + 1}
+                                Turn {index + 1}
+                                <span className="font-normal text-muted-foreground">
+                                  {" "}
+                                  {assistant}
+                                </span>
                               </TraceTitle>
                               <StatusBadge status={turn.status} />
                             </TraceLine>

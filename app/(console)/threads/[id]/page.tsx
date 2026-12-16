@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { ThreadDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { ThreadChat } from "@/components/thread-chat"
 import { StatusBadge } from "@/components/status-badge"
-import { ThreadControls, ThreadTitle } from "@/components/thread-panel"
+import { ThreadControls, ThreadRenameButton } from "@/components/thread-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
@@ -58,7 +58,8 @@ export default async function ThreadPage({
   ].filter((entry): entry is [string, string] => Boolean(entry[1]))
 
   return (
-    <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden px-3 pt-3 pb-3 sm:px-4 lg:px-6">
+    <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden px-3 pt-2 pb-3 sm:px-4 lg:px-6">
+      <h1 className="sr-only">{displayTitle}</h1>
       <ThreadDetailBreadcrumb label={displayTitle} />
       <ThreadChat
         threadId={thread.id}
@@ -66,15 +67,20 @@ export default async function ThreadPage({
         archived={archived}
         turns={items}
         header={
-          <div className="flex min-w-0 flex-col gap-1">
-            <ThreadTitle threadId={thread.id} title={thread.title || ""} />
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={thread.status} />
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <StatusBadge status={thread.status} />
+            <span className="truncate text-sm text-muted-foreground">
+              {thread.agentName || "No agent"}
+            </span>
+            {thread.workspaceName ? (
               <span className="truncate text-sm text-muted-foreground">
-                {thread.agentName || "No agent"}
-                {thread.workspaceName ? ` · ${thread.workspaceName}` : ""}
+                {thread.workspaceName}
               </span>
-            </div>
+            ) : null}
+            <ThreadRenameButton
+              threadId={thread.id}
+              title={thread.title || ""}
+            />
           </div>
         }
         details={

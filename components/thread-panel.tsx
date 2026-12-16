@@ -40,14 +40,13 @@ function threadLabel(title: string) {
   return trimmed || "Untitled thread"
 }
 
-export function ThreadTitle({
+export function ThreadRenameButton({
   threadId,
   title,
 }: {
   threadId: string
   title: string
 }) {
-  const label = threadLabel(title)
   const [open, setOpen] = useState(false)
   const [state, action, pending] = useActionState(
     async (
@@ -66,66 +65,72 @@ export function ThreadTitle({
   )
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <h1 className="min-w-0 truncate text-lg font-medium tracking-tight">
-        {label}
-      </h1>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Rename thread"
-              className="shrink-0"
-            />
-          }
-        >
-          <PencilSimpleIcon />
-        </DialogTrigger>
-        <DialogContent className="sm:max-w-md" showCloseButton={!pending}>
-          <DialogHeader>
-            <DialogTitle>Rename thread</DialogTitle>
-            <DialogDescription>
-              Choose a short title for this conversation.
-            </DialogDescription>
-          </DialogHeader>
-          <form action={action} className="flex flex-col gap-4">
-            <input type="hidden" name="id" value={threadId} />
-            <FieldGroup>
-              <Field data-invalid={state?.error ? true : undefined}>
-                <FieldLabel htmlFor="thread-title">Title</FieldLabel>
-                <Input
-                  key={`${open}-${title}`}
-                  id="thread-title"
-                  name="title"
-                  required
-                  maxLength={200}
-                  defaultValue={title}
-                  placeholder="Untitled thread"
-                  disabled={pending}
-                  aria-invalid={state?.error ? true : undefined}
-                  autoFocus
-                />
-              </Field>
-            </FieldGroup>
-            {state?.error ? (
-              <p className="text-xs text-destructive">{state.error}</p>
-            ) : null}
-            <DialogFooter>
-              <DialogClose
-                render={<Button variant="outline" disabled={pending} />}
-              >
-                Cancel
-              </DialogClose>
-              <SubmitButton disabled={pending}>Save</SubmitButton>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </div>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Rename thread"
+            className="shrink-0"
+          />
+        }
+      >
+        <PencilSimpleIcon />
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md" showCloseButton={!pending}>
+        <DialogHeader>
+          <DialogTitle>Rename thread</DialogTitle>
+          <DialogDescription>
+            Choose a short title for this conversation.
+          </DialogDescription>
+        </DialogHeader>
+        <form action={action} className="flex flex-col gap-4">
+          <input type="hidden" name="id" value={threadId} />
+          <FieldGroup>
+            <Field data-invalid={state?.error ? true : undefined}>
+              <FieldLabel htmlFor="thread-title">Title</FieldLabel>
+              <Input
+                key={`${open}-${title}`}
+                id="thread-title"
+                name="title"
+                required
+                maxLength={200}
+                defaultValue={title}
+                placeholder="Untitled thread"
+                disabled={pending}
+                aria-invalid={state?.error ? true : undefined}
+                autoFocus
+              />
+            </Field>
+          </FieldGroup>
+          {state?.error ? (
+            <p className="text-xs text-destructive">{state.error}</p>
+          ) : null}
+          <DialogFooter>
+            <DialogClose
+              render={<Button variant="outline" disabled={pending} />}
+            >
+              Cancel
+            </DialogClose>
+            <SubmitButton disabled={pending}>Save</SubmitButton>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
+}
+
+/** @deprecated Use ThreadRenameButton. Title lives in the breadcrumb. */
+export function ThreadTitle({
+  threadId,
+  title,
+}: {
+  threadId: string
+  title: string
+}) {
+  return <ThreadRenameButton threadId={threadId} title={title} />
 }
 
 export function ThreadControls({
