@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { redirect } from "next/navigation"
 
 import { loadTasks } from "@/app/actions/resources"
@@ -51,7 +52,7 @@ export default async function TasksPage({
         <Button
           variant="outline"
           nativeButton={false}
-          render={<a href="/tasks" />}
+          render={<Link href="/tasks" />}
         >
           Retry loading tasks
         </Button>

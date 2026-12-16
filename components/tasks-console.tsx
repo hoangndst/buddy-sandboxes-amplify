@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useActionState, useEffect, useRef, useState } from "react"
+import { useActionState, useRef, useState } from "react"
 
 import { cancelTask, createTask, loadTasks } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
@@ -611,13 +611,18 @@ export function TasksConsole({
   const [cancelBusy, setCancelBusy] = useState(false)
   const [paging, setPaging] = useState(false)
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const [seed, setSeed] = useState({
+    tasks: initialTasks,
+    hasMore: initialHasMore,
+  })
   const { pageIndex, pageSize } = pagination
 
-  useEffect(() => {
+  if (seed.tasks !== initialTasks || seed.hasMore !== initialHasMore) {
+    setSeed({ tasks: initialTasks, hasMore: initialHasMore })
     setTasks(initialTasks)
     setHasMore(initialHasMore)
-    setPagination((current) => ({ ...current, pageIndex: 0 }))
-  }, [initialTasks, initialHasMore])
+    setPagination({ pageIndex: 0, pageSize })
+  }
 
   const activeTasks = tasks.filter((task) =>
     activeStatuses.has(task.status.toLowerCase())

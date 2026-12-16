@@ -9,7 +9,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -103,9 +102,13 @@ export function LoginForm({
     <Card className="w-full">
       <CardHeader className="items-center text-center">
         {children}
-        <CardTitle id="login-title" className="mt-2">
+        <h1
+          id="login-title"
+          data-slot="card-title"
+          className="mt-2 font-heading text-sm font-medium"
+        >
           Sign in
-        </CardTitle>
+        </h1>
         <CardDescription>Use GitHub or a Buddy config token.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -128,7 +131,7 @@ export function LoginForm({
         <form onSubmit={submit}>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="token">Buddy config token</FieldLabel>
+              <FieldLabel htmlFor="token">API token</FieldLabel>
               <Input
                 id="token"
                 name="token"

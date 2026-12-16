@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { notFound } from "next/navigation"
 
 import { ThreadDetailBreadcrumb } from "@/components/detail-breadcrumb"
@@ -50,13 +51,18 @@ export default async function ThreadPage({
   const items = turns ?? []
   const archived = thread.status === "archived"
   const displayTitle = threadLabel(thread.title)
-  const info: Array<[string, string]> = [
-    ["Agent", thread.agentName || "None"],
-    ["Workspace", thread.workspaceName || "None"],
-    ["Namespace", thread.namespace],
-    ["Updated", when(thread.updatedAt)],
-    ["Warm state", thread.warmState],
-  ].filter((entry): entry is [string, string] => Boolean(entry[1]))
+  const info: Array<[string, ReactNode]> = [
+    ["Status", <StatusBadge key="status" status={thread.status} />],
+    ...(
+      [
+        ["Agent", thread.agentName || "None"],
+        ["Workspace", thread.workspaceName || "None"],
+        ["Namespace", thread.namespace],
+        ["Updated", when(thread.updatedAt)],
+        ["Warm state", thread.warmState],
+      ] as Array<[string, string | undefined]>
+    ).filter((entry): entry is [string, string] => Boolean(entry[1])),
+  ]
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -68,11 +74,10 @@ export default async function ThreadPage({
         archived={archived}
         turns={items}
         header={
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="truncate text-sm font-medium">
-              {thread.agentName || "No agent"}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate text-sm font-medium">
+              {displayTitle}
             </span>
-            <StatusBadge status={thread.status} />
             <ThreadComputePill
               warmState={thread.warmState}
               idleExpiresAt={thread.idleExpiresAt}

@@ -1,3 +1,5 @@
+import Link from "next/link"
+
 import { AgentsConsole } from "@/components/agents-console"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -21,7 +23,7 @@ export default async function AgentsPage() {
         <Button
           variant="outline"
           nativeButton={false}
-          render={<a href="/agents" />}
+          render={<Link href="/agents" />}
         >
           Retry loading agents
         </Button>

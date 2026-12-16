@@ -1,6 +1,7 @@
 import Image from "next/image"
 
 import { LoginForm } from "@/app/login/login-form"
+import { ThemeMenu } from "@/components/console-frame"
 import { safeReturnTo } from "@/lib/github-auth"
 
 export default async function LoginPage({
@@ -16,7 +17,10 @@ export default async function LoginPage({
   const githubError =
     typeof params.githubError === "string" ? params.githubError : undefined
   return (
-    <main className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
+    <main className="relative flex min-h-svh w-full items-center justify-center p-6 md:p-10">
+      <div className="absolute top-4 right-4">
+        <ThemeMenu />
+      </div>
       <section className="w-full max-w-sm" aria-labelledby="login-title">
         <LoginForm
           returnTo={safeReturnTo(params.returnTo ?? params.next)}

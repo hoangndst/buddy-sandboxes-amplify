@@ -5,9 +5,11 @@ import {
   ArrowSquareOutIcon,
   ArrowUpIcon,
   ChatCircleDotsIcon,
+  CheckCircleIcon,
   CheckIcon,
   CopyIcon,
   InfoIcon,
+  XCircleIcon,
 } from "@phosphor-icons/react"
 import {
   useActionState,
@@ -20,7 +22,6 @@ import {
 
 import { replyToThread } from "@/app/actions/resources"
 import { MarkdownContent } from "@/components/markdown-content"
-import { StatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
@@ -220,11 +221,39 @@ function turnTraceStatus(status: string) {
   if (
     normalized === "failed" ||
     normalized === "error" ||
-    normalized === "cancelled"
+    normalized === "cancelled" ||
+    normalized === "canceled"
   ) {
     return "error" as const
   }
   return undefined
+}
+
+function TurnTraceStatusIcon({ status }: { status: string }) {
+  const line = turnTraceStatus(status)
+  if (line === "running") return null
+  if (line === "error") {
+    return (
+      <XCircleIcon
+        className="size-3.5 shrink-0 text-destructive"
+        aria-label="Failed"
+      />
+    )
+  }
+  const normalized = status.toLowerCase()
+  if (
+    normalized === "succeeded" ||
+    normalized === "success" ||
+    normalized === "completed"
+  ) {
+    return (
+      <CheckCircleIcon
+        className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+        aria-label="Succeeded"
+      />
+    )
+  }
+  return null
 }
 
 export function ThreadChat({
@@ -377,7 +406,7 @@ export function ThreadChat({
                                   {assistant}
                                 </span>
                               </TraceTitle>
-                              <StatusBadge status={turn.status} />
+                              <TurnTraceStatusIcon status={turn.status} />
                             </TraceLine>
                             <TraceLine>
                               <Button

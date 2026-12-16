@@ -1,5 +1,7 @@
 "use client"
 
+import Link from "next/link"
+
 import { Badge } from "@/components/ui/badge"
 import {
   CheckCircleIcon,
@@ -87,9 +89,13 @@ const tone = (status: string) => {
 export function StatusBadge({
   status,
   label,
+  href,
+  title,
 }: {
   status?: string | null
   label?: string
+  href?: string
+  title?: string
 }) {
   const value = status?.trim() || "Unknown"
   const formatted = value
@@ -99,7 +105,12 @@ export function StatusBadge({
     ? formatted + label.slice(value.length)
     : (label ?? formatted)
   return (
-    <Badge variant="outline" className={tone(value)}>
+    <Badge
+      variant="outline"
+      className={tone(value)}
+      title={title}
+      render={href ? <Link href={href} /> : undefined}
+    >
       {statusIcon(value)}
       {display}
     </Badge>

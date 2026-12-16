@@ -35,11 +35,6 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/toast"
 
-function threadLabel(title: string) {
-  const trimmed = title.trim()
-  return trimmed || "Untitled thread"
-}
-
 export function ThreadRenameButton({
   threadId,
   title,
