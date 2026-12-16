@@ -58,7 +58,7 @@ export default async function ThreadPage({
   ].filter((entry): entry is [string, string] => Boolean(entry[1]))
 
   return (
-    <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden px-4 pt-6 pb-4 lg:px-6">
+    <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden px-3 pt-3 pb-3 sm:px-4 lg:px-6">
       <ThreadDetailBreadcrumb label={displayTitle} />
       <ThreadChat
         threadId={thread.id}
@@ -70,7 +70,7 @@ export default async function ThreadPage({
             <ThreadTitle threadId={thread.id} title={thread.title || ""} />
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={thread.status} />
-              <span className="text-sm text-muted-foreground">
+              <span className="truncate text-sm text-muted-foreground">
                 {thread.agentName || "No agent"}
                 {thread.workspaceName ? ` · ${thread.workspaceName}` : ""}
               </span>

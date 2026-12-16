@@ -65,7 +65,7 @@ import {
 import { Trace, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { cn } from "cn"
 
-const chatColumn = "mx-auto w-full max-w-3xl"
+const chatColumn = "mx-auto w-full max-w-3xl px-1 sm:px-0 lg:max-w-4xl"
 
 export type ThreadTurn = {
   taskId: string
@@ -261,7 +261,7 @@ export function ThreadChat({
         <div
           className={cn(
             chatColumn,
-            "flex shrink-0 items-start justify-between gap-4 border-b pb-4"
+            "flex shrink-0 items-center justify-between gap-3 border-b py-3"
           )}
         >
           <div className="min-w-0 flex-1">{header}</div>
@@ -277,7 +277,8 @@ export function ThreadChat({
               }
             >
               <InfoIcon data-icon="inline-start" aria-hidden="true" />
-              Details
+              <span className="hidden sm:inline">Details</span>
+              <span className="sm:hidden">Info</span>
             </SheetTrigger>
             <SheetContent className="w-[min(24rem,calc(100vw-1rem))] max-w-none overflow-y-auto p-0 sm:max-w-none">
               <SheetHeader className="border-b">
@@ -334,14 +335,14 @@ export function ThreadChat({
               <MessageScrollerViewport className="h-full">
                 <MessageScrollerContent
                   aria-busy={Boolean(busyTurn)}
-                  className={cn(chatColumn, "gap-8 py-6")}
+                  className={cn(chatColumn, "gap-6 py-4")}
                 >
                   {turns.map((turn, index) => (
                     <MessageScrollerItem
                       key={`${turn.taskId}-${index}`}
                       messageId={turn.taskId}
                       scrollAnchor={index === turns.length - 1}
-                      className="flex flex-col gap-6"
+                      className="flex flex-col gap-4"
                     >
                       {index > 0 ? (
                         <Marker variant="separator">
@@ -350,7 +351,7 @@ export function ThreadChat({
                       ) : null}
 
                       <Message align="end">
-                        <MessageContent className="gap-2">
+                        <MessageContent className="max-w-[min(100%,36rem)] gap-2">
                           <Bubble align="end" variant="muted">
                             <BubbleContent>
                               <MarkdownContent
@@ -359,7 +360,7 @@ export function ThreadChat({
                               />
                             </BubbleContent>
                           </Bubble>
-                          <MessageFooter>
+                          <MessageFooter className="opacity-100 sm:opacity-0 sm:transition-opacity sm:group-focus-within/message:opacity-100 sm:group-hover/message:opacity-100">
                             <CopyMessageAction text={turn.prompt} />
                           </MessageFooter>
                         </MessageContent>
@@ -398,20 +399,8 @@ export function ThreadChat({
                                 content={turn.response}
                                 className="mx-0 max-w-none"
                               />
-                              <MessageFooter className="px-0">
+                              <MessageFooter className="px-0 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-focus-within/message:opacity-100 sm:group-hover/message:opacity-100">
                                 <CopyMessageAction text={turn.response} />
-                                <Button
-                                  nativeButton={false}
-                                  variant="ghost"
-                                  size="xs"
-                                  render={
-                                    <Link
-                                      href={`/tasks/${encodeURIComponent(turn.taskId)}`}
-                                    />
-                                  }
-                                >
-                                  Open task
-                                </Button>
                               </MessageFooter>
                             </>
                           ) : (

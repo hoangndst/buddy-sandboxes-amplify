@@ -67,7 +67,7 @@ export function ThreadTitle({
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <h1 className="min-w-0 truncate text-2xl font-medium tracking-tight md:text-3xl">
+      <h1 className="min-w-0 truncate text-lg font-medium tracking-tight">
         {label}
       </h1>
       <Dialog open={open} onOpenChange={setOpen}>

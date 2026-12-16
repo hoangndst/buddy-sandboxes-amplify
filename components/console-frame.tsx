@@ -104,7 +104,8 @@ function isFullWidth(pathname: string) {
   return (
     /^\/executions\/[^/]+$/.test(pathname) ||
     /^\/sandboxes\/[^/]+\/terminal$/.test(pathname) ||
-    /^\/sandboxes\/[^/]+\/sessions\/[^/]+$/.test(pathname)
+    /^\/sandboxes\/[^/]+\/sessions\/[^/]+$/.test(pathname) ||
+    /^\/threads\/[^/]+$/.test(pathname)
   )
 }
 
