@@ -1,7 +1,6 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
-import { PublishTaskReportButton } from "@/components/lab-publish-forms"
 import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { TaskDetailBreadcrumb } from "@/components/detail-breadcrumb"
@@ -90,10 +89,7 @@ export default async function TaskPage({
             {task.id}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <PublishTaskReportButton taskId={task.id} />
-          <StatusBadge status={task.status} />
-        </div>
+        <StatusBadge status={task.status} />
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">

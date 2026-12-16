@@ -9,7 +9,6 @@ import {
   ChatsCircleIcon,
   CubeIcon,
   DesktopIcon,
-  FlaskIcon,
   GearIcon,
   HouseIcon,
   KeyIcon,
@@ -77,7 +76,6 @@ const workspace = [
   { href: "/threads", label: "Threads", icon: ChatsCircleIcon },
   { href: "/credentials", label: "Credentials", icon: KeyIcon },
   { href: "/agents", label: "Agents", icon: RobotIcon },
-  { href: "/explore", label: "Lab", icon: FlaskIcon },
 ]
 
 const adminItems = [
