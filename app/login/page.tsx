@@ -4,13 +4,17 @@ import { safeReturnTo } from "@/lib/github-auth"
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ githubError?: string; next?: string }>
+  searchParams: Promise<{
+    githubError?: string
+    next?: string
+    returnTo?: string
+  }>
 }) {
   const params = await searchParams
   return (
     <LoginForm
       githubError={params.githubError}
-      returnTo={safeReturnTo(params.next)}
+      returnTo={safeReturnTo(params.returnTo ?? params.next)}
     />
   )
 }

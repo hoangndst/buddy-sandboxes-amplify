@@ -1,12 +1,11 @@
 "use client"
 
 import Image from "next/image"
-import { useState } from "react"
-import { useActionState } from "react"
+import { useActionState, useEffect, useState } from "react"
 
 import { signIn } from "@/app/actions/auth"
-import { GitHubMark } from "@/components/github-mark"
 import { ThemeMenu } from "@/components/console-frame"
+import { GitHubMark } from "@/components/github-mark"
 import { SubmitButton } from "@/components/submit-button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -40,9 +39,16 @@ export function LoginForm({
 }) {
   const [state, action] = useActionState(signIn, null)
   const [githubBusy, setGithubBusy] = useState(false)
-  const githubMessage = githubError
-    ? (githubMessages[githubError] ?? "GitHub sign-in could not be completed.")
-    : ""
+
+  useEffect(() => {
+    if (!githubError) return
+    toast.add({
+      title: "GitHub sign-in",
+      description:
+        githubMessages[githubError] ?? "GitHub sign-in could not be completed.",
+      type: "error",
+    })
+  }, [githubError])
 
   async function continueWithGitHub() {
     setGithubBusy(true)
@@ -94,13 +100,16 @@ export function LoginForm({
                 Sign in
               </h1>
             </CardTitle>
-            <CardDescription>Use GitHub, or a Buddy API token.</CardDescription>
+            <CardDescription>
+              Use GitHub or a Buddy config token.
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <Button
               type="button"
               variant="outline"
               className="w-full"
+              size="lg"
               disabled={githubBusy}
               onClick={() => void continueWithGitHub()}
             >
@@ -118,7 +127,7 @@ export function LoginForm({
               <input type="hidden" name="next" value={returnTo} />
               <FieldGroup>
                 <Field>
-                  <FieldLabel htmlFor="token">API token</FieldLabel>
+                  <FieldLabel htmlFor="token">Buddy config token</FieldLabel>
                   <Input
                     id="token"
                     name="token"
@@ -128,11 +137,6 @@ export function LoginForm({
                     placeholder="bbt_…"
                   />
                 </Field>
-                {githubMessage ? (
-                  <Alert variant="destructive">
-                    <AlertDescription>{githubMessage}</AlertDescription>
-                  </Alert>
-                ) : null}
                 {state?.error ? (
                   <Alert variant="destructive">
                     <AlertDescription>{state.error}</AlertDescription>

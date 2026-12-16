@@ -12,13 +12,28 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Spinner } from "@/components/ui/spinner"
 
-const terminal = new Set(["conflict", "repair_required", "expired", "failed"])
+type Status =
+  | "checking"
+  | "pending"
+  | "retry_backoff"
+  | "unavailable"
+  | "conflict"
+  | "repair_required"
+  | "expired"
+  | "failed"
+
+const pendingStatuses = new Set(["pending", "retry_backoff", "unavailable"])
+const terminalStatuses = new Set([
+  "conflict",
+  "repair_required",
+  "expired",
+  "failed",
+])
 
 export function ProvisioningStatus() {
   const router = useRouter()
-  const [status, setStatus] = useState("checking")
+  const [status, setStatus] = useState<Status>("checking")
 
   useEffect(() => {
     let active = true
@@ -48,9 +63,14 @@ export function ProvisioningStatus() {
           router.refresh()
           return
         }
-        const nextStatus = result.status ?? "failed"
-        setStatus(nextStatus)
-        stop = terminal.has(nextStatus)
+        if (pendingStatuses.has(result.status ?? "")) {
+          setStatus(result.status as Status)
+        } else if (terminalStatuses.has(result.status ?? "")) {
+          setStatus(result.status as Status)
+          stop = true
+        } else {
+          setStatus("failed")
+        }
       } catch {
         if (active) setStatus("unavailable")
       } finally {
@@ -65,12 +85,17 @@ export function ProvisioningStatus() {
     }
   }, [router])
 
-  const blocked = terminal.has(status)
-  const description = blocked
-    ? status === "expired"
-      ? "This sign-in request expired. Start again from the login page."
-      : "Buddy could not finish setting up this account. Start again from the login page."
-    : "Buddy is preparing this account. This page continues when it is ready."
+  const blocked = terminalStatuses.has(status)
+  const description =
+    status === "conflict"
+      ? "This GitHub account is already linked to another Buddy user. Sign in with the linked account or contact your administrator."
+      : status === "repair_required"
+        ? "Your Buddy account needs attention before sign-in can finish. Contact your administrator."
+        : status === "expired"
+          ? "This sign-in request expired. Start again from the login page."
+          : status === "failed"
+            ? "Buddy could not finish setting up your account. Start again or contact your administrator."
+            : "Buddy is preparing your account. This page will continue automatically when it is ready."
 
   return (
     <Card>
@@ -81,13 +106,20 @@ export function ProvisioningStatus() {
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="flex items-center gap-3">
-        {blocked ? null : <Spinner />}
+        {blocked ? null : (
+          <span
+            className="size-2 animate-pulse rounded-full bg-primary"
+            aria-hidden="true"
+          />
+        )}
         <span className="text-sm text-muted-foreground">
-          {status === "unavailable"
-            ? "Reconnecting…"
-            : blocked
-              ? ""
-              : "Checking account status…"}
+          {status === "retry_backoff"
+            ? "Retrying shortly…"
+            : status === "unavailable"
+              ? "Reconnecting…"
+              : blocked
+                ? ""
+                : "Checking account status…"}
         </span>
         {blocked ? (
           <Button
