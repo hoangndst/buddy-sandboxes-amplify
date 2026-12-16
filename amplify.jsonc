@@ -8,14 +8,13 @@
     "install": "bun install --frozen-lockfile",
     "build": "bunx @aws-amplifygen3/adapter-nextjs",
     "output_directory": ".amplify"
+  },
+  "backend": {
+    "auth": {
+      "appName": "buddy-sandboxes",
+      "emailAndPassword": {
+        "enabled": true
+      }
+    }
   }
-  // Backend config (disabled for this --type; enable with `aws amplifygen3 local init --type fullstack`):
-  // "backend": {
-  //   "auth": {
-  //     "appName": "buddy-sandboxes",
-  //     "emailAndPassword": {
-  //       "enabled": true
-  //     }
-  //   }
-  // }
 }

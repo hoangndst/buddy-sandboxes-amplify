@@ -1,5 +1,6 @@
 .next
 .amplify
+lib/amplify/database.types.ts
 node_modules
 bun.lock
 coverage

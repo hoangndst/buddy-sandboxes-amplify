@@ -5,9 +5,11 @@ import { cn } from "cn"
 export function MarkdownContent({
   content,
   className,
+  allowImages = true,
 }: {
   content: string
   className?: string
+  allowImages?: boolean
 }) {
   if (!content.trim()) {
     return <p className="text-sm text-muted-foreground">Nothing to preview.</p>
@@ -23,6 +25,9 @@ export function MarkdownContent({
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
+          ...(!allowImages && {
+            img: ({ alt }: { alt?: string }) => alt ?? null,
+          }),
           table: ({ children }) => (
             <div className="typeset-scroll">
               <table>{children}</table>

@@ -9,6 +9,12 @@ const PUBLIC_APP_PREFIXES = [
 ]
 
 export function isPublicAppPath(pathname: string) {
+  if (
+    /^\/marketplace(?:\/(?!manage(?:\/|$))[a-z0-9-]+(?:\/install)?)?\/?$/.test(
+      pathname
+    )
+  )
+    return true
   return PUBLIC_APP_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   )

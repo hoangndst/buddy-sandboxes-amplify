@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 import type { ComponentProps } from "react"
@@ -20,6 +21,7 @@ import {
   ShieldCheckIcon,
   SignOutIcon,
   SunIcon,
+  StorefrontIcon,
   UserCircleIcon,
 } from "@phosphor-icons/react"
 
@@ -261,10 +263,12 @@ function ConsoleUserMenu({
 function ConsoleSidebar({
   identity,
   pending,
+  publicOnly = false,
   ...props
 }: ComponentProps<typeof Sidebar> & {
   identity?: SidebarIdentity
   pending?: boolean
+  publicOnly?: boolean
 }) {
   const pathname = usePathname()
   const { state, isMobile, setOpenMobile } = useSidebar()
@@ -300,10 +304,17 @@ function ConsoleSidebar({
       url: "/agents",
       icon: <RobotIcon weight="regular" aria-hidden="true" />,
     },
-  ].map((item) => ({
-    ...item,
-    isActive: active(pathname, item.url),
-  }))
+    {
+      title: "Marketplace",
+      url: "/marketplace",
+      icon: <StorefrontIcon weight="regular" aria-hidden="true" />,
+    },
+  ]
+    .filter((item) => !publicOnly || item.url === "/marketplace")
+    .map((item) => ({
+      ...item,
+      isActive: active(pathname, item.url),
+    }))
   const canViewAudit =
     identity?.namespaceRole === "owner" || identity?.namespaceRole === "admin"
   const namespaceItems = [
@@ -345,6 +356,31 @@ function ConsoleSidebar({
             ownedCount={identity.ownedNamespaces}
             maxOwned={identity.effectiveMaxOwnedNamespaces}
           />
+        ) : publicOnly ? (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                size="lg"
+                tooltip="Buddy Sandboxes"
+                render={<Link href="/marketplace" />}
+              >
+                <span className="flex size-8 shrink-0 items-center justify-center">
+                  <Image
+                    src="/assets/buddy.svg"
+                    width={28}
+                    height={28}
+                    alt=""
+                    aria-hidden="true"
+                    unoptimized
+                    className="object-contain"
+                  />
+                </span>
+                <span className="min-w-0 truncate font-medium group-data-[collapsible=icon]:hidden">
+                  Buddy Sandboxes
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
         ) : (
           <IdentitySkeleton />
         )}
@@ -373,32 +409,34 @@ function ConsoleSidebar({
             ))}
           </SidebarMenu>
         </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>Namespace</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {namespaceItems.map((item) => (
-                <SidebarMenuItem key={item.url}>
-                  <SidebarMenuButton
-                    size="sm"
-                    tooltip={item.title}
-                    render={
-                      <Link
-                        onNavigate={() => setOpenMobile(false)}
-                        href={item.url}
-                        aria-current={item.isActive ? "page" : undefined}
-                      />
-                    }
-                    isActive={item.isActive}
-                  >
-                    {item.icon}
-                    <span>{item.title}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {!publicOnly ? (
+          <SidebarGroup>
+            <SidebarGroupLabel>Namespace</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {namespaceItems.map((item) => (
+                  <SidebarMenuItem key={item.url}>
+                    <SidebarMenuButton
+                      size="sm"
+                      tooltip={item.title}
+                      render={
+                        <Link
+                          onNavigate={() => setOpenMobile(false)}
+                          href={item.url}
+                          aria-current={item.isActive ? "page" : undefined}
+                        />
+                      }
+                      isActive={item.isActive}
+                    >
+                      {item.icon}
+                      <span>{item.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
         {identity?.role === "admin" ? (
           <SidebarGroup className="mt-auto">
             <SidebarMenu>
@@ -486,6 +524,19 @@ function ConsoleSidebar({
             user={identity.user}
             namespace={identity.namespaceLabel}
           />
+        ) : publicOnly ? (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                render={
+                  <Link href={`/login?next=${encodeURIComponent(pathname)}`} />
+                }
+              >
+                <UserCircleIcon aria-hidden="true" />
+                <span>Sign in</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
         ) : (
           <IdentitySkeleton />
         )}
@@ -503,7 +554,7 @@ function ConsoleMain({ children }: { children: React.ReactNode }) {
       className={
         fullWidth
           ? "flex h-[calc(100svh-1rem)] min-h-0 min-w-0 flex-col overflow-hidden"
-          : "flex min-h-svh min-w-0 flex-col"
+          : "flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
       }
     >
       <Button
@@ -531,7 +582,7 @@ function ConsoleMain({ children }: { children: React.ReactNode }) {
         className={
           fullWidth
             ? "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
-            : "mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-4 py-6 lg:px-8 2xl:px-10"
+            : "mx-auto min-h-0 w-full max-w-[1680px] min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-8 2xl:px-10"
         }
       >
         {children}
@@ -550,33 +601,42 @@ export function ConsoleFrame({
   maxOwned,
   role,
   pending,
+  publicOnly = false,
   children,
 }: {
-  user: string
-  namespace: string
-  namespaceLabel: string
+  user?: string
+  namespace?: string
+  namespaceLabel?: string
   namespaceRole?: string
-  namespaces: NamespaceItem[]
+  namespaces?: NamespaceItem[]
   ownedCount?: number
   maxOwned?: number
   role?: string
   pending?: boolean
+  publicOnly?: boolean
   children: React.ReactNode
 }) {
-  const identity: SidebarIdentity = {
-    user,
-    role,
-    namespace,
-    namespaceRole,
-    namespaceLabel,
-    namespaces,
-    ownedNamespaces: ownedCount,
-    effectiveMaxOwnedNamespaces: maxOwned,
-  }
+  const identity: SidebarIdentity | undefined =
+    publicOnly || !user || !namespace
+      ? undefined
+      : {
+          user,
+          role,
+          namespace,
+          namespaceRole,
+          namespaceLabel: namespaceLabel || namespace,
+          namespaces: namespaces ?? [],
+          ownedNamespaces: ownedCount,
+          effectiveMaxOwnedNamespaces: maxOwned,
+        }
   return (
     <BreadcrumbOverrideProvider>
       <SidebarProvider>
-        <ConsoleSidebar identity={identity} pending={pending} />
+        <ConsoleSidebar
+          identity={identity}
+          pending={pending}
+          publicOnly={publicOnly || !identity}
+        />
         <ConsoleMain>{children}</ConsoleMain>
       </SidebarProvider>
     </BreadcrumbOverrideProvider>

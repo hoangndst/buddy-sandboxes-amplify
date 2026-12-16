@@ -34,6 +34,49 @@ jobs:
       - name: Dependency audit
         run: bun audit
 
+  database:
+    name: database migrations
+    runs-on: ubuntu-latest
+    env:
+      SESSION_PASSWORD: ci-session-password-not-a-real-secret-32
+      BUDDY_API_URL: https://api.example.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Check Amplify migration files
+        env:
+          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bun run db:check
+      - name: Start a clean local Amplify backend
+        shell: bash
+        run: |
+          aws amplifygen3 local run --port 3011 >"$RUNNER_TEMP/amplify-local.log" 2>&1 &
+          for attempt in $(seq 1 90); do
+            if aws amplifygen3 local db query "select 1 from public.marketplace_agent_drafts limit 0" --output json >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/amplify-local.log"
+          exit 1
+      - name: Lint the Amplify database
+        run: bun run db:lint
+      - name: Check generated Data API types
+        run: bun run db:types:check
+      - name: Exercise migration security and lifecycle
+        run: bun run db:integration
+      - name: Exercise anonymous catalog and version reads
+        run: bun run db:public-api-check
+      - name: Confirm all migrations are applied without checksum drift
+        run: |
+          aws amplifygen3 local migration list --output json > "$RUNNER_TEMP/migrations.json"
+          jq -e '.data.pending == [] and ([.data.migrations[] | select(.drift != null)] | length == 0)' "$RUNNER_TEMP/migrations.json"
+
   secrets:
     name: secrets
     runs-on: ubuntu-latest
