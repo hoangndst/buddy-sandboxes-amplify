@@ -1,16 +1,18 @@
+import { redirect } from "next/navigation"
+
+import { loadTasks } from "@/app/actions/resources"
 import {
   TasksConsole,
   type TaskAgent,
   type TaskCredential,
+  type TaskRow,
 } from "@/components/tasks-console"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { buddyParsed, load } from "@/lib/buddy"
-import {
-  agentListSchema,
-  credentialListSchema,
-  taskListSchema,
-  whoamiSchema,
-} from "@/lib/schemas"
+import { callerSchema } from "@/lib/namespace-views"
+import { agentListSchema, credentialListSchema } from "@/lib/schemas"
+
+export const metadata = { title: "Tasks" }
 
 export default async function TasksPage({
   searchParams,
@@ -19,27 +21,29 @@ export default async function TasksPage({
 }) {
   const params = await searchParams
   const openCreate = params.create === "1" || params.create === "true"
-  const [result, agentsResult, credentialsResult, identity] = await Promise.all(
-    [
-      load(() => buddyParsed("tasks", taskListSchema)),
+  const [agentsResult, credentialsResult, identity, tasksResult] =
+    await Promise.all([
       load(() => buddyParsed("agents", agentListSchema)),
       load(() => buddyParsed("credentials", credentialListSchema)),
-      load(() => buddyParsed("auth/whoami", whoamiSchema)),
-    ]
-  )
+      load(() => buddyParsed("auth/whoami", callerSchema)),
+      loadTasks(0),
+    ])
   const current = "data" in identity ? identity.data : null
+  const namespace = current?.activeNamespace || current?.namespace || ""
+  if (!namespace) redirect("/")
   const namespaceRole = current?.activeNamespaceRole ?? "member"
   const canManageNamespace =
     current?.role === "admin" ||
     namespaceRole === "owner" ||
     namespaceRole === "admin"
-  const userId = current?.user ?? ""
-  if ("error" in result) {
+  const userId = current?.id ?? ""
+
+  if ("error" in tasksResult) {
     return (
       <div className="mx-auto grid w-full max-w-7xl gap-4">
         <Alert variant="destructive">
           <AlertTitle>Request failed</AlertTitle>
-          <AlertDescription>{result.error}</AlertDescription>
+          <AlertDescription>{tasksResult.error}</AlertDescription>
         </Alert>
         <form action="/tasks">
           <button
@@ -76,9 +80,11 @@ export default async function TasksPage({
           scope: item.scope,
         }))
 
+  const tasks = (tasksResult.tasks ?? []) as TaskRow[]
+
   return (
     <TasksConsole
-      tasks={result.data.tasks ?? []}
+      tasks={tasks}
       agents={agents}
       credentials={credentials}
       userId={userId}

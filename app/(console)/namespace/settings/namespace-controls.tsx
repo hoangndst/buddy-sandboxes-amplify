@@ -64,6 +64,7 @@ export function RenameForm({
   namespace: string
   displayName: string
 }) {
+  const router = useRouter()
   const [state, action] = useActionState(renameNamespace, null)
   const [displayName, setDisplayName] = useState(savedName)
   const [pending, startTransition] = useTransition()
@@ -72,9 +73,10 @@ export function RenameForm({
   useEffect(() => {
     if (state && "saved" in state && state !== savedToast.current) {
       toast.add({ title: "Namespace name saved", type: "success" })
+      router.refresh()
     }
     savedToast.current = state
-  }, [state])
+  }, [router, state])
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -290,7 +292,18 @@ export function MemberRoleForm({
   userId: string
   role: string
 }) {
+  const router = useRouter()
   const [state, action] = useActionState(updateMemberRole, null)
+  const savedToast = useRef<typeof state>(null)
+
+  useEffect(() => {
+    if (state && "saved" in state && state !== savedToast.current) {
+      toast.add({ title: "Member role updated", type: "success" })
+      router.refresh()
+    }
+    savedToast.current = state
+  }, [router, state])
+
   return (
     <form action={action}>
       <FieldGroup>
@@ -304,7 +317,7 @@ export function MemberRoleForm({
           defaultValue={role === "admin" ? "admin" : "member"}
           placeholder="Role"
         />
-        {state?.error ? (
+        {state && "error" in state ? (
           <Alert variant="destructive">
             <AlertDescription>{state.error}</AlertDescription>
           </Alert>
@@ -324,11 +337,12 @@ export function NamespaceConfirm({
   trigger,
   triggerVariant = "outline",
   size = "sm",
+  successTitle,
 }: {
   action: (
-    state: { error: string } | null,
+    state: { error: string } | { saved: true } | null,
     formData: FormData
-  ) => Promise<{ error: string }>
+  ) => Promise<{ error: string } | { saved: true }>
   fields: Record<string, string>
   title: string
   description: string
@@ -336,8 +350,23 @@ export function NamespaceConfirm({
   trigger: React.ReactNode
   triggerVariant?: "outline" | "destructive"
   size?: "sm" | "default"
+  successTitle?: string
 }) {
+  const router = useRouter()
   const [state, formAction] = useActionState(action, null)
+  const savedToast = useRef<typeof state>(null)
+
+  useEffect(() => {
+    if (state && "saved" in state && state !== savedToast.current) {
+      toast.add({
+        title: successTitle ?? "Saved",
+        type: "success",
+      })
+      router.refresh()
+    }
+    savedToast.current = state
+  }, [router, state, successTitle])
+
   return (
     <AlertDialog>
       <AlertDialogTrigger
@@ -352,7 +381,7 @@ export function NamespaceConfirm({
             {description}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {state?.error ? (
+        {state && "error" in state ? (
           <Alert variant="destructive">
             <AlertDescription>{state.error}</AlertDescription>
           </Alert>

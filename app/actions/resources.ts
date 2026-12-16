@@ -5,13 +5,20 @@ import { redirect } from "next/navigation"
 import { z } from "zod"
 
 import { canEditAgent, editorAccess } from "@/lib/agent-access"
-import { buddy, buddyParsed, BuddyError } from "@/lib/buddy"
+import { buddy, buddyParsed, BuddyError, readBuddyError } from "@/lib/buddy"
 import { resourceId, sandboxName } from "@/lib/names"
 import { canSuspendSandbox } from "@/lib/sandbox"
-import { agentSchema, sandboxSchema, threadSchema } from "@/lib/schemas"
+import {
+  agentSchema,
+  sandboxSchema,
+  taskListSchema,
+  threadSchema,
+} from "@/lib/schemas"
 
 function failure(error: unknown): { error: string } {
-  if (error instanceof BuddyError) return { error: error.message }
+  if (error instanceof BuddyError) {
+    return { error: readBuddyError(error, "Request failed") }
+  }
   if (error instanceof z.ZodError)
     return { error: error.issues[0]?.message ?? "Check the form" }
   throw error
@@ -90,35 +97,55 @@ export async function createSandbox(
 }
 
 export async function sandboxAction(formData: FormData) {
-  const name = sandboxName.parse(formData.get("name"))
-  const action = z
-    .enum(["suspend", "resume", "delete"])
-    .parse(formData.get("action"))
-  if (action === "delete") {
-    await mutate(`sandboxes/${encodeURIComponent(name)}`, "DELETE")
-    revalidatePath("/sandboxes")
-    redirect("/sandboxes")
-  }
-  if (action === "suspend") {
-    const sandbox = await buddyParsed(
-      `sandboxes/${encodeURIComponent(name)}`,
-      sandboxSchema
-    )
-    if (!canSuspendSandbox(sandbox)) {
-      throw new BuddyError(
-        "Suspension needs a writable persistent workspace.",
-        400
-      )
+  try {
+    const name = sandboxName.parse(formData.get("name"))
+    const action = z
+      .enum(["suspend", "resume", "delete"])
+      .parse(formData.get("action"))
+    if (action === "delete") {
+      await mutate(`sandboxes/${encodeURIComponent(name)}`, "DELETE")
+      revalidatePath("/sandboxes")
+      redirect("/sandboxes")
     }
+    if (action === "suspend") {
+      const sandbox = await buddyParsed(
+        `sandboxes/${encodeURIComponent(name)}`,
+        sandboxSchema
+      )
+      if (!canSuspendSandbox(sandbox)) {
+        return {
+          error: "Suspension needs a writable persistent workspace.",
+        }
+      }
+    }
+    await mutate(`sandboxes/${encodeURIComponent(name)}/${action}`, "POST")
+    revalidatePath(`/sandboxes/${name}`)
+    return null
+  } catch (error) {
+    return failure(error)
   }
-  await mutate(`sandboxes/${encodeURIComponent(name)}/${action}`, "POST")
-  revalidatePath(`/sandboxes/${name}`)
 }
 
 function optionalPositiveInt(value: FormDataEntryValue | null) {
   const raw = String(value ?? "").trim()
   if (!raw) return undefined
   return z.coerce.number().int().positive().parse(raw)
+}
+
+const taskBatchSize = 100
+
+export async function loadTasks(offset: number) {
+  const parsedOffset = z.coerce.number().int().nonnegative().safeParse(offset)
+  if (!parsedOffset.success) return { error: "Invalid offset" }
+  try {
+    const data = await buddyParsed(
+      `tasks?limit=${taskBatchSize}&offset=${parsedOffset.data}`,
+      taskListSchema
+    )
+    return { tasks: data.tasks ?? [] }
+  } catch (error) {
+    return failure(error)
+  }
 }
 
 export async function createTask(
@@ -158,18 +185,26 @@ export async function createTask(
           .map((item) => item.trim())
           .filter(Boolean)
       : undefined
-    await mutate("tasks", "POST", {
-      prompt,
-      agentId,
-      workspaceName,
-      targetBranch,
-      ...(credentialId ? { credentialId } : {}),
-      ...(modelName ? { modelName } : {}),
-      ...(maxAttempts !== undefined ? { maxAttempts } : {}),
-      ...(maxTotalTokens !== undefined ? { maxTotalTokens } : {}),
-      ...(maxCostCents !== undefined ? { maxCostCents } : {}),
-      ...(maxTurns !== undefined ? { maxTurns } : {}),
-      ...(testOracle?.length ? { testOracle } : {}),
+    const keyRaw = String(formData.get("idempotencyKey") ?? "").trim()
+    const idempotency =
+      z.string().trim().min(8).max(128).safeParse(keyRaw).data ??
+      crypto.randomUUID()
+    await buddy("tasks", {
+      method: "POST",
+      headers: { "idempotency-key": idempotency },
+      body: JSON.stringify({
+        prompt,
+        agentId,
+        workspaceName,
+        targetBranch,
+        ...(credentialId ? { credentialId } : {}),
+        ...(modelName ? { modelName } : {}),
+        ...(maxAttempts !== undefined ? { maxAttempts } : {}),
+        ...(maxTotalTokens !== undefined ? { maxTotalTokens } : {}),
+        ...(maxCostCents !== undefined ? { maxCostCents } : {}),
+        ...(maxTurns !== undefined ? { maxTurns } : {}),
+        ...(testOracle?.length ? { testOracle } : {}),
+      }),
     })
   } catch (error) {
     return failure(error)
@@ -179,10 +214,15 @@ export async function createTask(
 }
 
 export async function cancelTask(formData: FormData) {
-  const id = resourceId.parse(formData.get("id"))
-  await mutate(`tasks/${encodeURIComponent(id)}/cancel`, "POST")
-  revalidatePath("/tasks")
-  revalidatePath(`/tasks/${id}`)
+  try {
+    const id = resourceId.parse(formData.get("id"))
+    await mutate(`tasks/${encodeURIComponent(id)}/cancel`, "POST")
+    revalidatePath("/tasks")
+    revalidatePath(`/tasks/${id}`)
+    return { ok: true as const }
+  } catch (error) {
+    return failure(error)
+  }
 }
 
 export async function createAgent(
@@ -262,9 +302,14 @@ export async function createAgent(
 }
 
 export async function deleteAgent(formData: FormData) {
-  const id = resourceId.parse(formData.get("id"))
-  await mutate(`agents/${encodeURIComponent(id)}`, "DELETE")
-  revalidatePath("/agents")
+  try {
+    const id = resourceId.parse(formData.get("id"))
+    await mutate(`agents/${encodeURIComponent(id)}`, "DELETE")
+    revalidatePath("/agents")
+    return null
+  } catch (error) {
+    return failure(error)
+  }
 }
 
 export async function updateAgent(
@@ -462,16 +507,20 @@ export async function saveCredential(
       .max(120)
       .optional()
       .parse(String(formData.get("authType") ?? "") || undefined)
-    await mutate(`credentials/${encodeURIComponent(service)}`, "PUT", {
-      value,
-      name,
-      ...(defaultModel ? { defaultModel } : {}),
-      ...(baseUrl ? { baseUrl } : {}),
-      ...(authType ? { authType } : {}),
-      requestsPerMinute: optionalLimit(formData.get("requestsPerMinute")),
-      tokensPerMinute: optionalLimit(formData.get("tokensPerMinute")),
-      maxConcurrent: optionalLimit(formData.get("maxConcurrent")),
-    })
+    await mutate(
+      `credentials/${encodeURIComponent(service)}?scope=namespace`,
+      "PUT",
+      {
+        value,
+        name,
+        ...(defaultModel ? { defaultModel } : {}),
+        ...(baseUrl ? { baseUrl } : {}),
+        ...(authType ? { authType } : {}),
+        requestsPerMinute: optionalLimit(formData.get("requestsPerMinute")),
+        tokensPerMinute: optionalLimit(formData.get("tokensPerMinute")),
+        maxConcurrent: optionalLimit(formData.get("maxConcurrent")),
+      }
+    )
   } catch (error) {
     return failure(error)
   }
@@ -512,19 +561,24 @@ export async function updateCredential(
 }
 
 export async function deleteCredential(formData: FormData) {
-  const repository = String(formData.get("repository") ?? "").trim()
-  if (repository) {
-    await buddy(
-      `git-credentials?repository=${encodeURIComponent(repository)}`,
-      { method: "DELETE" }
-    )
-  } else {
-    const id = resourceId.parse(formData.get("id"))
-    await buddy(`credentials?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    })
+  try {
+    const repository = String(formData.get("repository") ?? "").trim()
+    if (repository) {
+      await buddy(
+        `git-credentials?repository=${encodeURIComponent(repository)}&scope=namespace`,
+        { method: "DELETE" }
+      )
+    } else {
+      const id = resourceId.parse(formData.get("id"))
+      await buddy(`credentials?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      })
+    }
+    revalidatePath("/credentials")
+    return null
+  } catch (error) {
+    return failure(error)
   }
-  revalidatePath("/credentials")
 }
 
 export async function saveGitCredential(
@@ -535,7 +589,7 @@ export async function saveGitCredential(
     const repository = z.string().trim().url().parse(formData.get("repository"))
     const value = z.string().min(1).max(8192).parse(formData.get("value"))
     await buddy(
-      `git-credentials?repository=${encodeURIComponent(repository)}`,
+      `git-credentials?repository=${encodeURIComponent(repository)}&scope=namespace`,
       {
         method: "PUT",
         body: JSON.stringify({ value }),
@@ -548,31 +602,17 @@ export async function saveGitCredential(
   return null
 }
 
-export async function createNamespace(
-  _state: { error: string } | null,
-  formData: FormData
-) {
+export async function revokeToken(formData: FormData) {
   try {
-    const displayName = z
-      .string()
-      .trim()
-      .min(1)
-      .max(80)
-      .parse(formData.get("displayName"))
-    await mutate("namespaces", "POST", { displayName })
+    const id = resourceId.parse(formData.get("id"))
+    const current = formData.get("current") === "true"
+    await mutate(`auth/tokens/${encodeURIComponent(id)}`, "DELETE")
+    if (current) redirect("/login")
+    revalidatePath("/tokens")
+    return null
   } catch (error) {
     return failure(error)
   }
-  revalidatePath("/namespace/settings")
-  redirect("/namespace/settings")
-}
-
-export async function revokeToken(formData: FormData) {
-  const id = resourceId.parse(formData.get("id"))
-  const current = formData.get("current") === "true"
-  await mutate(`auth/tokens/${encodeURIComponent(id)}`, "DELETE")
-  if (current) redirect("/login")
-  revalidatePath("/tokens")
 }
 
 function optionalId(value: FormDataEntryValue | null) {

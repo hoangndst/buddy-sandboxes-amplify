@@ -4,9 +4,9 @@ import { notFound } from "next/navigation"
 import { CredentialName } from "@/components/credential-name"
 import { AgentDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { HarnessIcon } from "@/components/harness-icon"
+import { loadError } from "@/components/load-error"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
@@ -31,12 +31,10 @@ export default async function AgentPage({
     editorAccess(),
   ])
   if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
+    return loadError(result, {
+      retryHref: `/agents/${encodeURIComponent(parsed.data)}`,
+      retryLabel: "Retry loading agent",
+    })
   }
   const agent = result.data
   const canEdit = canEditAgent({

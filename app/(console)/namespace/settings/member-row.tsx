@@ -1,6 +1,13 @@
 "use client"
 
-import { useActionState, useState, useTransition } from "react"
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
+import { useRouter } from "next/navigation"
 import {
   CrownIcon,
   DotsThreeIcon,
@@ -42,6 +49,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { TableCell, TableRow } from "@/components/ui/table"
+import { toast } from "@/components/ui/toast"
 const memberRoles = {
   member: "Member",
   admin: "Admin",
@@ -74,6 +82,7 @@ export function MemberRow({
   showActionsColumn: boolean
   joined: string
 }) {
+  const router = useRouter()
   const name = member.displayName?.trim() || member.email
   const [roleChange, setRoleChange] = useState<"member" | "admin" | null>(null)
   const [removeOpen, setRemoveOpen] = useState(false)
@@ -85,6 +94,47 @@ export function MemberRow({
   )
   const [transferState, transferAction] = useActionState(updateMemberRole, null)
   const [pending, startTransition] = useTransition()
+  const roleToast = useRef<typeof roleState>(null)
+  const removeToast = useRef<typeof removeState>(null)
+  const transferToast = useRef<typeof transferState>(null)
+
+  useEffect(() => {
+    if (roleState && "saved" in roleState && roleState !== roleToast.current) {
+      toast.add({ title: "Member role updated", type: "success" })
+      setRoleChange(null)
+      router.refresh()
+    }
+    roleToast.current = roleState
+  }, [roleState, router])
+
+  useEffect(() => {
+    if (
+      removeState &&
+      "saved" in removeState &&
+      removeState !== removeToast.current
+    ) {
+      toast.add({
+        title: self ? "You left the namespace" : "Member removed",
+        type: "success",
+      })
+      setRemoveOpen(false)
+      router.refresh()
+    }
+    removeToast.current = removeState
+  }, [removeState, router, self])
+
+  useEffect(() => {
+    if (
+      transferState &&
+      "saved" in transferState &&
+      transferState !== transferToast.current
+    ) {
+      toast.add({ title: "Namespace ownership transferred", type: "success" })
+      setTransferOpen(false)
+      router.refresh()
+    }
+    transferToast.current = transferState
+  }, [router, transferState])
 
   const canEditRole = isOwner && !self && member.role !== "owner"
 
@@ -199,7 +249,7 @@ export function MemberRow({
               .
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {roleState?.error ? (
+          {roleState && "error" in roleState ? (
             <Alert variant="destructive">
               <AlertDescription>{roleState.error}</AlertDescription>
             </Alert>
@@ -233,7 +283,7 @@ export function MemberRow({
               .
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {removeState?.error ? (
+          {removeState && "error" in removeState ? (
             <Alert variant="destructive">
               <AlertDescription>{removeState.error}</AlertDescription>
             </Alert>
@@ -261,7 +311,7 @@ export function MemberRow({
               {name} will become the owner. You will lose owner-only controls.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {transferState?.error ? (
+          {transferState && "error" in transferState ? (
             <Alert variant="destructive">
               <AlertDescription>{transferState.error}</AlertDescription>
             </Alert>

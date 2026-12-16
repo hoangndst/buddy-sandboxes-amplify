@@ -184,7 +184,11 @@ function RemoveCredentialButton({ id, label }: { id: string; label: string }) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <form action={deleteCredential}>
+          <form
+            action={async (formData) => {
+              await deleteCredential(formData)
+            }}
+          >
             <input type="hidden" name="id" value={id} />
             <AlertDialogAction type="submit" variant="destructive">
               Remove credential

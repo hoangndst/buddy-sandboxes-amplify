@@ -2,6 +2,7 @@ import "server-only"
 
 import { getIronSession, type SessionOptions } from "iron-session"
 import { cookies } from "next/headers"
+import { cache } from "react"
 
 export type BuddySession = {
   token?: string
@@ -33,9 +34,10 @@ function options(): SessionOptions {
   }
 }
 
-export async function getSession() {
+/** One session object per request so layout can clear a stale namespace for child loads. */
+export const getSession = cache(async () => {
   return getIronSession<BuddySession>(await cookies(), options())
-}
+})
 
 export function sessionIsCurrent(session: BuddySession) {
   return Boolean(

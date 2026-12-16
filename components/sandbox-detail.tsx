@@ -5,10 +5,10 @@ import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { TerminalWindowIcon } from "@phosphor-icons/react"
 
+import { sandboxAction } from "@/app/actions/resources"
 import { SandboxFiles } from "@/components/sandbox-files"
 import { SandboxLogs } from "@/components/sandbox-logs"
 import { SandboxSessions } from "@/components/sandbox-sessions"
-import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -82,24 +82,24 @@ export function SandboxDetail({
   async function action(kind: "suspend" | "resume" | "delete") {
     setBusy(true)
     try {
-      const response = await buddyClient(
-        `sandboxes/${encodeURIComponent(name)}${kind === "delete" ? "" : `/${kind}`}`,
-        { method: kind === "delete" ? "DELETE" : "POST" }
-      )
-      if (!response.ok) throw new Error(await buddyClientError(response))
+      const formData = new FormData()
+      formData.set("name", name)
+      formData.set("action", kind)
+      const result = await sandboxAction(formData)
+      if (result?.error) {
+        toast.add({
+          title: `Could not ${kind} sandbox`,
+          description: result.error,
+          type: "error",
+        })
+        return
+      }
       if (kind === "delete") {
         toast.add({ title: "Sandbox deleted", type: "success" })
-        router.replace("/sandboxes")
         return
       }
       toast.add({ title: `Sandbox ${kind} requested`, type: "success" })
       router.refresh()
-    } catch (error) {
-      toast.add({
-        title: `Could not ${kind} sandbox`,
-        description: error instanceof Error ? error.message : undefined,
-        type: "error",
-      })
     } finally {
       setBusy(false)
     }

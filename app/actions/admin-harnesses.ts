@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import { BuddyError, buddy } from "@/lib/buddy"
+import { BuddyError, buddy, readBuddyError } from "@/lib/buddy"
 
 const lineList = z.array(z.string().trim().min(1))
 
@@ -43,7 +43,9 @@ async function run(
     revalidatePath("/admin/runtimes")
     return { ok: true }
   } catch (error) {
-    if (error instanceof BuddyError) return { error: error.message }
+    if (error instanceof BuddyError) {
+      return { error: readBuddyError(error, "Request failed") }
+    }
     if (error instanceof z.ZodError) {
       return { error: error.issues[0]?.message ?? "Check the form" }
     }

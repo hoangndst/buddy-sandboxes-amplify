@@ -4,9 +4,9 @@ import { notFound } from "next/navigation"
 import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { TaskDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { loadError } from "@/components/load-error"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Empty,
@@ -53,12 +53,10 @@ export default async function TaskPage({
     load(() => buddyParsed(`tasks/${encoded}/executions`, executionListSchema)),
   ])
   if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
+    return loadError(result, {
+      retryHref: `/tasks/${encoded}`,
+      retryLabel: "Retry loading task",
+    })
   }
   const task = result.data
   const rows = "error" in executions ? [] : (executions.data.executions ?? [])

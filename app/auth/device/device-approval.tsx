@@ -5,6 +5,7 @@ import {
   ShieldWarningIcon,
   XCircleIcon,
 } from "@phosphor-icons/react"
+import { REGEXP_ONLY_DIGITS_AND_CHARS } from "input-otp"
 import { useState } from "react"
 import { cn } from "cn"
 
@@ -26,6 +27,12 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@/components/ui/input-otp"
 import { toast } from "@/components/ui/toast"
 
 type Inspection = {
@@ -53,7 +60,6 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
   const [details, setDetails] = useState<Inspection | null>(null)
   const [busy, setBusy] = useState("")
   const [finished, setFinished] = useState<"approved" | "denied" | "">("")
-  const [focused, setFocused] = useState(false)
 
   async function inspect(value = code) {
     const userCode = formatCode(value)
@@ -296,14 +302,47 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
                   >
                     One-time code
                   </FieldLabel>
-                  <DeviceCodeInput
+                  <InputOTP
+                    id="device-code"
+                    aria-label="12-character device code"
+                    autoComplete="one-time-code"
+                    containerClassName="mx-auto justify-center"
+                    maxLength={12}
+                    pattern={REGEXP_ONLY_DIGITS_AND_CHARS}
                     value={code}
-                    disabled={busy !== ""}
-                    focused={focused}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
                     onChange={(value) => setCode(value.toUpperCase())}
-                  />
+                    onPaste={(event) => {
+                      const pastedCode = formatCode(
+                        event.clipboardData.getData("text")
+                      ).replaceAll("-", "")
+                      if (pastedCode) {
+                        event.preventDefault()
+                        setCode(pastedCode)
+                      }
+                    }}
+                    disabled={busy !== ""}
+                  >
+                    <InputOTPGroup>
+                      <InputOTPSlot index={0} />
+                      <InputOTPSlot index={1} />
+                      <InputOTPSlot index={2} />
+                      <InputOTPSlot index={3} />
+                    </InputOTPGroup>
+                    <InputOTPSeparator />
+                    <InputOTPGroup>
+                      <InputOTPSlot index={4} />
+                      <InputOTPSlot index={5} />
+                      <InputOTPSlot index={6} />
+                      <InputOTPSlot index={7} />
+                    </InputOTPGroup>
+                    <InputOTPSeparator />
+                    <InputOTPGroup>
+                      <InputOTPSlot index={8} />
+                      <InputOTPSlot index={9} />
+                      <InputOTPSlot index={10} />
+                      <InputOTPSlot index={11} />
+                    </InputOTPGroup>
+                  </InputOTP>
                   <FieldDescription className="mx-auto text-center">
                     Codes expire after a short time and can only be used once.
                   </FieldDescription>
@@ -348,88 +387,6 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
           </CardFooter>
         ) : null}
       </Card>
-    </div>
-  )
-}
-
-function DeviceCodeInput({
-  value,
-  disabled,
-  focused,
-  onFocus,
-  onBlur,
-  onChange,
-}: {
-  value: string
-  disabled: boolean
-  focused: boolean
-  onFocus: () => void
-  onBlur: () => void
-  onChange: (value: string) => void
-}) {
-  const active = Math.min(value.length, 11)
-  return (
-    <div className="relative mx-auto w-fit">
-      <input
-        id="device-code"
-        aria-label="12-character device code"
-        autoComplete="one-time-code"
-        inputMode="text"
-        maxLength={12}
-        value={value}
-        disabled={disabled}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        onChange={(event) =>
-          onChange(
-            event.target.value
-              .replace(/[^a-z0-9]/gi, "")
-              .slice(0, 12)
-              .toUpperCase()
-          )
-        }
-        onPaste={(event) => {
-          const pastedCode = formatCode(
-            event.clipboardData.getData("text")
-          ).replaceAll("-", "")
-          if (pastedCode) {
-            event.preventDefault()
-            onChange(pastedCode)
-          }
-        }}
-        className="absolute inset-0 cursor-text opacity-0"
-      />
-      <div
-        className="pointer-events-none flex items-center gap-3"
-        aria-hidden="true"
-      >
-        {[0, 1, 2].map((group) => (
-          <div className="flex items-center gap-3" key={group}>
-            {group > 0 ? (
-              <span className="text-muted-foreground">-</span>
-            ) : null}
-            <div className="flex gap-1">
-              {[0, 1, 2, 3].map((slot) => {
-                const index = group * 4 + slot
-                const current = focused && value.length < 12 && index === active
-                return (
-                  <span
-                    key={index}
-                    className={cn(
-                      "flex size-10 items-center justify-center border bg-background font-mono text-sm",
-                      current
-                        ? "border-ring ring-1 ring-ring/50"
-                        : "border-input"
-                    )}
-                  >
-                    {value[index] ?? ""}
-                  </span>
-                )
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   )
 }

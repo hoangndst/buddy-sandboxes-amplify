@@ -122,24 +122,24 @@ export function TokensPanel({
   function revoke(token: TokenItem) {
     setBusy(token.id)
     startTransition(async () => {
-      try {
-        const formData = new FormData()
-        formData.set("id", token.id)
-        if (token.current) formData.set("current", "true")
-        await revokeToken(formData)
-        toast.add({
-          title: token.current ? "Signed out" : "Token revoked",
-          type: "success",
-        })
-        if (!token.current) router.refresh()
-      } catch (cause) {
+      const formData = new FormData()
+      formData.set("id", token.id)
+      if (token.current) formData.set("current", "true")
+      const result = await revokeToken(formData)
+      if (result?.error) {
         toast.add({
           title: "Could not revoke token",
-          description: cause instanceof Error ? cause.message : undefined,
+          description: result.error,
           type: "error",
         })
         setBusy("")
+        return
       }
+      toast.add({
+        title: token.current ? "Signed out" : "Token revoked",
+        type: "success",
+      })
+      if (!token.current) router.refresh()
     })
   }
 

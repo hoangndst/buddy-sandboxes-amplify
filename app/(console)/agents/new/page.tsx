@@ -8,6 +8,8 @@ import {
   whoamiSchema,
 } from "@/lib/schemas"
 
+export const metadata = { title: "Create agent" }
+
 export default async function NewAgentPage() {
   const identity = await load(() => buddyParsed("auth/whoami", whoamiSchema))
   if ("error" in identity) {

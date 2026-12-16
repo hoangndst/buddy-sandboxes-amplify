@@ -12,9 +12,35 @@ export default async function ConsoleLayout({
 }) {
   const session = await getSession()
   if (!session.token) redirect("/login")
-  const identity = await buddyParsed("auth/whoami", whoamiSchema)
+
+  let identityResult = await load(() =>
+    buddyParsed("auth/whoami", whoamiSchema)
+  )
+  let omitNamespace = false
+  if ("error" in identityResult && identityResult.status === 403) {
+    // Stale activeNamespace bricks whoami; retry without the header and reset.
+    delete session.activeNamespace
+    omitNamespace = true
+    identityResult = await load(() =>
+      buddyParsed("auth/whoami", whoamiSchema, { namespace: null })
+    )
+  }
+  if ("error" in identityResult) {
+    throw new Error(identityResult.error)
+  }
+  const identity = identityResult.data
+  if (omitNamespace) {
+    // Prefer recovered identity namespace for this request's buddy calls.
+    session.activeNamespace =
+      identity.activeNamespace || identity.namespace || undefined
+  }
+
   const listed = await load(() =>
-    buddyParsed("namespaces", namespaceListSchema)
+    buddyParsed(
+      "namespaces",
+      namespaceListSchema,
+      omitNamespace ? { namespace: null } : undefined
+    )
   )
   const namespaces = "data" in listed ? (listed.data.items ?? []) : []
   const namespace = identity.activeNamespace || identity.namespace

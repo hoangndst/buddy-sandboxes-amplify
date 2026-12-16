@@ -91,6 +91,14 @@ function active(pathname: string, href: string) {
     : pathname === href || pathname.startsWith(`${href}/`)
 }
 
+function isFullWidth(pathname: string) {
+  return (
+    /^\/executions\/[^/]+$/.test(pathname) ||
+    /^\/sandboxes\/[^/]+\/terminal$/.test(pathname) ||
+    /^\/sandboxes\/[^/]+\/sessions\/[^/]+$/.test(pathname)
+  )
+}
+
 export function ThemeMenu() {
   const { setTheme } = useTheme()
   return (
@@ -279,6 +287,7 @@ function ConsoleSidebar({
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
+                      tooltip={item.label}
                       render={
                         <Link
                           href={item.href}
@@ -288,7 +297,7 @@ function ConsoleSidebar({
                       }
                       isActive={current}
                     >
-                      <Icon />
+                      <Icon weight="regular" aria-hidden="true" />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -307,6 +316,7 @@ function ConsoleSidebar({
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
+                      tooltip={item.label}
                       render={
                         <Link
                           href={item.href}
@@ -316,7 +326,7 @@ function ConsoleSidebar({
                       }
                       isActive={current}
                     >
-                      <Icon />
+                      <Icon weight="regular" aria-hidden="true" />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -335,11 +345,12 @@ function ConsoleSidebar({
                       render={
                         <SidebarMenuButton
                           aria-label="Administration"
+                          tooltip="Administration"
                           isActive={inAdmin}
                         />
                       }
                     >
-                      <ShieldCheckIcon />
+                      <ShieldCheckIcon weight="regular" aria-hidden="true" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="end">
                       <DropdownMenuGroup>
@@ -370,9 +381,13 @@ function ConsoleSidebar({
                     <CollapsibleTrigger
                       render={<SidebarMenuButton className="group/admin" />}
                     >
-                      <ShieldCheckIcon />
+                      <ShieldCheckIcon weight="regular" aria-hidden="true" />
                       <span>Administration</span>
-                      <CaretRightIcon className="ml-auto group-aria-expanded/admin:rotate-90" />
+                      <CaretRightIcon
+                        weight="regular"
+                        aria-hidden="true"
+                        className="ml-auto group-aria-expanded/admin:rotate-90"
+                      />
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                       <SidebarMenuSub>
@@ -411,6 +426,51 @@ function ConsoleSidebar({
   )
 }
 
+function ConsoleMain({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  const fullWidth = isFullWidth(pathname)
+  return (
+    <SidebarInset
+      className={
+        fullWidth
+          ? "flex h-[calc(100svh-1rem)] min-h-0 min-w-0 flex-col overflow-hidden"
+          : "flex min-h-0 min-w-0 flex-col overflow-hidden"
+      }
+    >
+      <Button
+        variant="outline"
+        size="sm"
+        nativeButton={false}
+        render={<a href="#main-content" />}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
+      >
+        Skip to content
+      </Button>
+      <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
+        <div className="flex min-w-0 items-center gap-2 px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator
+            orientation="vertical"
+            className="mr-2 data-vertical:h-4 data-vertical:self-auto"
+          />
+          <RouteBreadcrumb />
+        </div>
+      </header>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className={
+          fullWidth
+            ? "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
+            : "relative mx-auto flex min-h-0 w-full max-w-[1680px] min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 lg:px-8 2xl:px-10"
+        }
+      >
+        {children}
+      </main>
+    </SidebarInset>
+  )
+}
+
 export function ConsoleFrame({
   user,
   namespace,
@@ -445,33 +505,7 @@ export function ConsoleFrame({
           maxOwned={maxOwned}
           role={role}
         />
-        <SidebarInset className="min-h-0 overflow-hidden">
-          <Button
-            variant="outline"
-            size="sm"
-            nativeButton={false}
-            render={<a href="#main-content" />}
-            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
-          >
-            Skip to content
-          </Button>
-          <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
-            <div className="flex min-w-0 items-center gap-2 px-4">
-              <SidebarTrigger className="-ml-1" />
-              <Separator
-                orientation="vertical"
-                className="mr-2 data-vertical:h-4 data-vertical:self-auto"
-              />
-              <RouteBreadcrumb />
-            </div>
-          </header>
-          <main
-            id="main-content"
-            className="relative mx-auto flex min-h-0 w-full max-w-[1320px] flex-1 flex-col overflow-y-auto px-4 py-6 lg:px-6"
-          >
-            {children}
-          </main>
-        </SidebarInset>
+        <ConsoleMain>{children}</ConsoleMain>
       </SidebarProvider>
     </BreadcrumbOverrideProvider>
   )

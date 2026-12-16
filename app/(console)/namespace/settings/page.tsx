@@ -227,6 +227,7 @@ export default async function NamespaceSettingsPage() {
                               description={`${item.invitedEmail} can no longer use this invitation to join ${label}.`}
                               confirm="Revoke invitation"
                               trigger="Revoke"
+                              successTitle="Invitation revoked"
                             />
                           ) : null}
                         </TableCell>

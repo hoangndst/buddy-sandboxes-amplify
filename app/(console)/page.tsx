@@ -24,7 +24,20 @@ import { overviewSchema } from "@/lib/schemas"
 
 export const metadata = { title: "Overview" }
 
-export default async function OverviewPage() {
+export default async function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const params = await searchParams
+  const notice = typeof params.notice === "string" ? params.notice : ""
+  const noticeToast =
+    notice === "left"
+      ? { title: "You left the namespace", type: "success" as const }
+      : notice === "deleted"
+        ? { title: "Namespace deleted", type: "success" as const }
+        : null
+
   const result = await load(() => buddyParsed("overview", overviewSchema))
   const failed = "error" in result
   const overview = failed ? null : result.data
@@ -36,6 +49,9 @@ export default async function OverviewPage() {
   const activeNote = tasksActive ? `${tasksActive} active` : null
   return (
     <div className="mx-auto w-full max-w-7xl">
+      {noticeToast ? (
+        <ToastOnMount title={noticeToast.title} type={noticeToast.type} />
+      ) : null}
       <header className="mb-8 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div className="min-w-0">
           <h1 className="text-3xl font-medium tracking-tight">Overview</h1>

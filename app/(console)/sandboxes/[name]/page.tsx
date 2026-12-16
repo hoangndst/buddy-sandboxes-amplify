@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
+import { loadError } from "@/components/load-error"
 import { SandboxDetail } from "@/components/sandbox-detail"
 import { StatusBadge } from "@/components/status-badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Empty,
@@ -42,12 +42,10 @@ export default async function SandboxPage({
     buddyParsed(`sandboxes/${encodeURIComponent(parsed.data)}`, sandboxSchema)
   )
   if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
+    return loadError(result, {
+      retryHref: `/sandboxes/${encodeURIComponent(parsed.data)}`,
+      retryLabel: "Retry loading sandbox",
+    })
   }
   const sandbox = result.data
   const readOnly =

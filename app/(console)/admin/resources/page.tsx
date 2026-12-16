@@ -4,7 +4,6 @@ import { buddyParsed, load } from "@/lib/buddy"
 import { adminSandboxListSchema } from "@/lib/admin-views"
 
 import { adminNamespaces } from "../namespace-options"
-import { adminBlock } from "../gate"
 import { Resources } from "./resources"
 import { loadScopedAgents, loadScopedTasks } from "./scope-load"
 
@@ -20,8 +19,6 @@ export default async function AdminResourcesPage({
     namespace?: string | string[]
   }>
 }) {
-  const blocked = await adminBlock()
-  if (blocked) return blocked
   const query = await searchParams
   const tab =
     query.tab === "agents" || query.tab === "tasks" ? query.tab : "sandboxes"

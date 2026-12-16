@@ -32,7 +32,7 @@ import {
 import { sandboxName } from "@/lib/names"
 
 import { adminNamespaces } from "../namespace-options"
-import { adminBlock, RequestFailed } from "../gate"
+import { RequestFailed } from "../gate"
 
 export const metadata = { title: "Administration audit log" }
 
@@ -72,9 +72,6 @@ export default async function AdminAuditPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const blocked = await adminBlock()
-  if (blocked) return blocked
-
   const raw = await searchParams
   const { options, unavailable } = await adminNamespaces()
   const requested = one(raw.namespace) ?? ""

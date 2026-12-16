@@ -6,12 +6,20 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import {
+  Attachment,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+} from "@/components/ui/attachment"
+import {
   XIcon,
   CheckCircleIcon,
   InfoIcon,
   WarningIcon,
   XCircleIcon,
   SpinnerIcon,
+  FileIcon,
 } from "@phosphor-icons/react"
 
 const toast = ToastPrimitive.createToastManager()
@@ -179,13 +187,45 @@ function ToastList() {
 
   return toasts.map((toastItem) => (
     <Toast key={toastItem.id} toast={toastItem}>
-      <ToastContent>
-        <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <ToastTitle />
-          <ToastDescription />
-        </div>
-        <ToastAction />
+      <ToastContent className={toastItem.data?.attachment ? "p-2" : undefined}>
+        {toastItem.data?.attachment ? (
+          <Attachment
+            size="xs"
+            state={
+              toastItem.type === "loading"
+                ? "uploading"
+                : toastItem.type === "error"
+                  ? "error"
+                  : "done"
+            }
+            className="min-w-0 flex-1"
+          >
+            <AttachmentMedia>
+              {toastItem.type === "loading" ? (
+                <SpinnerIcon className="animate-spin" aria-label="Uploading" />
+              ) : (
+                <FileIcon aria-hidden="true" />
+              )}
+            </AttachmentMedia>
+            <AttachmentContent>
+              <AttachmentTitle>{toastItem.title}</AttachmentTitle>
+              <AttachmentDescription>
+                {toastItem.description}
+              </AttachmentDescription>
+            </AttachmentContent>
+          </Attachment>
+        ) : (
+          <>
+            <ToastIcon type={toastItem.type} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <ToastTitle />
+              <ToastDescription />
+            </div>
+          </>
+        )}
+        {toastItem.actionProps ? (
+          <ToastAction {...toastItem.actionProps} />
+        ) : null}
         <ToastClose />
       </ToastContent>
     </Toast>

@@ -74,20 +74,20 @@ export function AgentsConsole({
   function remove() {
     if (!deleteTarget) return
     startTransition(async () => {
-      try {
-        const formData = new FormData()
-        formData.set("id", deleteTarget.id)
-        await deleteAgent(formData)
-        setDeleteTarget(null)
-        router.refresh()
-        toast.add({ title: "Agent removed or disabled", type: "success" })
-      } catch (cause) {
+      const formData = new FormData()
+      formData.set("id", deleteTarget.id)
+      const result = await deleteAgent(formData)
+      if (result?.error) {
         toast.add({
           title: "Could not delete agent",
-          description: cause instanceof Error ? cause.message : undefined,
+          description: result.error,
           type: "error",
         })
+        return
       }
+      setDeleteTarget(null)
+      router.refresh()
+      toast.add({ title: "Agent removed or disabled", type: "success" })
     })
   }
 

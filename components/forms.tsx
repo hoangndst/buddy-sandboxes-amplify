@@ -6,7 +6,6 @@ import { CaretDownIcon } from "@phosphor-icons/react"
 
 import {
   createAgent,
-  createNamespace,
   createTask,
   createThread,
   saveCredential,
@@ -484,22 +483,6 @@ export function GitCredentialForm() {
         </Field>
         <FormError error={state?.error} />
         <SubmitButton>Save git credential</SubmitButton>
-      </FieldGroup>
-    </form>
-  )
-}
-
-export function CreateNamespaceForm() {
-  const [state, action] = useActionState(createNamespace, null)
-  return (
-    <form action={action}>
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="displayName">Display name</FieldLabel>
-          <Input id="displayName" name="displayName" required />
-        </Field>
-        <FormError error={state?.error} />
-        <SubmitButton>Create namespace</SubmitButton>
       </FieldGroup>
     </form>
   )
