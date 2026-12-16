@@ -1,9 +1,8 @@
 "use client"
 
+import { TextSkeleton } from "@/components/loading-content"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react"
-
-import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -28,12 +27,10 @@ import {
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
@@ -43,9 +40,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { toast } from "@/components/ui/toast"
 
-type ContainerDiagnostic = {
+export type ContainerDiagnostic = {
   name: string
   kind: string
   state: string
@@ -56,7 +54,7 @@ type ContainerDiagnostic = {
   exitCode?: number | null
 }
 
-type PodEventDiagnostic = {
+export type PodEventDiagnostic = {
   type: string
   reason: string
   message: string
@@ -64,7 +62,7 @@ type PodEventDiagnostic = {
   lastSeen?: string | null
 }
 
-type SandboxDiagnosticsResponse = {
+export type SandboxDiagnosticsResponse = {
   sandboxName: string
   namespace: string
   podName?: string
@@ -105,39 +103,10 @@ function eventTypeBadgeVariant(
   return type.toLowerCase() === "warning" ? "destructive" : "secondary"
 }
 
-function formatTimestamp(value?: string | null) {
+function formatTimestamp(value?: string | null): string {
   if (!value) return "-"
   const parsed = new Date(value)
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString()
-}
-
-function TextSkeleton({ label }: { label: string }) {
-  return (
-    <div className="flex flex-col gap-2" aria-busy="true" aria-label={label}>
-      <Skeleton className="h-4 w-2/3" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-5/6" />
-      <Skeleton className="h-32 w-full" />
-    </div>
-  )
-}
-
-/** Dense empty state for cards — no centered flex-1 void. */
-function InlineEmpty({
-  title,
-  description,
-}: {
-  title: string
-  description: string
-}) {
-  return (
-    <Empty className="items-start border-0 p-0 py-2 text-left">
-      <EmptyHeader className="max-w-none items-start text-left">
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription className="text-left">{description}</EmptyDescription>
-      </EmptyHeader>
-    </Empty>
-  )
 }
 
 export function SandboxLogs({
@@ -161,7 +130,9 @@ export function SandboxLogs({
   const initialLoadedRef = useRef(false)
 
   const containers = useMemo<ContainerDiagnostic[]>(() => {
-    if (diagnostics?.containers?.length) return diagnostics.containers
+    if (diagnostics?.containers?.length) {
+      return diagnostics.containers
+    }
     return [
       {
         name: "agent",
@@ -182,35 +153,33 @@ export function SandboxLogs({
 
   const fetchLogsOnly = useCallback(
     async (containerName: string, usePrevious: boolean, requestId: number) => {
-      const params = new URLSearchParams({
-        container: containerName,
-        tailLines: "200",
-      })
-      if (usePrevious) params.set("previous", "true")
+      const params = new URLSearchParams({ container: containerName })
+      if (usePrevious) {
+        params.set("previous", "true")
+      }
+
       try {
         const response = await buddyClient(
           `sandboxes/${encodeURIComponent(name)}/logs?${params}`
         )
         if (requestIdRef.current !== requestId) return
+
         if (!response.ok) {
           const message = await buddyClientError(response)
           if (requestIdRef.current !== requestId) return
-          const friendly = message.includes("No previous terminated logs")
-            ? "This container has not restarted, so there is no previous log."
-            : message
           setLogs("")
-          setLogsError(friendly)
-          if (!message.includes("No previous terminated logs")) {
-            toast.add({
-              title: "Could not load container logs",
-              description: friendly,
-              type: "error",
-            })
-          }
+          setLogsError(message)
+          toast.add({
+            title: "Could not load container logs",
+            description: message,
+            type: "error",
+          })
           return
         }
+
         const text = await response.text()
         if (requestIdRef.current !== requestId) return
+
         setLogsError("")
         setLogs(text)
       } catch (cause) {
@@ -236,14 +205,17 @@ export function SandboxLogs({
       const requestId = ++requestIdRef.current
       const targetContainer = containerOverride ?? selectedContainer
       const usePrevious = previousOverride ?? previous
+
       setLoading(true)
       try {
         const diagnosticsPromise = buddyClient(
           `sandboxes/${encodeURIComponent(name)}/diagnostics`
         )
           .then(async (response) => {
-            if (!response.ok) throw new Error(await buddyClientError(response))
-            return (await response.json()) as SandboxDiagnosticsResponse
+            if (!response.ok) {
+              throw new Error(await buddyClientError(response))
+            }
+            return response.json() as Promise<SandboxDiagnosticsResponse>
           })
           .then((data) => {
             if (requestIdRef.current !== requestId) return null
@@ -253,14 +225,14 @@ export function SandboxLogs({
           })
           .catch((cause: unknown) => {
             if (requestIdRef.current !== requestId) return null
-            const message =
+            setDiagnosticsError(
               cause instanceof Error
                 ? cause.message
                 : "Could not load pod diagnostics"
-            setDiagnosticsError(message)
+            )
             toast.add({
               title: "Could not load pod diagnostics",
-              description: message,
+              description: cause instanceof Error ? cause.message : undefined,
               type: "error",
             })
             return null
@@ -275,15 +247,15 @@ export function SandboxLogs({
 
         if (diagData?.containers?.length) {
           const targetDiag = diagData.containers.find(
-            (row) => row.name === targetContainer
+            (c) => c.name === targetContainer
           )
           const effectiveContainer =
             targetDiag?.name ??
-            diagData.containers.find((row) => row.kind === "main")?.name ??
+            diagData.containers.find((c) => c.kind === "main")?.name ??
             diagData.containers[0].name
           const effectiveDiag =
             targetDiag ??
-            diagData.containers.find((row) => row.name === effectiveContainer)
+            diagData.containers.find((c) => c.name === effectiveContainer)
           const effectivePrevious =
             effectiveDiag && effectiveDiag.restartCount > 0
               ? usePrevious
@@ -317,11 +289,7 @@ export function SandboxLogs({
   )
 
   useEffect(() => {
-    if (!active) {
-      initialLoadedRef.current = false
-      return
-    }
-    if (initialLoadedRef.current) return
+    if (!active || initialLoadedRef.current) return
     let cancelled = false
     void Promise.resolve().then(() => {
       if (!cancelled) {
@@ -337,10 +305,14 @@ export function SandboxLogs({
   async function handleContainerChange(nextContainer: string | null) {
     if (!nextContainer || nextContainer === selectedContainer) return
     setSelectedContainer(nextContainer)
-    const nextDiag = containers.find((row) => row.name === nextContainer)
+    const nextDiag = containers.find(
+      (container) => container.name === nextContainer
+    )
     const nextPrevious =
       nextDiag && nextDiag.restartCount > 0 ? previous : false
-    if (nextPrevious !== previous) setPrevious(nextPrevious)
+    if (nextPrevious !== previous) {
+      setPrevious(nextPrevious)
+    }
     const requestId = ++requestIdRef.current
     setLoading(true)
     try {
@@ -387,8 +359,8 @@ export function SandboxLogs({
   }, [previous, selectedContainer, selectedDiag?.state])
 
   return (
-    <div className="grid w-full gap-6">
-      <Card className="w-full">
+    <div className="grid gap-6">
+      <Card>
         <CardHeader>
           <CardTitle>Container logs</CardTitle>
           <CardDescription>
@@ -396,7 +368,7 @@ export function SandboxLogs({
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Field className="min-w-0 gap-2 sm:w-fit sm:flex-none">
               <FieldLabel htmlFor="sandbox-log-container">Container</FieldLabel>
               <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
@@ -413,23 +385,21 @@ export function SandboxLogs({
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectGroup>
-                      {containers.map((container) => (
-                        <SelectItem key={container.name} value={container.name}>
-                          <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                            <span className="min-w-0 truncate font-mono">
-                              {container.name}
-                            </span>
-                            <span className="shrink-0 text-[11px] text-muted-foreground">
-                              {container.kind}, {container.state}
-                            </span>
+                    {containers.map((container) => (
+                      <SelectItem key={container.name} value={container.name}>
+                        <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                          <span className="min-w-0 truncate font-mono">
+                            {container.name}
                           </span>
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            {container.kind}, {container.state}
+                          </span>
+                        </span>
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                {selectedDiag ? (
+                {selectedDiag && (
                   <>
                     <Badge variant={kindBadgeVariant(selectedDiag.kind)}>
                       {selectedDiag.kind}
@@ -438,7 +408,7 @@ export function SandboxLogs({
                       {selectedDiag.state}
                     </Badge>
                   </>
-                ) : null}
+                )}
               </div>
             </Field>
 
@@ -472,35 +442,45 @@ export function SandboxLogs({
               disabled={loading}
               onClick={() => void loadAll()}
             >
-              <ArrowsClockwiseIcon data-icon="inline-start" aria-hidden />
+              <ArrowsClockwiseIcon
+                data-icon="inline-start"
+                aria-hidden="true"
+              />
               {loading ? "Loading…" : "Refresh"}
             </Button>
           </div>
 
-          {logsError ? (
-            <InlineEmpty title="Logs unavailable" description={logsError} />
-          ) : active && !hasLoaded && !logs ? (
+          {logsError ? null : active && !hasLoaded && !logs ? (
             <TextSkeleton label="Loading logs" />
           ) : selectedDiag?.state?.toLowerCase() === "waiting" && !previous ? (
-            <InlineEmpty
-              title={`Container ${selectedDiag.name} is waiting`}
-              description={
-                waitingReason
-                  ? `${waitingReason}. Logs will appear once the container starts.`
-                  : "Logs will appear once the container starts."
-              }
-            />
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>
+                  Container {selectedDiag.name} is waiting
+                </EmptyTitle>
+                <EmptyDescription>
+                  {waitingReason
+                    ? `${waitingReason}. Logs will appear once the container starts.`
+                    : "Logs will appear once the container starts."}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : hasLoaded && !logs ? (
-            <InlineEmpty title="No log output" description={emptyMessage} />
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>No log output</EmptyTitle>
+                <EmptyDescription>{emptyMessage}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
-            <pre className="max-h-[60vh] min-h-48 w-full overflow-auto bg-muted p-4 font-mono text-xs leading-5 whitespace-pre-wrap">
+            <pre className="max-h-[60vh] min-h-48 overflow-auto bg-muted p-4 font-mono text-xs leading-5">
               {logs || "Select Runtime to load logs."}
             </pre>
           )}
         </CardContent>
       </Card>
 
-      <Card className="w-full">
+      <Card>
         <CardHeader>
           <CardTitle>Pod events</CardTitle>
           <CardDescription>
@@ -510,15 +490,10 @@ export function SandboxLogs({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {diagnosticsError ? (
-            <InlineEmpty
-              title="Diagnostics unavailable"
-              description={diagnosticsError}
-            />
-          ) : active && !hasLoaded && !diagnostics ? (
+          {diagnosticsError ? null : active && !hasLoaded && !diagnostics ? (
             <TextSkeleton label="Loading pod events" />
           ) : diagnostics?.events?.length ? (
-            <div className="w-full overflow-x-auto">
+            <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -557,14 +532,16 @@ export function SandboxLogs({
               </Table>
             </div>
           ) : (
-            <InlineEmpty
-              title="No pod events"
-              description={
-                diagnostics
-                  ? "No recent Kubernetes events (Kubernetes expires pod events after ~1 hour)."
-                  : "Open the Runtime tab to load pod events."
-              }
-            />
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>No pod events</EmptyTitle>
+                <EmptyDescription>
+                  {diagnostics
+                    ? "No recent Kubernetes events (Kubernetes expires pod events after ~1 hour)."
+                    : "Open the Runtime tab to load pod events."}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
         </CardContent>
       </Card>

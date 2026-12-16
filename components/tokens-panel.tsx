@@ -54,7 +54,7 @@ const githubErrors: Record<string, string> = {
   exchange_failed: "Could not finish linking GitHub. Try again.",
 }
 
-export function TokensPanel({
+export function TokensConsole({
   tokens,
   externalIdentities,
   githubLinked,
@@ -383,3 +383,5 @@ export function TokensPanel({
     </div>
   )
 }
+
+export const TokensPanel = TokensConsole

@@ -24,27 +24,22 @@ export function SandboxBreadcrumb({
 }) {
   return (
     <Breadcrumb>
-      <BreadcrumbList className="flex-nowrap whitespace-nowrap">
-        <BreadcrumbItem
-          className={create ? undefined : "hidden sm:inline-flex"}
-        >
+      <BreadcrumbList>
+        <BreadcrumbItem>
           <BreadcrumbLink render={<Link href="/sandboxes" />}>
             Sandboxes
           </BreadcrumbLink>
         </BreadcrumbItem>
-        <BreadcrumbSeparator
-          className={create ? undefined : "hidden sm:block"}
-        />
+        <BreadcrumbSeparator />
         {create ? (
           <BreadcrumbItem>
             <BreadcrumbPage>Create sandbox</BreadcrumbPage>
           </BreadcrumbItem>
         ) : (
           <>
-            <BreadcrumbItem className="min-w-0">
+            <BreadcrumbItem>
               {terminal ? (
                 <BreadcrumbLink
-                  className="truncate"
                   render={
                     <Link href={`/sandboxes/${encodeURIComponent(name!)}`} />
                   }
@@ -52,14 +47,14 @@ export function SandboxBreadcrumb({
                   {name}
                 </BreadcrumbLink>
               ) : (
-                <BreadcrumbPage className="truncate">{name}</BreadcrumbPage>
+                <BreadcrumbPage>{name}</BreadcrumbPage>
               )}
             </BreadcrumbItem>
             {terminal ? (
               <>
                 <BreadcrumbSeparator />
-                <BreadcrumbItem className="min-w-0">
-                  <BreadcrumbPage className="truncate">{leaf}</BreadcrumbPage>
+                <BreadcrumbItem>
+                  <BreadcrumbPage>{leaf}</BreadcrumbPage>
                 </BreadcrumbItem>
               </>
             ) : null}

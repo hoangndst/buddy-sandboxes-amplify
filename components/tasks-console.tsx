@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useActionState, useEffect, useMemo, useRef, useState } from "react"
+import { useActionState, useEffect, useRef, useState } from "react"
 
 import { cancelTask, createTask, loadTasks } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
@@ -68,6 +68,7 @@ import {
   type Attribution,
   type ProviderCredential,
 } from "@/lib/credential-label"
+import { resolveHarnessProvider } from "@/lib/harness-provider"
 
 export type TaskRow = Attribution & {
   id: string
@@ -107,20 +108,6 @@ export type TaskCredential = ProviderCredential
 
 const activeStatuses = new Set(["pending", "running", "queued"])
 const batchSize = 100
-
-const builtinHarnessProviders: Record<string, string> = {
-  codex: "openai",
-  claude: "anthropic",
-  "claude-code": "anthropic",
-  opencode: "openai",
-  hermes: "openai",
-}
-
-function resolveHarnessProvider(harnessId: string) {
-  const trimmed = harnessId.trim()
-  if (!trimmed) return ""
-  return builtinHarnessProviders[trimmed.toLowerCase()] ?? ""
-}
 
 function formatTaskTokens(task: TaskRow): string {
   const total =
@@ -340,7 +327,7 @@ function TaskSubmitForm({
                       ? taskCredentials.length
                         ? "Select a credential to run this task."
                         : "Add a compatible provider credential under Credentials."
-                      : "Defaults to the agent\u2019s credential."}
+                      : "Defaults to the agent’s credential."}
                   </FieldDescription>
                 </Field>
               ) : null}
@@ -438,6 +425,7 @@ function TaskSubmitForm({
           Cancel
         </Button>
         <SubmitButton
+          pendingLabel="Submitting…"
           disabled={
             !enabledAgents.some((agent) => agent.enabled !== false) ||
             (needsCredential && !credentialId)
@@ -467,7 +455,7 @@ function TaskTable({
   emptyTitle: string
   label: string
 }) {
-  if (tasks.length === 0) {
+  if (!tasks.length) {
     return (
       <Empty className="border-y">
         <EmptyHeader>
@@ -631,14 +619,11 @@ export function TasksConsole({
     setPagination((current) => ({ ...current, pageIndex: 0 }))
   }, [initialTasks, initialHasMore])
 
-  const activeTasks = useMemo(
-    () => tasks.filter((task) => activeStatuses.has(task.status.toLowerCase())),
-    [tasks]
+  const activeTasks = tasks.filter((task) =>
+    activeStatuses.has(task.status.toLowerCase())
   )
-  const finishedTasks = useMemo(
-    () =>
-      tasks.filter((task) => !activeStatuses.has(task.status.toLowerCase())),
-    [tasks]
+  const finishedTasks = tasks.filter(
+    (task) => !activeStatuses.has(task.status.toLowerCase())
   )
   const pageCount = Math.max(1, Math.ceil(finishedTasks.length / pageSize))
   const canCancelTask = (task: TaskRow) =>
@@ -704,7 +689,7 @@ export function TasksConsole({
               Cancel task {target}?
             </AlertDialogTitle>
             <AlertDialogDescription className="wrap-anywhere">
-              This stops the run. You can&apos;t resume it.
+              This stops the run. You can’t resume it.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -748,7 +733,7 @@ export function TasksConsole({
         </AlertDialogContent>
       </AlertDialog>
 
-      {!platform ? (
+      {!platform && (
         <>
           <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -779,12 +764,12 @@ export function TasksConsole({
             </DialogContent>
           </Dialog>
         </>
-      ) : null}
+      )}
 
       <section className="min-w-0">
         {tasks.length ? (
           <div className="grid min-w-0 gap-8">
-            {activeTasks.length > 0 ? (
+            {activeTasks.length > 0 && (
               <section
                 className="min-w-0"
                 aria-labelledby="active-tasks-heading"
@@ -807,7 +792,7 @@ export function TasksConsole({
                   label="Active runs"
                 />
               </section>
-            ) : null}
+            )}
             <section
               className="flex min-w-0 flex-col gap-3"
               aria-labelledby="task-history-heading"
@@ -824,7 +809,7 @@ export function TasksConsole({
                 emptyTitle="No finished runs"
                 label="Task history"
               />
-              {finishedTasks.length > 0 || hasMore ? (
+              {(finishedTasks.length > 0 || hasMore) && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <span className="text-sm">Rows per page</span>
@@ -832,8 +817,7 @@ export function TasksConsole({
                       disabled={cancelBusy || paging}
                       value={String(pageSize)}
                       onValueChange={(value) => {
-                        if (!value) return
-                        void showHistoryPage(0, Number(value))
+                        if (value) void showHistoryPage(0, Number(value))
                       }}
                     >
                       <SelectTrigger aria-label="Rows per page" size="sm">
@@ -856,7 +840,7 @@ export function TasksConsole({
                       className="mr-2 text-sm text-muted-foreground"
                     >
                       Page {pageIndex + 1}
-                      {!hasMore ? ` of ${pageCount}` : ""}
+                      {!hasMore && ` of ${pageCount}`}
                     </span>
                     <Button
                       variant="outline"
@@ -887,18 +871,18 @@ export function TasksConsole({
                     </Button>
                   </div>
                 </div>
-              ) : null}
+              )}
             </section>
           </div>
         ) : (
           <Empty className="border-y">
             <EmptyHeader>
               <EmptyTitle>No tasks yet</EmptyTitle>
-              {!platform ? (
+              {!platform && (
                 <EmptyDescription>
                   Submit a task to start an agent run.
                 </EmptyDescription>
-              ) : null}
+              )}
             </EmptyHeader>
           </Empty>
         )}

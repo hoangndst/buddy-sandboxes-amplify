@@ -152,6 +152,7 @@ export function AgentsConsole({
                   </TableCell>
                   <TableCell>
                     <CredentialName
+                      key="credential"
                       binding={agent}
                       id={agent.credentialId}
                       fallback="Not assigned"

@@ -23,21 +23,13 @@ type Status =
   | "expired"
   | "failed"
 
-const pendingStatuses = new Set(["pending", "retry_backoff", "unavailable"])
-const terminalStatuses = new Set([
-  "conflict",
-  "repair_required",
-  "expired",
-  "failed",
-])
-
 export function ProvisioningStatus() {
-  const router = useRouter()
   const [status, setStatus] = useState<Status>("checking")
+  const router = useRouter()
 
   useEffect(() => {
     let active = true
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let timer: ReturnType<typeof setTimeout>
     let running = false
     async function poll() {
       if (running || !active) return
@@ -54,23 +46,29 @@ export function ProvisioningStatus() {
         if (!active) return
         if (result.status === "authenticated") {
           stop = true
-          const next =
+          router.replace(
             result.returnTo?.startsWith("/") &&
-            !result.returnTo.startsWith("//")
+              !result.returnTo.startsWith("//")
               ? result.returnTo
               : "/"
-          router.replace(next)
+          )
           router.refresh()
           return
         }
-        if (pendingStatuses.has(result.status ?? "")) {
+        if (
+          ["pending", "retry_backoff", "unavailable"].includes(
+            result.status ?? ""
+          )
+        )
           setStatus(result.status as Status)
-        } else if (terminalStatuses.has(result.status ?? "")) {
+        else if (
+          ["conflict", "repair_required", "expired", "failed"].includes(
+            result.status ?? ""
+          )
+        ) {
           setStatus(result.status as Status)
           stop = true
-        } else {
-          setStatus("failed")
-        }
+        } else setStatus("failed")
       } catch {
         if (active) setStatus("unavailable")
       } finally {
@@ -83,9 +81,15 @@ export function ProvisioningStatus() {
       active = false
       clearTimeout(timer)
     }
+    // Polling is intentionally scoped to one mount and keeps the server capability in the HttpOnly cookie.
   }, [router])
 
-  const blocked = terminalStatuses.has(status)
+  const terminal = [
+    "conflict",
+    "repair_required",
+    "expired",
+    "failed",
+  ].includes(status)
   const description =
     status === "conflict"
       ? "This GitHub account is already linked to another Buddy user. Sign in with the linked account or contact your administrator."
@@ -101,12 +105,12 @@ export function ProvisioningStatus() {
     <Card>
       <CardHeader>
         <CardTitle id="provisioning-title">
-          {blocked ? "Sign-in needs attention" : "Setting up your account"}
+          {terminal ? "Sign-in needs attention" : "Setting up your account"}
         </CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="flex items-center gap-3">
-        {blocked ? null : (
+        {!terminal && (
           <span
             className="size-2 animate-pulse rounded-full bg-primary"
             aria-hidden="true"
@@ -117,11 +121,11 @@ export function ProvisioningStatus() {
             ? "Retrying shortly…"
             : status === "unavailable"
               ? "Reconnecting…"
-              : blocked
+              : terminal
                 ? ""
                 : "Checking account status…"}
         </span>
-        {blocked ? (
+        {terminal && (
           <Button
             nativeButton={false}
             render={<Link href="/login" />}
@@ -129,7 +133,7 @@ export function ProvisioningStatus() {
           >
             Back to sign in
           </Button>
-        ) : null}
+        )}
       </CardContent>
     </Card>
   )

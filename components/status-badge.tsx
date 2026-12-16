@@ -1,13 +1,12 @@
 "use client"
 
+import { Badge } from "@/components/ui/badge"
 import {
   CheckCircleIcon,
   ClockIcon,
   SpinnerIcon,
   XCircleIcon,
 } from "@phosphor-icons/react"
-
-import { Badge } from "@/components/ui/badge"
 
 const statusIcon = (status: string) => {
   const props = { "data-icon": "inline-start" as const, "aria-hidden": true }
@@ -18,13 +17,12 @@ const statusIcon = (status: string) => {
     case "connected":
     case "ready":
     case "enabled":
-    case "active":
       return <CheckCircleIcon {...props} />
     case "failed":
     case "error":
     case "canceled":
     case "cancelled":
-    case "terminated":
+    case "stopped":
     case "disconnected":
     case "budgetexceeded":
     case "testtamperingdetected":
@@ -46,15 +44,13 @@ const statusIcon = (status: string) => {
 
 const tone = (status: string) => {
   switch (status.trim().toLowerCase()) {
+    case "succeeded":
     case "running":
-    case "verifying":
     case "connected":
     case "ready":
-    case "succeeded":
     case "success":
     case "completed":
     case "enabled":
-    case "active":
       return "border-emerald-600/20 bg-emerald-600/10 text-emerald-800 dark:text-emerald-400"
     case "pending":
     case "queued":
@@ -67,7 +63,7 @@ const tone = (status: string) => {
     case "error":
     case "canceled":
     case "cancelled":
-    case "terminated":
+    case "stopped":
     case "disconnected":
     case "budgetexceeded":
     case "testtamperingdetected":

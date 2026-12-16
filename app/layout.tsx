@@ -8,7 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = {
-  title: { default: "Buddy Sandboxes", template: "%s · Buddy Sandboxes" },
+  title: { default: "Buddy Sandboxes", template: "%s | Buddy Sandboxes" },
   description: "Operate isolated agent sandboxes.",
   icons: {
     icon: [
@@ -45,13 +45,14 @@ export default function RootLayout({
       lang="en"
       suppressHydrationWarning
       className={cn(
+        "min-h-full",
         "antialiased",
         fontMono.variable,
         "font-sans",
         inter.variable
       )}
     >
-      <body>
+      <body className="flex min-h-full flex-col">
         <ThemeProvider>
           <TooltipProvider>
             {children}

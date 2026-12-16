@@ -57,6 +57,7 @@ export type NamespaceItem = {
 }
 
 export function NamespaceSwitcher({
+  pending,
   activeNamespace,
   label,
   activeRole,
@@ -64,6 +65,7 @@ export function NamespaceSwitcher({
   ownedCount,
   maxOwned,
 }: {
+  pending?: boolean
   activeNamespace: string
   label: string
   activeRole?: string
@@ -81,12 +83,13 @@ export function NamespaceSwitcher({
   const atQuota =
     typeof ownedCount === "number" &&
     typeof maxOwned === "number" &&
+    maxOwned >= 0 &&
     ownedCount >= maxOwned
   const current = items.find((item) => item.name === activeNamespace)
   const role = current?.role || activeRole
 
   useEffect(() => {
-    if (busy || !items.length || !activeNamespace) return
+    if (pending || busy || !items.length || !activeNamespace) return
     if (items.some((item) => item.name === activeNamespace)) {
       recoveredNamespaceRef.current = ""
       return
@@ -104,7 +107,7 @@ export function NamespaceSwitcher({
     return () => {
       active = false
     }
-  }, [activeNamespace, busy, items, router])
+  }, [activeNamespace, busy, items, pending, router])
 
   async function selectNamespace(namespace: string) {
     if (!namespace || namespace === activeNamespace) return
@@ -283,12 +286,13 @@ export function NamespaceSwitcher({
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
-            disabled={busy || creating}
+            disabled={busy || pending || creating}
             render={
               <SidebarMenuButton
                 size="lg"
                 tooltip={label}
                 aria-label={`Namespace: ${label}${role ? `, ${role}` : ""}`}
+                className="data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground"
               />
             }
           >
@@ -303,21 +307,24 @@ export function NamespaceSwitcher({
                 className="object-contain"
               />
             </span>
-            <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+            <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{label}</span>
               {role ? (
                 <span className="truncate text-xs text-muted-foreground capitalize">
                   {role}
                 </span>
               ) : null}
-            </span>
-            <CaretUpDownIcon className="ml-auto shrink-0" />
+            </div>
+            <CaretUpDownIcon
+              className="ml-auto shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
             side={isMobile ? "bottom" : "right"}
             sideOffset={4}
-            className="w-64"
+            className="w-64 max-w-[calc(100vw-2rem)]"
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel>Namespaces</DropdownMenuLabel>
@@ -326,20 +333,24 @@ export function NamespaceSwitcher({
                 return (
                   <DropdownMenuItem
                     key={item.name}
-                    disabled={busy}
+                    disabled={busy || pending}
                     onClick={() => void selectNamespace(item.name)}
+                    className="gap-2 py-2"
                   >
-                    <span className="grid min-w-0 flex-1 leading-tight">
-                      <span className="truncate">
+                    <div className="grid min-w-0 flex-1 leading-tight">
+                      <span className="wrap-anywhere">
                         {item.displayName?.trim() || item.name}
                       </span>
                       <span className="truncate text-xs text-muted-foreground capitalize">
                         {item.role}
                         {item.isDefault ? " (default)" : ""}
                       </span>
-                    </span>
+                    </div>
                     {selected ? (
-                      <CheckIcon aria-label="Current namespace" />
+                      <CheckIcon
+                        className="size-4"
+                        aria-label="Current namespace"
+                      />
                     ) : null}
                   </DropdownMenuItem>
                 )
@@ -350,7 +361,7 @@ export function NamespaceSwitcher({
               disabled={atQuota}
               onClick={() => setCreateOpen(true)}
             >
-              <PlusIcon />
+              <PlusIcon aria-hidden="true" />
               Create namespace
               {typeof ownedCount === "number" &&
               typeof maxOwned === "number" ? (
@@ -367,7 +378,7 @@ export function NamespaceSwitcher({
                 />
               }
             >
-              <GearIcon />
+              <GearIcon aria-hidden="true" />
               Namespace settings
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -376,14 +387,17 @@ export function NamespaceSwitcher({
       <Dialog
         open={createOpen}
         onOpenChange={(open) => {
-          if (!creating) setCreateOpen(open)
+          if (!creating) {
+            setCreateOpen(open)
+            if (!open) pendingCreateRef.current = null
+          }
         }}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Create namespace</DialogTitle>
             <DialogDescription>
-              Provision a workspace namespace owned by your account.
+              Provision an isolated workspace namespace owned by your account.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(event) => void createNamespace(event)}>
@@ -414,7 +428,11 @@ export function NamespaceSwitcher({
                 type="button"
                 variant="outline"
                 disabled={creating}
-                onClick={() => setCreateOpen(false)}
+                onClick={() => {
+                  if (displayName.trim()) clearPendingCreate(displayName.trim())
+                  pendingCreateRef.current = null
+                  setCreateOpen(false)
+                }}
               >
                 Cancel
               </Button>

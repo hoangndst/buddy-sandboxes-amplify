@@ -43,13 +43,12 @@ export function AcceptInvitation({
   const returnTo = `/invitations/accept?token=${encodeURIComponent(token)}`
 
   useEffect(() => {
-    if (error) {
+    if (error)
       toast.add({
         title: "Invitation unavailable",
         description: error,
         type: "error",
       })
-    }
   }, [error])
 
   async function accept() {
@@ -134,7 +133,7 @@ export function AcceptInvitation({
               This invitation is invalid or has expired.
             </p>
           )}
-          {!accepted && preview && !signedIn ? (
+          {!accepted && preview && !signedIn && (
             <div className="grid gap-3">
               <p className="text-sm text-muted-foreground">
                 Sign in with the invited email address to continue.
@@ -142,23 +141,25 @@ export function AcceptInvitation({
               <Button
                 nativeButton={false}
                 render={
-                  <Link href={`/login?next=${encodeURIComponent(returnTo)}`} />
+                  <Link
+                    href={`/login?returnTo=${encodeURIComponent(returnTo)}`}
+                  />
                 }
               >
                 Sign in to accept
               </Button>
             </div>
-          ) : null}
-          {!accepted && preview && signedIn ? (
+          )}
+          {!accepted && preview && signedIn && (
             <Button onClick={() => void accept()} disabled={busy}>
               {busy ? "Joining namespace…" : "Accept invitation"}
             </Button>
-          ) : null}
-          {accepted ? (
+          )}
+          {accepted && (
             <Button nativeButton={false} render={<Link href="/" />}>
               Go to overview
             </Button>
-          ) : null}
+          )}
         </CardContent>
       </Card>
     </main>

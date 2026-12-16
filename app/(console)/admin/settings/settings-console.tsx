@@ -1,29 +1,13 @@
 "use client"
 
 import {
-  CubeIcon,
-  DotsThreeIcon,
-  GaugeIcon,
-  KeyIcon,
-  ShieldCheckIcon,
-  UserPlusIcon,
-} from "@phosphor-icons/react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useMemo, useState } from "react"
-import type { z } from "zod"
-
-import {
-  createAdminUser,
-  deleteAdminUserSandbox,
-  issueAdminUserToken,
-  listAdminUserSandboxes,
-  patchAdminUserDisabled,
-  patchAdminUserQuota,
-  patchAdminUserRole,
-  revokeAdminUserToken,
-  updateAdminSettings,
-} from "@/app/actions/admin-users"
-import { StatusBadge } from "@/components/status-badge"
+  flexRender,
+  getCoreRowModel,
+  getPaginationRowModel,
+  useReactTable,
+  type ColumnDef,
+} from "@tanstack/react-table"
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +19,28 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import {
+  DotsThree,
+  UserPlus,
+  ShieldCheck,
+  Key,
+  Cube,
+  Gauge,
+} from "@phosphor-icons/react"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu"
+import { usePathname, useSearchParams } from "next/navigation"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Skeleton } from "@/components/ui/skeleton"
+import { TableSkeleton } from "@/components/loading-content"
+import { StatusBadge } from "@/components/status-badge"
+import { buddyClient } from "@/lib/buddy-client"
+import { useCallback, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -45,14 +51,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
   Field,
   FieldDescription,
@@ -77,13 +75,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
-import { adminSettingsSchema, adminUserSchema } from "@/lib/admin-views"
-
-type User = z.infer<typeof adminUserSchema>
-type Settings = z.infer<typeof adminSettingsSchema>
 
 const accountRoles: Record<string, string> = { user: "User", admin: "Admin" }
 
@@ -95,46 +87,51 @@ const actions = {
 } as const
 
 const actionIcons = {
-  account: ShieldCheckIcon,
-  quota: GaugeIcon,
-  sandboxes: CubeIcon,
-  tokens: KeyIcon,
+  account: ShieldCheck,
+  quota: Gauge,
+  sandboxes: Cube,
+  tokens: Key,
 }
 
-export function AdminSettingsConsole({
-  tab,
-  settings: initialSettings,
-  users: initialUsers,
-}: {
-  tab: "platform" | "users"
-  settings: Settings
-  users: User[]
-}) {
-  const router = useRouter()
+type User = {
+  id: string
+  email: string
+  displayName?: string
+  namespace: string
+  role: string
+  disabled: boolean
+  created: string
+  ownedNamespaces?: number
+  maxOwnedNamespaces?: number | null
+  effectiveMaxOwnedNamespaces?: number
+}
+type SystemSettings = {
+  defaultMaxOwnedNamespaces: number
+  provisioningEnabled: boolean
+  provisioningTenantLimit: number
+  provisioningConcurrentLimit: number
+}
+type UserSandbox = { name: string; phase?: string }
+
+export function AdminSettingsConsole() {
+  "use no memo" // TanStack Table v8 reads mutable table state during render.
   const pathname = usePathname()
   const searchParams = useSearchParams()
-
-  const [settings, setSettings] = useState(initialSettings)
-  const [users, setUsers] = useState(initialUsers)
-  const [settingsSnapshot, setSettingsSnapshot] = useState(initialSettings)
-  const [usersSnapshot, setUsersSnapshot] = useState(initialUsers)
-  if (initialSettings !== settingsSnapshot) {
-    setSettingsSnapshot(initialSettings)
-    setSettings(initialSettings)
-  }
-  if (initialUsers !== usersSnapshot) {
-    setUsersSnapshot(initialUsers)
-    setUsers(initialUsers)
-  }
+  const tab = searchParams.get("tab") === "users" ? "users" : "platform"
 
   function changeTab(value: string) {
     const params = new URLSearchParams(searchParams.toString())
     if (value === "platform") params.delete("tab")
     else params.set("tab", value)
     const query = params.toString()
-    router.replace(query ? `${pathname}?${query}` : pathname)
+    window.history.pushState(
+      null,
+      "",
+      query ? `${pathname}?${query}` : pathname
+    )
   }
 
+  const [users, setUsers] = useState<User[] | null>()
   const [displayName, setDisplayName] = useState("")
   const [email, setEmail] = useState("")
   const [namespace, setNamespace] = useState("default")
@@ -142,29 +139,22 @@ export function AdminSettingsConsole({
   const [issued, setIssued] = useState<{ id: string; token: string } | null>(
     null
   )
-  const [sandboxList, setSandboxList] = useState<
-    { name: string; phase?: string | null }[]
-  >([])
-  const [sandboxesLoaded, setSandboxesLoaded] = useState(false)
+  const [sandboxUser, setSandboxUser] = useState("")
+  const [sandboxes, setSandboxes] = useState<UserSandbox[]>([])
   const [revokeTokenID, setRevokeTokenID] = useState("")
   const [createOpen, setCreateOpen] = useState(false)
-  const [defaultQuota, setDefaultQuota] = useState(
-    String(initialSettings.defaultMaxOwnedNamespaces)
-  )
-  const [provEnabled, setProvEnabled] = useState(
-    initialSettings.provisioningEnabled
-  )
-  const [provTenantLimit, setProvTenantLimit] = useState(
-    String(initialSettings.provisioningTenantLimit)
-  )
-  const [provConcurrentLimit, setProvConcurrentLimit] = useState(
-    String(initialSettings.provisioningConcurrentLimit)
-  )
+  const [settings, setSettings] = useState<SystemSettings | null>()
+  const [defaultQuota, setDefaultQuota] = useState("3")
+  const [provEnabled, setProvEnabled] = useState(true)
+  const [provTenantLimit, setProvTenantLimit] = useState("0")
+  const [provConcurrentLimit, setProvConcurrentLimit] = useState("0")
   const [action, setAction] = useState<keyof typeof actions>("account")
   const [selectedId, setSelectedId] = useState("")
-  const selected = users.find((user) => user.id === selectedId)
+  const selected = users?.find((user) => user.id === selectedId)
+  const userPath = `admin/users/${encodeURIComponent(selectedId)}`
   const [search, setSearch] = useState("")
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const { pageIndex, pageSize } = pagination
   const [confirmation, setConfirmation] = useState<
     "access" | "issue" | "revoke" | null
   >(null)
@@ -172,52 +162,237 @@ export function AdminSettingsConsole({
   const [enabled, setEnabled] = useState(false)
   const [disableProvisioning, setDisableProvisioning] = useState(false)
   const roleChanged = selected && role !== selected.role
-  const statusChanged =
-    selected !== undefined && enabled === Boolean(selected.disabled)
+  const statusChanged = selected && enabled === !!selected.disabled
   const [quotaValue, setQuotaValue] = useState("")
 
-  const term = search.trim().toLowerCase()
-  const filtered = useMemo(
-    () =>
-      users.filter((user) =>
-        [user.displayName, user.email, user.id, user.namespace]
-          .join(" ")
-          .toLowerCase()
-          .includes(term)
-      ),
-    [users, term]
-  )
-  const pageCount = Math.max(
-    1,
-    Math.ceil(filtered.length / pagination.pageSize)
-  )
-  const pageIndex = Math.min(pagination.pageIndex, pageCount - 1)
-  const pageRows = filtered.slice(
-    pageIndex * pagination.pageSize,
-    pageIndex * pagination.pageSize + pagination.pageSize
-  )
+  const refresh = useCallback(async () => {
+    const response = await buddyClient("admin/users", { cache: "no-store" })
+    if (!response.ok)
+      throw new Error(`Could not load users (${response.status})`)
+    const data = (await response.json()) as { items?: User[] }
+    setUsers(data.items ?? [])
+  }, [])
+  useEffect(() => {
+    let current = true
+    buddyClient("admin/users", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok)
+          throw new Error(`Could not load users (${response.status})`)
+        return response.json() as Promise<{ items?: User[] }>
+      })
+      .then((data) => {
+        if (current) setUsers(data.items ?? [])
+      })
+      .catch((cause: unknown) => {
+        if (!current) return
+        setUsers(null)
+        toast.add({
+          title: "Could not load users",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    buddyClient("admin/settings", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return null
+        return response.json() as Promise<SystemSettings>
+      })
+      .then((data) => {
+        if (!current) return
+        if (!data) return setSettings(null)
+        setSettings(data)
+        setDefaultQuota(String(data.defaultMaxOwnedNamespaces))
+        setProvEnabled(data.provisioningEnabled)
+        setProvTenantLimit(String(data.provisioningTenantLimit))
+        setProvConcurrentLimit(String(data.provisioningConcurrentLimit))
+      })
+      .catch(() => {
+        if (current) setSettings(null)
+      })
+    return () => {
+      current = false
+    }
+  }, [])
+
+  async function mutate(
+    path: string,
+    method: string,
+    body?: unknown,
+    success = "User updated"
+  ) {
+    setBusy(path)
+    try {
+      const response = await buddyClient(`${path}`, {
+        method,
+        ...(body === undefined
+          ? {}
+          : {
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+      })
+      if (!response.ok)
+        throw new Error(
+          (await response.text()) || `Request failed (${response.status})`
+        )
+      const data =
+        response.status === 204 ? null : await response.json().catch(() => null)
+      if (data?.token) {
+        setIssued({ id: data.id, token: data.token })
+        setRevokeTokenID("")
+      }
+      await refresh()
+      toast.add({
+        title: data?.token ? "API token issued" : success,
+        type: "success",
+      })
+      return true
+    } catch (cause) {
+      toast.add({
+        title: "Request failed",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+      return false
+    } finally {
+      setBusy("")
+    }
+  }
+
+  async function create(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (
+      await mutate(
+        "admin/users",
+        "POST",
+        {
+          email: email.trim(),
+          ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+          namespace,
+        },
+        "User created"
+      )
+    ) {
+      setEmail("")
+      setDisplayName("")
+      setCreateOpen(false)
+    }
+  }
 
   async function showSandboxes(user: User) {
     setBusy(user.id)
-    setSandboxesLoaded(false)
-    setSandboxList([])
-    const result = await listAdminUserSandboxes(user.id)
-    if ("error" in result) {
-      toast.add({ title: result.error, type: "error" })
-      setSandboxesLoaded(false)
-    } else {
-      setSandboxList(result.items)
-      setSandboxesLoaded(true)
+    setSandboxUser(user.id)
+    try {
+      const response = await buddyClient(
+        `admin/users/${encodeURIComponent(user.id)}/sandboxes`,
+        { cache: "no-store" }
+      )
+      if (!response.ok)
+        throw new Error(
+          (await response.text()) ||
+            `Could not list sandboxes (${response.status})`
+        )
+      const data = (await response.json()) as {
+        items?: UserSandbox[]
+        sandboxes?: UserSandbox[]
+      }
+      setSandboxes(data.items ?? data.sandboxes ?? [])
+    } catch (cause) {
+      setSandboxUser("")
+      toast.add({
+        title: "Could not load user sandboxes",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setBusy("")
     }
-    setBusy("")
+  }
+
+  async function revokeToken() {
+    const id = revokeTokenID.trim()
+    if (
+      await mutate(
+        userPath + "/tokens/" + encodeURIComponent(id),
+        "DELETE",
+        undefined,
+        "Token revoked"
+      )
+    ) {
+      if (issued?.id === id) setIssued(null)
+      setRevokeTokenID("")
+    }
+  }
+
+  async function saveAccess() {
+    if (!selected) return
+    // Disable before granting privileges, and change privileges before enabling.
+    const updateStatus = () =>
+      mutate(
+        userPath,
+        "PATCH",
+        { disabled: !enabled },
+        enabled ? "Account enabled" : "Account disabled"
+      )
+    try {
+      if (statusChanged && !enabled && !(await updateStatus())) return
+      if (
+        roleChanged &&
+        !(await mutate(
+          userPath + "/role",
+          "PATCH",
+          { role },
+          "Role changed to " + accountRoles[role]
+        ))
+      )
+        return
+      if (statusChanged && enabled && !(await updateStatus())) return
+      setSelectedId("")
+    } finally {
+      setConfirmation(null)
+    }
+  }
+
+  async function saveSettings() {
+    setDisableProvisioning(false)
+    setBusy("admin/settings")
+    try {
+      const response = await buddyClient("admin/settings", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          defaultMaxOwnedNamespaces: Number(defaultQuota),
+          provisioningEnabled: provEnabled,
+          provisioningTenantLimit: Number(provTenantLimit),
+          provisioningConcurrentLimit: Number(provConcurrentLimit),
+        }),
+      })
+      if (!response.ok)
+        throw new Error(
+          (await response.text()) ||
+            `Could not save settings (${response.status})`
+        )
+      const updated = (await response.json()) as SystemSettings
+      setSettings(updated)
+      await refresh()
+      toast.add({ title: "Platform settings updated", type: "success" })
+    } catch (cause) {
+      toast.add({
+        title: "Could not update settings",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setBusy("")
+    }
   }
 
   function manage(user: User, next: keyof typeof actions) {
     setAction(next)
     setSelectedId(user.id)
     setQuotaValue(user.maxOwnedNamespaces?.toString() ?? "")
-    setSandboxesLoaded(false)
-    setSandboxList([])
+    setSandboxUser("")
+    setSandboxes([])
     if (next === "sandboxes") void showSandboxes(user)
     setConfirmation(null)
     setRole(user.role)
@@ -226,85 +401,114 @@ export function AdminSettingsConsole({
     setRevokeTokenID("")
   }
 
-  async function saveSettings() {
-    setDisableProvisioning(false)
-    setBusy("admin/settings")
-    const result = await updateAdminSettings({
-      defaultMaxOwnedNamespaces: Number(defaultQuota),
-      provisioningEnabled: provEnabled,
-      provisioningTenantLimit: Number(provTenantLimit),
-      provisioningConcurrentLimit: Number(provConcurrentLimit),
-    })
-    if ("error" in result) {
-      toast.add({ title: result.error, type: "error" })
-    } else {
-      setSettings(result.data)
-      router.refresh()
-      toast.add({ title: "Platform settings updated", type: "success" })
-    }
-    setBusy("")
-  }
-
-  async function create(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setBusy("create")
-    const result = await createAdminUser({
-      email: email.trim(),
-      namespace: namespace.trim(),
-      ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
-    })
-    setBusy("")
-    if ("error" in result) {
-      toast.add({ title: result.error, type: "error" })
-      return
-    }
-    setEmail("")
-    setDisplayName("")
-    setCreateOpen(false)
-    router.refresh()
-    toast.add({ title: "User created", type: "success" })
-  }
-
-  async function saveAccess() {
-    if (!selected) return
-    setBusy(selected.id)
-    try {
-      if (statusChanged && !enabled) {
-        const result = await patchAdminUserDisabled({
-          userId: selected.id,
-          disabled: true,
-        })
-        if ("error" in result) throw new Error(result.error)
-      }
-      if (roleChanged) {
-        const result = await patchAdminUserRole({
-          userId: selected.id,
-          role: role as "user" | "admin",
-        })
-        if ("error" in result) throw new Error(result.error)
-      }
-      if (statusChanged && enabled) {
-        const result = await patchAdminUserDisabled({
-          userId: selected.id,
-          disabled: false,
-        })
-        if ("error" in result) throw new Error(result.error)
-      }
-      setSelectedId("")
-      router.refresh()
-      toast.add({ title: "User updated", type: "success" })
-    } catch (cause) {
-      toast.add({
-        title: "Request failed",
-        description: cause instanceof Error ? cause.message : undefined,
-        type: "error",
-      })
-    } finally {
-      setBusy("")
-      setConfirmation(null)
-    }
-  }
-
+  const columns: ColumnDef<User>[] = [
+    {
+      accessorKey: "displayName",
+      header: "Name",
+      cell: ({ row }) => (
+        <span className="block max-w-48 min-w-28 wrap-anywhere whitespace-normal">
+          {row.original.displayName || "-"}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "email",
+      header: "Email",
+      cell: ({ row }) => (
+        <span className="block max-w-72 min-w-44 wrap-anywhere whitespace-normal">
+          {row.original.email}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "namespace",
+      header: "Namespace",
+      cell: ({ row }) => (
+        <code className="block max-w-56 wrap-anywhere whitespace-normal">
+          {row.original.namespace || "-"}
+        </code>
+      ),
+    },
+    {
+      id: "quota",
+      header: "Quota",
+      cell: ({ row: { original: user } }) =>
+        `${user.ownedNamespaces ?? 0}/${user.effectiveMaxOwnedNamespaces ?? "-"}`,
+    },
+    {
+      accessorKey: "disabled",
+      header: "Status",
+      cell: ({ row: { original: user } }) => (
+        <StatusBadge
+          status={user.disabled ? "disabled" : "enabled"}
+          label={user.disabled ? "Disabled" : "Enabled"}
+        />
+      ),
+    },
+    {
+      accessorKey: "role",
+      header: "Role",
+      cell: ({ row }) => accountRoles[row.original.role] ?? row.original.role,
+    },
+    {
+      accessorKey: "created",
+      header: "Created",
+      cell: ({ row }) => new Date(row.original.created).toLocaleDateString(),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      cell: ({ row }) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={`Manage ${row.original.email}`}
+                disabled={!!busy}
+              />
+            }
+          >
+            <DotsThree weight="bold" aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuGroup>
+              {(Object.keys(actions) as (keyof typeof actions)[]).map((key) => {
+                const Icon = actionIcons[key]
+                return (
+                  <DropdownMenuItem
+                    key={key}
+                    onClick={() => manage(row.original, key)}
+                  >
+                    <Icon aria-hidden="true" />
+                    {actions[key]}
+                  </DropdownMenuItem>
+                )
+              })}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ]
+  const term = search.trim().toLowerCase()
+  const table = useReactTable({
+    data:
+      users?.filter((user) =>
+        [user.displayName, user.email, user.id, user.namespace]
+          .join(" ")
+          .toLowerCase()
+          .includes(term)
+      ) ?? [],
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    getRowId: (user) => user.id,
+    state: { pagination },
+    onPaginationChange: setPagination,
+    autoResetPageIndex: false,
+  })
   return (
     <Tabs value={tab} onValueChange={changeTab} className="min-w-0 gap-6">
       <TabsList variant="line" aria-label="Administration settings">
@@ -312,111 +516,127 @@ export function AdminSettingsConsole({
         <TabsTrigger value="users">Users</TabsTrigger>
       </TabsList>
       <TabsContent value="platform">
-        <Card>
-          <CardHeader>
-            <CardTitle>Platform settings</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (settings.provisioningEnabled && !provEnabled) {
-                  setDisableProvisioning(true)
-                } else void saveSettings()
-              }}
-              className="grid gap-4"
-            >
-              <div className="grid gap-4 sm:grid-cols-4">
-                <Field>
-                  <FieldLabel htmlFor="sys-default-quota">
-                    Default namespace quota
-                  </FieldLabel>
-                  <Input
-                    id="sys-default-quota"
-                    type="number"
-                    min="0"
-                    value={defaultQuota}
-                    onChange={(event) => setDefaultQuota(event.target.value)}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="sys-tenant-limit">
-                    Tenant provisioning limit
-                  </FieldLabel>
-                  <Input
-                    id="sys-tenant-limit"
-                    type="number"
-                    min="0"
-                    value={provTenantLimit}
-                    onChange={(event) => setProvTenantLimit(event.target.value)}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="sys-concurrent-limit">
-                    Concurrent provisioning
-                  </FieldLabel>
-                  <Input
-                    id="sys-concurrent-limit"
-                    type="number"
-                    min="0"
-                    value={provConcurrentLimit}
-                    onChange={(event) =>
-                      setProvConcurrentLimit(event.target.value)
-                    }
-                  />
-                </Field>
-                <Field
-                  orientation="horizontal"
-                  className="items-center justify-between self-end pb-2"
-                >
-                  <FieldLabel htmlFor="sys-prov-enabled">
-                    Provisioning enabled
-                  </FieldLabel>
-                  <Switch
-                    id="sys-prov-enabled"
-                    checked={provEnabled}
-                    onCheckedChange={setProvEnabled}
-                  />
-                </Field>
-              </div>
-              <div className="flex justify-end">
-                <Button type="submit" disabled={busy !== ""}>
-                  {busy === "admin/settings" ? "Saving…" : "Save settings"}
-                </Button>
-              </div>
-            </form>
-            <AlertDialog
-              open={disableProvisioning}
-              onOpenChange={(open) => {
-                if (!open && !busy) setDisableProvisioning(false)
-              }}
-            >
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle className="wrap-anywhere">
-                    Disable provisioning?
-                  </AlertDialogTitle>
-                  <AlertDialogDescription className="wrap-anywhere">
-                    This blocks new provisioning requests across all namespaces.
-                    Other settings in this form will also be saved.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel disabled={!!busy}>
-                    Cancel
-                  </AlertDialogCancel>
-                  <AlertDialogAction
-                    variant="destructive"
-                    disabled={!!busy}
-                    onClick={() => void saveSettings()}
+        {settings === undefined ? (
+          <Skeleton
+            className="h-48 w-full"
+            aria-label="Loading platform settings"
+          />
+        ) : settings === null ? (
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Retry loading platform settings
+          </Button>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle>Platform settings</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (settings.provisioningEnabled && !provEnabled)
+                    setDisableProvisioning(true)
+                  else void saveSettings()
+                }}
+                className="grid gap-4"
+              >
+                <div className="grid gap-4 sm:grid-cols-4">
+                  <Field>
+                    <FieldLabel htmlFor="sys-default-quota">
+                      Default namespace quota
+                    </FieldLabel>
+                    <Input
+                      id="sys-default-quota"
+                      type="number"
+                      min="0"
+                      value={defaultQuota}
+                      onChange={(event) => setDefaultQuota(event.target.value)}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="sys-tenant-limit">
+                      Tenant provisioning limit
+                    </FieldLabel>
+                    <Input
+                      id="sys-tenant-limit"
+                      type="number"
+                      min="0"
+                      value={provTenantLimit}
+                      onChange={(event) =>
+                        setProvTenantLimit(event.target.value)
+                      }
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="sys-concurrent-limit">
+                      Concurrent provisioning
+                    </FieldLabel>
+                    <Input
+                      id="sys-concurrent-limit"
+                      type="number"
+                      min="0"
+                      value={provConcurrentLimit}
+                      onChange={(event) =>
+                        setProvConcurrentLimit(event.target.value)
+                      }
+                    />
+                  </Field>
+                  <Field
+                    orientation="horizontal"
+                    className="items-center justify-between self-end pb-2"
                   >
-                    Disable and save
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </CardContent>
-        </Card>
+                    <FieldLabel htmlFor="sys-prov-enabled">
+                      Provisioning enabled
+                    </FieldLabel>
+                    <Switch
+                      id="sys-prov-enabled"
+                      checked={provEnabled}
+                      onCheckedChange={setProvEnabled}
+                    />
+                  </Field>
+                </div>
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={busy !== ""}>
+                    {busy === "admin/settings" ? "Saving…" : "Save settings"}
+                  </Button>
+                </div>
+              </form>
+              <AlertDialog
+                open={Boolean(disableProvisioning)}
+                onOpenChange={(open) => {
+                  if (!open && !busy) setDisableProvisioning(false)
+                }}
+              >
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle className="wrap-anywhere">
+                      Disable provisioning?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription className="wrap-anywhere">
+                      This blocks new provisioning requests across all
+                      namespaces. Other settings in this form will also be
+                      saved.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={!!busy}>
+                      Cancel
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                      variant="destructive"
+                      disabled={!!busy}
+                      onClick={() => {
+                        void saveSettings()
+                      }}
+                    >
+                      Disable and save
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </CardContent>
+          </Card>
+        )}
       </TabsContent>
       <TabsContent value="users" className="grid min-w-0 gap-6">
         <div className="flex flex-wrap justify-between gap-2">
@@ -426,13 +646,13 @@ export function AdminSettingsConsole({
             value={search}
             aria-label="Search users"
             placeholder="Search by name, email, ID, or namespace"
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPagination((current) => ({ ...current, pageIndex: 0 }))
+            onChange={(e) => {
+              setSearch(e.target.value)
+              table.setPageIndex(0)
             }}
           />
           <Button onClick={() => setCreateOpen(true)}>
-            <UserPlusIcon data-icon="inline-start" aria-hidden="true" />
+            <UserPlus data-icon="inline-start" aria-hidden="true" />
             Create user
           </Button>
         </div>
@@ -486,7 +706,14 @@ export function AdminSettingsConsole({
             </form>
           </DialogContent>
         </Dialog>
-        {!pageRows.length ? (
+
+        {users === undefined ? (
+          <TableSkeleton label="Loading users" />
+        ) : users === null ? (
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Retry loading users
+          </Button>
+        ) : !table.getRowModel().rows.length ? (
           <Empty>
             <EmptyHeader>
               <EmptyTitle>{term ? "No matching users" : "No users"}</EmptyTitle>
@@ -497,87 +724,30 @@ export function AdminSettingsConsole({
             <div className="min-w-0 border">
               <Table aria-label="Tenant users">
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Namespace</TableHead>
-                    <TableHead>Quota</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
+                  {table.getHeaderGroups().map((group) => (
+                    <TableRow key={group.id}>
+                      {group.headers.map((header) => (
+                        <TableHead key={header.id}>
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext()
+                          )}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  ))}
                 </TableHeader>
                 <TableBody>
-                  {pageRows.map((user) => (
-                    <TableRow key={user.id}>
-                      <TableCell>
-                        <span className="block max-w-48 min-w-28 wrap-anywhere whitespace-normal">
-                          {user.displayName || "-"}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="block max-w-72 min-w-44 wrap-anywhere whitespace-normal">
-                          {user.email}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <code className="block max-w-56 wrap-anywhere whitespace-normal">
-                          {user.namespace}
-                        </code>
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {user.ownedNamespaces ?? 0}/
-                        {user.effectiveMaxOwnedNamespaces ?? "-"}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge
-                          status={user.disabled ? "disabled" : "enabled"}
-                          label={user.disabled ? "Disabled" : "Enabled"}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        {accountRoles[user.role] ?? user.role}
-                      </TableCell>
-                      <TableCell>
-                        {user.created
-                          ? new Date(user.created).toLocaleDateString()
-                          : "-"}
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                size="icon-sm"
-                                variant="ghost"
-                                aria-label={`Manage ${user.email}`}
-                                disabled={!!busy}
-                              />
-                            }
-                          >
-                            <DotsThreeIcon weight="bold" aria-hidden="true" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuGroup>
-                              {(
-                                Object.keys(actions) as (keyof typeof actions)[]
-                              ).map((key) => {
-                                const Icon = actionIcons[key]
-                                return (
-                                  <DropdownMenuItem
-                                    key={key}
-                                    onClick={() => manage(user, key)}
-                                  >
-                                    <Icon aria-hidden="true" />
-                                    {actions[key]}
-                                  </DropdownMenuItem>
-                                )
-                              })}
-                            </DropdownMenuGroup>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
+                  {table.getRowModel().rows.map((row) => (
+                    <TableRow key={row.id}>
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id}>
+                          {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext()
+                          )}
+                        </TableCell>
+                      ))}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -587,14 +757,10 @@ export function AdminSettingsConsole({
               <div className="flex items-center gap-2">
                 <span className="text-sm">Rows per page</span>
                 <Select
-                  value={String(pagination.pageSize)}
+                  value={String(pageSize)}
                   onValueChange={(value) => {
-                    if (value) {
-                      setPagination({
-                        pageSize: Number(value),
-                        pageIndex: 0,
-                      })
-                    }
+                    if (value)
+                      setPagination({ pageSize: Number(value), pageIndex: 0 })
                   }}
                 >
                   <SelectTrigger aria-label="Rows per page" size="sm">
@@ -616,31 +782,21 @@ export function AdminSettingsConsole({
                   aria-live="polite"
                   className="mr-2 text-sm text-muted-foreground"
                 >
-                  Page {pageIndex + 1} of {pageCount}
+                  Page {pageIndex + 1} of {table.getPageCount()}
                 </span>
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={pageIndex <= 0}
-                  onClick={() =>
-                    setPagination((current) => ({
-                      ...current,
-                      pageIndex: Math.max(0, current.pageIndex - 1),
-                    }))
-                  }
+                  disabled={!table.getCanPreviousPage()}
+                  onClick={() => table.previousPage()}
                 >
                   Previous
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={pageIndex >= pageCount - 1}
-                  onClick={() =>
-                    setPagination((current) => ({
-                      ...current,
-                      pageIndex: Math.min(pageCount - 1, current.pageIndex + 1),
-                    }))
-                  }
+                  disabled={!table.getCanNextPage()}
+                  onClick={() => table.nextPage()}
                 >
                   Next
                 </Button>
@@ -658,7 +814,7 @@ export function AdminSettingsConsole({
             }
           }}
         >
-          {selected ? (
+          {selected && (
             <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>{actions[action]}</DialogTitle>
@@ -674,8 +830,8 @@ export function AdminSettingsConsole({
                       items={accountRoles}
                       value={role}
                       disabled={!!busy}
-                      onValueChange={(next) => {
-                        if (next) setRole(next)
+                      onValueChange={(role) => {
+                        if (role) setRole(role)
                       }}
                     >
                       <SelectTrigger id="user-role" className="w-32">
@@ -732,18 +888,18 @@ export function AdminSettingsConsole({
                         </AlertDialogTitle>
                         <AlertDialogDescription className="wrap-anywhere">
                           {selected.email}
-                          {roleChanged ? (
+                          {roleChanged && (
                             <span className="block">
                               {role === "admin"
                                 ? "Grant platform admin access."
                                 : "Remove platform admin access."}
                             </span>
-                          ) : null}
-                          {statusChanged ? (
+                          )}
+                          {statusChanged && (
                             <span className="block">
                               {enabled ? "Allow sign-in." : "Block sign-in."}
                             </span>
-                          ) : null}
+                          )}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
@@ -757,7 +913,9 @@ export function AdminSettingsConsole({
                               : "default"
                           }
                           disabled={!!busy}
-                          onClick={() => void saveAccess()}
+                          onClick={() => {
+                            void saveAccess()
+                          }}
                         >
                           {busy ? "Saving…" : "Confirm changes"}
                         </AlertDialogAction>
@@ -770,21 +928,10 @@ export function AdminSettingsConsole({
                 <form
                   onSubmit={(event) => {
                     event.preventDefault()
-                    void (async () => {
-                      setBusy(selected.id)
-                      const result = await patchAdminUserQuota({
-                        userId: selected.id,
-                        maxOwnedNamespaces:
-                          quotaValue.trim() === "" ? null : Number(quotaValue),
-                      })
-                      setBusy("")
-                      if ("error" in result) {
-                        toast.add({ title: result.error, type: "error" })
-                        return
-                      }
-                      router.refresh()
-                      toast.add({ title: "Quota updated", type: "success" })
-                    })()
+                    void mutate(userPath + "/quota", "PATCH", {
+                      maxOwnedNamespaces:
+                        quotaValue.trim() === "" ? null : Number(quotaValue),
+                    })
                   }}
                 >
                   <Field>
@@ -820,11 +967,8 @@ export function AdminSettingsConsole({
               {action === "sandboxes" && (
                 <div className="grid gap-3">
                   {busy === selected.id ? (
-                    <Skeleton
-                      className="h-24 w-full"
-                      aria-label="Loading sandboxes"
-                    />
-                  ) : !sandboxesLoaded ? (
+                    <TableSkeleton label="Loading sandboxes" />
+                  ) : !sandboxUser ? (
                     <Button
                       variant="outline"
                       disabled={!!busy}
@@ -832,15 +976,14 @@ export function AdminSettingsConsole({
                     >
                       Retry loading sandboxes
                     </Button>
-                  ) : sandboxList.length ? (
-                    sandboxList.map((item) => (
+                  ) : sandboxes.length ? (
+                    sandboxes.map((item) => (
                       <div
                         key={item.name}
                         className="flex flex-wrap items-center justify-between gap-2"
                       >
                         <span className="wrap-anywhere">
-                          {item.name}{" "}
-                          <StatusBadge status={item.phase ?? undefined} />
+                          {item.name} <StatusBadge status={item.phase} />
                         </span>
                         <AlertDialog>
                           <AlertDialogTrigger
@@ -871,35 +1014,24 @@ export function AdminSettingsConsole({
                               <AlertDialogAction
                                 variant="destructive"
                                 disabled={!!busy}
-                                onClick={() =>
-                                  void (async () => {
-                                    setBusy(selected.id)
-                                    const result = await deleteAdminUserSandbox(
-                                      {
-                                        userId: selected.id,
-                                        name: item.name,
-                                      }
+                                onClick={async () => {
+                                  if (
+                                    await mutate(
+                                      userPath +
+                                        "/sandboxes/" +
+                                        encodeURIComponent(item.name),
+                                      "DELETE",
+                                      undefined,
+                                      "Sandbox deleted"
                                     )
-                                    setBusy("")
-                                    if ("error" in result) {
-                                      toast.add({
-                                        title: result.error,
-                                        type: "error",
-                                      })
-                                      return
-                                    }
-                                    setSandboxList((current) =>
+                                  ) {
+                                    setSandboxes((current) =>
                                       current.filter(
                                         (s) => s.name !== item.name
                                       )
                                     )
-                                    router.refresh()
-                                    toast.add({
-                                      title: "Sandbox deleted",
-                                      type: "success",
-                                    })
-                                  })()
-                                }
+                                  }
+                                }}
                               >
                                 Delete sandbox
                               </AlertDialogAction>
@@ -928,7 +1060,7 @@ export function AdminSettingsConsole({
                         id="issued-token"
                         readOnly
                         value={issued.token}
-                        onFocus={(event) => event.target.select()}
+                        onFocus={(e) => e.target.select()}
                       />
                       <FieldDescription>
                         Copy this token now. It appears only once.
@@ -947,7 +1079,7 @@ export function AdminSettingsConsole({
                     <Input
                       id="revoke-token-id"
                       value={revokeTokenID}
-                      onChange={(event) => setRevokeTokenID(event.target.value)}
+                      onChange={(e) => setRevokeTokenID(e.target.value)}
                     />
                     <Button
                       variant="destructive"
@@ -978,30 +1110,12 @@ export function AdminSettingsConsole({
                           Cancel
                         </AlertDialogCancel>
                         <AlertDialogAction
+                          variant="default"
                           disabled={!!busy}
-                          onClick={() =>
-                            void (async () => {
-                              setConfirmation(null)
-                              setBusy(selected.id)
-                              const result = await issueAdminUserToken(
-                                selected.id
-                              )
-                              setBusy("")
-                              if ("error" in result) {
-                                toast.add({
-                                  title: result.error,
-                                  type: "error",
-                                })
-                                return
-                              }
-                              setIssued(result.data)
-                              setRevokeTokenID("")
-                              toast.add({
-                                title: "API token issued",
-                                type: "success",
-                              })
-                            })()
-                          }
+                          onClick={() => {
+                            setConfirmation(null)
+                            void mutate(userPath + "/tokens", "POST")
+                          }}
                         >
                           Issue token
                         </AlertDialogAction>
@@ -1031,32 +1145,10 @@ export function AdminSettingsConsole({
                         <AlertDialogAction
                           variant="destructive"
                           disabled={!!busy}
-                          onClick={() =>
-                            void (async () => {
-                              setConfirmation(null)
-                              setBusy(selected.id)
-                              const result = await revokeAdminUserToken({
-                                userId: selected.id,
-                                tokenId: revokeTokenID.trim(),
-                              })
-                              setBusy("")
-                              if ("error" in result) {
-                                toast.add({
-                                  title: result.error,
-                                  type: "error",
-                                })
-                                return
-                              }
-                              if (issued?.id === revokeTokenID.trim()) {
-                                setIssued(null)
-                              }
-                              setRevokeTokenID("")
-                              toast.add({
-                                title: "Token revoked",
-                                type: "success",
-                              })
-                            })()
-                          }
+                          onClick={() => {
+                            setConfirmation(null)
+                            void revokeToken()
+                          }}
                         >
                           Revoke token
                         </AlertDialogAction>
@@ -1066,7 +1158,7 @@ export function AdminSettingsConsole({
                 </FieldGroup>
               )}
             </DialogContent>
-          ) : null}
+          )}
         </Dialog>
       </TabsContent>
     </Tabs>

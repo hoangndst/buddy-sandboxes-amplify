@@ -138,6 +138,7 @@ export function CreateSandboxForm({
     (item) =>
       item.service === provider && item.scope !== "sandbox" && Boolean(item.id)
   )
+
   useEffect(() => {
     if (state?.error) {
       toast.add({
@@ -147,13 +148,12 @@ export function CreateSandboxForm({
       })
     }
   }, [state])
-
   function updateNetwork(key: keyof typeof network, value: string) {
     setNetwork((current) => ({ ...current, [key]: value === "true" }))
     setNetworkChanged(true)
   }
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (provider !== "none" && !credentialId) {
       toast.add({

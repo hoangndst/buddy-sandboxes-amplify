@@ -1,7 +1,6 @@
 "use client"
 
 import type { z } from "zod"
-
 import {
   deleteCredential,
   saveCredential,
@@ -21,7 +20,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-
 import { useState } from "react"
 import Image from "next/image"
 import { GitHubMark } from "@/components/github-mark"

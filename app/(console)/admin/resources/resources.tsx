@@ -132,7 +132,7 @@ export function Resources({
                       {item.image || "-"}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={item.phase ?? undefined} />
+                      <StatusBadge status={item.phase} />
                     </TableCell>
                     <TableCell>
                       {item.createdAt

@@ -1,4 +1,4 @@
-import { TokensPanel, type TokenItem } from "@/components/tokens-panel"
+import { TokensConsole, type TokenItem } from "@/components/tokens-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { buddy, buddyParsed, load } from "@/lib/buddy"
 import { accountIdentitySchema, tokenListSchema } from "@/lib/schemas"
@@ -75,7 +75,7 @@ export default async function TokensPage({
           <AlertDescription>{tokens.error}</AlertDescription>
         </Alert>
       ) : (
-        <TokensPanel
+        <TokensConsole
           tokens={tokens.data}
           externalIdentities={
             "error" in identity

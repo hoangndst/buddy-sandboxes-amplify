@@ -271,7 +271,10 @@ export async function createAgent(
     const maxSteps = count("maxSteps")
     const timeoutSeconds = count("timeoutSeconds")
     const verificationTimeoutSeconds = count("verificationTimeoutSeconds")
+    const requestedId = String(formData.get("id") ?? "").trim()
+    const customId = requestedId ? resourceId.parse(requestedId) : undefined
     await mutate("agents", "POST", {
+      ...(customId ? { id: customId } : {}),
       name,
       harnessId,
       ...(modelName ? { modelName } : {}),

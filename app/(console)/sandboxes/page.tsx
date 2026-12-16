@@ -3,7 +3,7 @@ import { PlusIcon } from "@phosphor-icons/react/ssr"
 
 import { StatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   Empty,
@@ -58,10 +58,10 @@ export default async function SandboxesPage() {
         <div>
           <h1 className="text-3xl font-medium tracking-tight">Sandboxes</h1>
         </div>
-        <Button nativeButton={false} render={<Link href="/sandboxes/new" />}>
+        <Link className={buttonVariants()} href="/sandboxes/new">
           <PlusIcon data-icon="inline-start" aria-hidden="true" />
           Create sandbox
-        </Button>
+        </Link>
       </header>
       <p className="mb-3 text-sm text-muted-foreground">
         {running} of {items.length} running
@@ -124,13 +124,10 @@ export default async function SandboxesPage() {
                   Choose an image to get started.
                 </EmptyDescription>
               </EmptyHeader>
-              <Button
-                nativeButton={false}
-                render={<Link href="/sandboxes/new" />}
-              >
+              <Link className={buttonVariants()} href="/sandboxes/new">
                 <PlusIcon data-icon="inline-start" aria-hidden="true" />
                 Create sandbox
-              </Button>
+              </Link>
             </Empty>
           </CardContent>
         </Card>

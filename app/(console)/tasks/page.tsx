@@ -8,9 +8,12 @@ import {
   type TaskRow,
 } from "@/components/tasks-console"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
 import { buddyParsed, load } from "@/lib/buddy"
 import { callerSchema } from "@/lib/namespace-views"
 import { agentListSchema, credentialListSchema } from "@/lib/schemas"
+
+const taskBatchSize = 100
 
 export const metadata = { title: "Tasks" }
 
@@ -45,14 +48,13 @@ export default async function TasksPage({
           <AlertTitle>Request failed</AlertTitle>
           <AlertDescription>{tasksResult.error}</AlertDescription>
         </Alert>
-        <form action="/tasks">
-          <button
-            type="submit"
-            className="inline-flex h-8 items-center rounded-none border border-input px-3 text-xs"
-          >
-            Retry loading tasks
-          </button>
-        </form>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<a href="/tasks" />}
+        >
+          Retry loading tasks
+        </Button>
       </div>
     )
   }
@@ -90,6 +92,7 @@ export default async function TasksPage({
       userId={userId}
       canManageNamespace={canManageNamespace}
       initialCreateOpen={openCreate}
+      hasMore={tasks.length === taskBatchSize}
     />
   )
 }

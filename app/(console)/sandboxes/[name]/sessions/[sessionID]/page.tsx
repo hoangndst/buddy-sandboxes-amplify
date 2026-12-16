@@ -53,10 +53,10 @@ export default async function SandboxSessionPage({
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2">
       <header className="mb-2 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-medium">Terminal</h1>
           <StatusBadge status={session.state} />
-          <span className="truncate font-mono text-xs text-muted-foreground">
+          <span className="font-mono text-xs text-muted-foreground">
             {session.id}
           </span>
         </div>
@@ -64,11 +64,9 @@ export default async function SandboxSessionPage({
           nativeButton={false}
           variant="outline"
           size="sm"
-          render={
-            <Link href={`/sandboxes/${encodeURIComponent(sandbox.name)}`} />
-          }
+          render={<Link href={`/sandboxes/${encodeURIComponent(name)}`} />}
         >
-          <ArrowLeftIcon data-icon="inline-start" />
+          <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
           Back to sandbox
         </Button>
       </header>

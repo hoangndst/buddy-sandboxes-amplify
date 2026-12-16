@@ -1,5 +1,6 @@
 import { AgentsConsole } from "@/components/agents-console"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
 import { buddyParsed, load } from "@/lib/buddy"
 import { agentListSchema, whoamiSchema } from "@/lib/schemas"
 
@@ -17,14 +18,13 @@ export default async function AgentsPage() {
           <AlertTitle>Request failed</AlertTitle>
           <AlertDescription>{result.error}</AlertDescription>
         </Alert>
-        <form action="/agents">
-          <button
-            type="submit"
-            className="inline-flex h-8 items-center rounded-none border border-input px-3 text-xs"
-          >
-            Retry loading agents
-          </button>
-        </form>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<a href="/agents" />}
+        >
+          Retry loading agents
+        </Button>
       </div>
     )
   }

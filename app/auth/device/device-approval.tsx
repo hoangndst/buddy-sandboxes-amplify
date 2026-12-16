@@ -1,10 +1,6 @@
 "use client"
 
-import {
-  CheckCircleIcon,
-  ShieldWarningIcon,
-  XCircleIcon,
-} from "@phosphor-icons/react"
+import { CheckCircle, ShieldWarning, XCircle } from "@phosphor-icons/react"
 import { REGEXP_ONLY_DIGITS_AND_CHARS } from "input-otp"
 import { useState } from "react"
 import { cn } from "cn"
@@ -43,7 +39,7 @@ type Inspection = {
   credentialKind: string
   credentialLifetimeSeconds: number
   account: { displayName: string; role: string; namespace: string }
-  permissions?: string[] | null
+  permissions: string[]
   providerCredentialsIncluded: boolean
 }
 
@@ -74,7 +70,10 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
       const result = await inspectDevice(userCode)
       if ("error" in result) throw new Error(result.error)
       setCode(userCode.replaceAll("-", ""))
-      setDetails(result.data)
+      setDetails({
+        ...result.data,
+        permissions: result.data.permissions ?? [],
+      })
     } catch (cause) {
       toast.add({
         title: "Could not verify device code",
@@ -113,8 +112,6 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
   const lifetimeDays = details
     ? Math.round(details.credentialLifetimeSeconds / 86400)
     : 0
-  const permissions = details?.permissions ?? []
-
   return (
     <div
       className={cn(
@@ -136,9 +133,7 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
       <Card className="w-full">
         <CardHeader
           className={cn(
-            reviewing
-              ? "items-start text-left"
-              : "justify-items-center text-center"
+            reviewing ? "items-start text-left" : "items-center text-center"
           )}
         >
           <CardTitle>
@@ -155,11 +150,11 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
                 ? "Confirm the account and access before authorizing this CLI."
                 : "The code is shown in the terminal where you ran buddy-sbx login."}
           </CardDescription>
-          {details ? (
+          {details && (
             <Badge variant="outline" className="font-mono tabular-nums">
               {formatCode(code)}
             </Badge>
-          ) : null}
+          )}
         </CardHeader>
         <CardContent
           className={cn("grid gap-6", reviewing ? "text-left" : "text-center")}
@@ -167,7 +162,7 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
           {finished ? (
             <Alert className="justify-items-center text-center">
               <div className="flex justify-center">
-                <CheckCircleIcon className="size-5" aria-hidden="true" />
+                <CheckCircle className="size-5" aria-hidden="true" />
               </div>
               <AlertTitle>
                 {finished === "approved"
@@ -181,111 +176,113 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
               </AlertDescription>
             </Alert>
           ) : details ? (
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,0.7fr)]">
-              <section
-                className="grid content-start gap-5"
-                aria-label="Device and account details"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="grid gap-1">
-                    <h2 className="font-medium">{details.clientLabel}</h2>
-                    <p className="text-sm text-muted-foreground">
-                      Device name supplied by the requesting CLI
-                    </p>
+            <>
+              <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,0.7fr)]">
+                <section
+                  className="grid content-start gap-5"
+                  aria-label="Device and account details"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="grid gap-1">
+                      <h2 className="font-medium">{details.clientLabel}</h2>
+                      <p className="text-sm text-muted-foreground">
+                        Device name supplied by the requesting CLI
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        details.clientLabelVerified ? "secondary" : "outline"
+                      }
+                    >
+                      {details.clientLabelVerified
+                        ? "Verified device"
+                        : "Unverified device"}
+                    </Badge>
                   </div>
-                  <Badge
+                  <dl className="grid gap-x-6 gap-y-5 bg-muted/30 p-4 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-muted-foreground">Account</dt>
+                      <dd className="mt-1 font-medium">
+                        {details.account.displayName}{" "}
+                        <span className="font-normal text-muted-foreground">
+                          ({details.account.role})
+                        </span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Namespace</dt>
+                      <dd className="mt-1 font-mono break-all">
+                        {details.account.namespace}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Credential</dt>
+                      <dd className="mt-1">{details.credentialKind} token</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Lifetime</dt>
+                      <dd className="mt-1 tabular-nums">{lifetimeDays} days</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Requested</dt>
+                      <dd className="mt-1 tabular-nums">
+                        {new Date(details.requestedAt).toLocaleString()}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Expires</dt>
+                      <dd className="mt-1 tabular-nums">
+                        {new Date(details.expiresAt).toLocaleString()}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+                <aside className="grid content-start gap-5">
+                  <section
+                    className="grid content-start gap-3"
+                    aria-labelledby="device-permissions-title"
+                  >
+                    <h2
+                      id="device-permissions-title"
+                      className="text-sm font-medium"
+                    >
+                      Permissions requested
+                    </h2>
+                    <ul className="grid gap-2 text-sm">
+                      {details.permissions.map((permission) => (
+                        <li key={permission}>
+                          <Badge
+                            variant="secondary"
+                            className="text-left whitespace-normal"
+                          >
+                            {permission}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                  <Alert
                     variant={
-                      details.clientLabelVerified ? "secondary" : "outline"
+                      details.providerCredentialsIncluded
+                        ? "destructive"
+                        : "default"
                     }
                   >
-                    {details.clientLabelVerified
-                      ? "Verified device"
-                      : "Unverified device"}
-                  </Badge>
-                </div>
-                <dl className="grid gap-x-6 gap-y-5 bg-muted/30 p-4 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="text-muted-foreground">Account</dt>
-                    <dd className="mt-1 font-medium">
-                      {details.account.displayName}{" "}
-                      <span className="font-normal text-muted-foreground">
-                        ({details.account.role})
-                      </span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Namespace</dt>
-                    <dd className="mt-1 font-mono break-all">
-                      {details.account.namespace}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Credential</dt>
-                    <dd className="mt-1">{details.credentialKind} token</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Lifetime</dt>
-                    <dd className="mt-1 tabular-nums">{lifetimeDays} days</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Requested</dt>
-                    <dd className="mt-1 tabular-nums">
-                      {new Date(details.requestedAt).toLocaleString()}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Expires</dt>
-                    <dd className="mt-1 tabular-nums">
-                      {new Date(details.expiresAt).toLocaleString()}
-                    </dd>
-                  </div>
-                </dl>
-              </section>
-              <aside className="grid content-start gap-5">
-                <section
-                  className="grid content-start gap-3"
-                  aria-labelledby="device-permissions-title"
-                >
-                  <h2
-                    id="device-permissions-title"
-                    className="text-sm font-medium"
-                  >
-                    Permissions requested
-                  </h2>
-                  <ul className="grid gap-2 text-sm">
-                    {permissions.map((permission) => (
-                      <li key={permission}>
-                        <Badge
-                          variant="secondary"
-                          className="text-left whitespace-normal"
-                        >
-                          {permission}
-                        </Badge>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-                <Alert
-                  variant={
-                    details.providerCredentialsIncluded
-                      ? "destructive"
-                      : "default"
-                  }
-                >
-                  <ShieldWarningIcon aria-hidden="true" />
-                  <AlertTitle>
-                    {details.providerCredentialsIncluded
-                      ? "Provider credentials included"
-                      : "Provider credentials excluded"}
-                  </AlertTitle>
-                  <AlertDescription>
-                    {details.providerCredentialsIncluded
-                      ? "This request includes provider credentials. Approve only if you intended to share them."
-                      : "No GitHub or repository credentials will be shared with the CLI."}
-                  </AlertDescription>
-                </Alert>
-              </aside>
-            </div>
+                    <ShieldWarning aria-hidden="true" />
+                    <AlertTitle>
+                      {details.providerCredentialsIncluded
+                        ? "Provider credentials included"
+                        : "Provider credentials excluded"}
+                    </AlertTitle>
+                    <AlertDescription>
+                      {details.providerCredentialsIncluded
+                        ? "This request includes provider credentials. Approve only if you intended to share them."
+                        : "No GitHub or repository credentials will be shared with the CLI."}
+                    </AlertDescription>
+                  </Alert>
+                </aside>
+              </div>
+            </>
           ) : (
             <form
               onSubmit={(event) => {
@@ -358,7 +355,7 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
             </form>
           )}
         </CardContent>
-        {details ? (
+        {details && (
           <CardFooter className="justify-between gap-3">
             <Button
               variant="ghost"
@@ -374,7 +371,7 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
                 disabled={busy !== ""}
                 onClick={() => void decide("deny")}
               >
-                <XCircleIcon data-icon="inline-start" aria-hidden="true" />
+                <XCircle data-icon="inline-start" aria-hidden="true" />
                 {busy === "deny" ? "Denying…" : "Deny"}
               </Button>
               <Button
@@ -385,7 +382,7 @@ export function DeviceApproval({ initialCode = "" }: { initialCode?: string }) {
               </Button>
             </div>
           </CardFooter>
-        ) : null}
+        )}
       </Card>
     </div>
   )

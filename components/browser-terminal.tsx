@@ -1,5 +1,7 @@
 "use client"
 
+import { StatusBadge } from "@/components/status-badge"
+
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
@@ -15,10 +17,7 @@ import {
 import { FitAddon } from "@xterm/addon-fit"
 import { Terminal } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
-
-import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { Button } from "@/components/ui/button"
-import { StatusBadge } from "@/components/status-badge"
 import {
   Card,
   CardContent,
@@ -47,69 +46,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { toast } from "@/components/ui/toast"
-import { cn } from "cn"
 
 type TerminalStatus =
   "connecting" | "connected" | "disconnected" | "exited" | "unavailable"
-
-const shells = [
-  { value: "/bin/sh", label: "sh" },
-  { value: "/bin/bash", label: "bash" },
-  { value: "/bin/ash", label: "ash" },
-  { value: "/bin/zsh", label: "zsh" },
-]
-
 const terminalFonts = {
   system: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
   cascadia: '"Cascadia Code PL", "Cascadia Code", ui-monospace, monospace',
   menlo: "Menlo, Monaco, monospace",
   courier: '"Courier New", monospace',
 } as const
-
 const terminalFontLabels = {
   system: "System Monospace",
   cascadia: "Cascadia Code PL",
   menlo: "Menlo",
   courier: "Courier New",
 } as const
-
-type TerminalFont = keyof typeof terminalFonts
-
-const fontItems = (Object.keys(terminalFonts) as TerminalFont[]).map(
-  (value) => ({ value, label: terminalFontLabels[value] })
-)
-
-function isTerminalFont(value: string | null): value is TerminalFont {
-  return fontItems.some((item) => item.value === value)
-}
-
-function cssColor(element: HTMLElement, name: string) {
-  return getComputedStyle(element).getPropertyValue(name).trim()
-}
-
-function fitTerminal(fit: FitAddon) {
-  try {
-    fit.fit()
-  } catch {
-    // Host has no layout size yet.
-  }
-}
-
-function sessionSocketUrl(
-  origin: string,
-  name: string,
-  sessionId: string,
-  ticket: string
-) {
-  const route = `/api/v1/sandboxes/${encodeURIComponent(name)}/sessions/${encodeURIComponent(sessionId)}/stream`
-  const url = new URL(route, origin)
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-  url.searchParams.set("take_lease", "true")
-  url.searchParams.set("ticket", ticket)
-  return url
-}
-
 export function BrowserTerminal({
   name,
   wsOrigin,
@@ -141,7 +94,7 @@ export function BrowserTerminal({
   const [command, setCommand] = useState("/bin/sh")
   const [starting, setStarting] = useState(false)
   const [fontSize, setFontSize] = useState(12)
-  const [font, setFont] = useState<TerminalFont>("system")
+  const [font, setFont] = useState<keyof typeof terminalFonts>("system")
   const [fullscreen, setFullscreen] = useState(false)
   const connect = useCallback(() => setAttempt((value) => value + 1), [])
 
@@ -152,18 +105,13 @@ export function BrowserTerminal({
         `sandboxes/${encodeURIComponent(name)}/sessions`,
         {
           method: "POST",
-          body: JSON.stringify({
-            command: [command],
-            workingDir,
-            tty: true,
-          }),
+          body: JSON.stringify({ command: [command], workingDir, tty: true }),
         }
       )
       if (!response.ok) throw new Error(await buddyClientError(response))
       const session = (await response.json()) as { id?: string }
-      if (!session.id) {
+      if (!session.id)
         throw new Error("The API did not return a terminal session ID")
-      }
       router.replace(
         `/sandboxes/${encodeURIComponent(name)}/sessions/${encodeURIComponent(session.id)}`
       )
@@ -180,11 +128,10 @@ export function BrowserTerminal({
   useEffect(() => {
     if (!enabled || !sessionId || !host.current) return
     const activeSessionId = sessionId
-    const element = host.current
 
     let disposed = false
-    const background = cssColor(element, "--background")
-    const foreground = cssColor(element, "--foreground")
+    const styles = getComputedStyle(host.current)
+    const foreground = styles.getPropertyValue("--foreground").trim()
     const terminal = new Terminal({
       convertEol: true,
       cursorBlink: false,
@@ -192,36 +139,45 @@ export function BrowserTerminal({
       fontSize: fontOptions.current.size,
       letterSpacing: 0,
       lineHeight: 1.15,
-      theme: { background, foreground, cursor: foreground },
+      theme: {
+        background: styles.getPropertyValue("--background").trim(),
+        foreground,
+        cursor: foreground,
+      },
     })
     terminalRef.current = terminal
     const fit = new FitAddon()
     fitRef.current = fit
     terminal.loadAddon(fit)
-    terminal.open(element)
+    terminal.open(host.current)
     terminal.element
       ?.querySelector<HTMLElement>(".xterm-viewport")
-      ?.style.setProperty("background-color", background, "important")
+      ?.style.setProperty(
+        "background-color",
+        styles.getPropertyValue("--background").trim(),
+        "important"
+      )
     terminal.element?.style.setProperty("padding", "8px 8px 20px")
-    fitTerminal(fit)
+    fit.fit()
     setStatus("connecting")
 
     const sendResize = () => {
       const ws = socket.current
-      if (ws?.readyState !== WebSocket.OPEN) return
-      const data = new TextEncoder().encode(
-        JSON.stringify({ cols: terminal.cols, rows: terminal.rows })
-      )
-      const frame = new Uint8Array(data.length + 1)
-      frame[0] = 4
-      frame.set(data, 1)
-      ws.send(frame)
+      if (ws?.readyState === WebSocket.OPEN) {
+        const data = new TextEncoder().encode(
+          JSON.stringify({ cols: terminal.cols, rows: terminal.rows })
+        )
+        const frame = new Uint8Array(data.length + 1)
+        frame[0] = 4
+        frame.set(data, 1)
+        ws.send(frame)
+      }
     }
     const resizeObserver = new ResizeObserver(() => {
-      fitTerminal(fit)
+      fit.fit()
       sendResize()
     })
-    resizeObserver.observe(element)
+    resizeObserver.observe(host.current)
     const input = terminal.onData((data) => {
       const ws = socket.current
       if (ws?.readyState !== WebSocket.OPEN) return
@@ -243,33 +199,34 @@ export function BrowserTerminal({
           }),
         })
         if (!response.ok) throw new Error(await buddyClientError(response))
-        const payload = (await response.json()) as { ticket?: string }
-        if (!payload.ticket) {
-          throw new Error("The API did not return a terminal ticket")
-        }
+        const { ticket } = (await response.json()) as { ticket?: string }
+        if (!ticket) throw new Error("The API did not return a terminal ticket")
         if (disposed) return
 
-        const ws = new WebSocket(
-          sessionSocketUrl(wsOrigin, name, activeSessionId, payload.ticket)
-        )
+        const route = `/api/v1/sandboxes/${encodeURIComponent(name)}/sessions/${encodeURIComponent(activeSessionId)}/stream`
+        const url = new URL(route, wsOrigin)
+        url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+        url.searchParams.set("take_lease", "true")
+        url.searchParams.set("ticket", ticket)
+        const ws = new WebSocket(url)
         socket.current = ws
         ws.binaryType = "arraybuffer"
         ws.onopen = () => {
           setStatus("connected")
           terminal.focus()
-          fitTerminal(fit)
+          fit.fit()
           sendResize()
         }
         ws.onmessage = (event: MessageEvent<ArrayBuffer>) => {
           if (!(event.data instanceof ArrayBuffer)) return
-          const bytes = new Uint8Array(event.data)
-          if (bytes.length < 1) return
-          if (bytes[0] === 1 || bytes[0] === 2)
-            terminal.write(bytes.subarray(1))
-          if (bytes[0] === 3) {
+          const frame = new Uint8Array(event.data)
+          if (frame.length < 1) return
+          if (frame[0] === 1 || frame[0] === 2)
+            terminal.write(frame.subarray(1))
+          if (frame[0] === 3) {
             try {
               const exit = JSON.parse(
-                new TextDecoder().decode(bytes.subarray(1))
+                new TextDecoder().decode(frame.subarray(1))
               ) as { exitCode?: number }
               toast.add({
                 title: `Shell exited with code ${exit.exitCode ?? "unknown"}`,
@@ -288,11 +245,10 @@ export function BrowserTerminal({
             type: "error",
           })
         ws.onclose = () => {
-          if (!disposed) {
+          if (!disposed)
             setStatus((current) =>
               current === "exited" ? current : "disconnected"
             )
-          }
         }
       } catch (error) {
         if (!disposed) {
@@ -326,7 +282,7 @@ export function BrowserTerminal({
     if (!terminal) return
     terminal.options.fontSize = fontSize
     terminal.options.fontFamily = terminalFonts[font]
-    if (fitRef.current) fitTerminal(fitRef.current)
+    fitRef.current?.fit()
   }, [font, fontSize])
 
   useEffect(() => {
@@ -350,18 +306,21 @@ export function BrowserTerminal({
   }
 
   useEffect(() => {
-    const element = host.current
-    const terminal = terminalRef.current
-    if (!element || !terminal) return
-    const background = cssColor(element, "--background")
-    const foreground = cssColor(element, "--foreground")
-    terminal.options.theme = { background, foreground, cursor: foreground }
-    terminal.element
+    if (!host.current || !terminalRef.current) return
+    const styles = getComputedStyle(host.current)
+    const background = styles.getPropertyValue("--background").trim()
+    const foreground = styles.getPropertyValue("--foreground").trim()
+    terminalRef.current.options.theme = {
+      background,
+      foreground,
+      cursor: foreground,
+    }
+    terminalRef.current.element
       ?.querySelector<HTMLElement>(".xterm-viewport")
       ?.style.setProperty("background-color", background, "important")
   }, [resolvedTheme])
 
-  if (!enabled) {
+  if (!enabled)
     return (
       <Empty>
         <EmptyHeader>
@@ -372,9 +331,8 @@ export function BrowserTerminal({
         </EmptyHeader>
       </Empty>
     )
-  }
 
-  if (!sessionId) {
+  if (!sessionId)
     return (
       <div className="flex min-h-0 flex-1 items-start justify-center pt-8">
         <Card className="w-full max-w-lg">
@@ -388,7 +346,12 @@ export function BrowserTerminal({
             <Field>
               <FieldLabel htmlFor="terminal-shell">Shell</FieldLabel>
               <Select
-                items={shells}
+                items={{
+                  "/bin/sh": "sh",
+                  "/bin/bash": "bash",
+                  "/bin/ash": "ash",
+                  "/bin/zsh": "zsh",
+                }}
                 value={command}
                 onValueChange={(value) => {
                   if (value) setCommand(value)
@@ -399,11 +362,10 @@ export function BrowserTerminal({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {shells.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="/bin/sh">sh</SelectItem>
+                    <SelectItem value="/bin/bash">bash</SelectItem>
+                    <SelectItem value="/bin/ash">ash</SelectItem>
+                    <SelectItem value="/bin/zsh">zsh</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -420,15 +382,11 @@ export function BrowserTerminal({
         </Card>
       </div>
     )
-  }
 
   return (
     <div
       ref={frame}
-      className={cn(
-        "flex min-h-0 flex-1 flex-col",
-        fullscreen && "bg-background p-3"
-      )}
+      className={`flex min-h-0 flex-1 flex-col ${fullscreen ? "bg-background p-3" : ""}`}
     >
       <Card className="flex min-h-0 flex-1 flex-col">
         <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
@@ -462,10 +420,15 @@ export function BrowserTerminal({
                   <Field>
                     <FieldLabel htmlFor="terminal-font">Font family</FieldLabel>
                     <Select
-                      items={fontItems}
                       value={font}
                       onValueChange={(value) => {
-                        if (isTerminalFont(value)) setFont(value)
+                        if (
+                          value === "system" ||
+                          value === "cascadia" ||
+                          value === "menlo" ||
+                          value === "courier"
+                        )
+                          setFont(value)
                       }}
                     >
                       <SelectTrigger
@@ -480,15 +443,26 @@ export function BrowserTerminal({
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        {fontItems.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            <span
-                              style={{ fontFamily: terminalFonts[item.value] }}
-                            >
-                              {item.label}
-                            </span>
-                          </SelectItem>
-                        ))}
+                        <SelectItem value="system">
+                          <span style={{ fontFamily: terminalFonts.system }}>
+                            {terminalFontLabels.system}
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="cascadia">
+                          <span style={{ fontFamily: terminalFonts.cascadia }}>
+                            {terminalFontLabels.cascadia}
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="menlo">
+                          <span style={{ fontFamily: terminalFonts.menlo }}>
+                            {terminalFontLabels.menlo}
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="courier">
+                          <span style={{ fontFamily: terminalFonts.courier }}>
+                            {terminalFontLabels.courier}
+                          </span>
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </Field>
@@ -568,10 +542,7 @@ export function BrowserTerminal({
           <div
             ref={host}
             aria-label={`Terminal for ${name}`}
-            className={cn(
-              hostClassName,
-              "w-full min-w-0 overflow-hidden bg-background font-mono"
-            )}
+            className={`${hostClassName} w-full min-w-0 overflow-hidden bg-background font-mono`}
           />
         </CardContent>
       </Card>

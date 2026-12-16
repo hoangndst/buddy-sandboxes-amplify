@@ -206,7 +206,7 @@ export function HarnessesConsole({ harnesses }: { harnesses: Harness[] }) {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-medium tracking-tight">Runtimes</h1>
         <Button size="sm" onClick={openCreate}>
-          <PlusIcon data-icon="inline-start" />
+          <PlusIcon data-icon="inline-start" aria-hidden="true" />
           Add runtime
         </Button>
       </header>
@@ -236,10 +236,10 @@ export function HarnessesConsole({ harnesses }: { harnesses: Harness[] }) {
               {harnesses.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>
-                    <span className="inline-flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                       <HarnessIcon id={item.id} />
                       <span>{harnessLabel(item)}</span>
-                    </span>
+                    </div>
                   </TableCell>
                   <TableCell>{item.builtin ? "Built-in" : "Custom"}</TableCell>
                   <TableCell className="max-w-80 truncate text-muted-foreground">
