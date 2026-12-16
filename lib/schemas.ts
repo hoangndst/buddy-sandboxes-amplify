@@ -1,0 +1,201 @@
+import { z } from "zod"
+
+const text = z.string().optional()
+const count = z.number().optional()
+
+export const sandboxSchema = z.object({
+  name: z.string(),
+  phase: text,
+  image: text,
+  namespace: text,
+  createdAt: text,
+  failureReason: text,
+  failureMessage: text,
+  podName: text,
+  suspensionPhase: text,
+  suspend: z.boolean().optional(),
+  runtimeClassName: text,
+})
+
+export const sandboxListSchema = z.object({
+  items: z.array(sandboxSchema).nullish(),
+  total: count,
+})
+
+export const overviewSchema = z.object({
+  namespace: z.string(),
+  sandboxesTotal: z.number(),
+  sandboxesRunning: z.number(),
+  tasksTotal: z.number(),
+  tasksActive: z.number(),
+  agentsTotal: z.number(),
+  credentialsTotal: z.number(),
+  recentSandboxes: z.array(sandboxSchema).nullish(),
+})
+
+export const taskSchema = z.object({
+  id: z.string(),
+  prompt: z.string(),
+  status: z.string(),
+  namespace: text,
+  agentName: text,
+  agentId: text,
+  workspaceName: text,
+  targetBranch: text,
+  createdAt: text,
+  updatedAt: text,
+  errorMessage: text,
+})
+
+export const taskListSchema = z.object({
+  tasks: z.array(taskSchema).nullish(),
+})
+
+export const executionSchema = z.object({
+  id: z.string(),
+  status: text,
+  attemptNumber: count,
+  sandboxName: text,
+  exitCode: count,
+  errorMessage: text,
+  diffStat: text,
+  createdAt: text,
+  response: text,
+})
+
+export const executionListSchema = z.object({
+  executions: z.array(executionSchema).nullish(),
+})
+
+export const agentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  harnessId: z.string(),
+  enabled: z.boolean(),
+  modelName: z.string(),
+  description: text,
+  credentialName: text,
+})
+
+export const agentListSchema = z.object({
+  agents: z.array(agentSchema).nullish(),
+})
+
+export const threadSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: z.string(),
+  workspaceName: z.string(),
+  namespace: z.string(),
+  agentName: text,
+  warmState: text,
+  updatedAt: text,
+})
+
+export const threadListSchema = z.object({
+  threads: z.array(threadSchema).nullish(),
+  total: z.number(),
+})
+
+export const threadDetailSchema = z.object({
+  thread: threadSchema,
+  turns: z.array(z.record(z.string(), z.unknown())).nullish(),
+})
+
+export const credentialSchema = z.object({
+  id: z.string(),
+  service: z.string(),
+  scope: z.string(),
+  name: text,
+  defaultModel: text,
+  namespace: text,
+  updatedAt: text,
+})
+
+export const credentialListSchema = z.object({
+  items: z.array(credentialSchema).nullish(),
+})
+
+export const namespaceSchema = z.object({
+  name: z.string(),
+  role: z.string(),
+  displayName: text,
+  isDefault: z.boolean(),
+  memberCount: count,
+})
+
+export const namespaceListSchema = z.object({
+  items: z.array(namespaceSchema).nullish(),
+})
+
+export const tokenSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  lastUsedAt: z.string().nullish(),
+  current: z.boolean(),
+  clientLabel: text,
+})
+
+export const tokenListSchema = z.array(tokenSchema).nullish()
+
+export const whoamiSchema = z.object({
+  user: z.string(),
+  namespace: z.string(),
+  role: text,
+  authMode: text,
+  email: text,
+})
+
+export const sessionIssuedSchema = z.object({
+  token: z.string().min(1),
+  absoluteExpiresAt: z.string(),
+})
+
+export const fileEntrySchema = z.object({
+  name: z.string(),
+  path: z.string(),
+  type: z.string(),
+  size: z.number(),
+  mode: z.string(),
+  modTime: z.string(),
+})
+
+export const fileListSchema = z.object({
+  path: z.string(),
+  entries: z.array(fileEntrySchema).nullish(),
+})
+
+export const userSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  namespace: z.string(),
+  role: z.string(),
+  disabled: z.boolean(),
+  displayName: text,
+})
+
+export const userListSchema = z.object({
+  items: z.array(userSchema).nullish(),
+})
+
+export const harnessSchema = z.object({
+  id: z.string(),
+  name: text,
+  image: text,
+  enabled: z.boolean().optional(),
+  builtin: z.boolean().optional(),
+  provider: text,
+})
+
+export const harnessListSchema = z.object({
+  items: z.array(harnessSchema).nullish(),
+})
+
+export const settingsSchema = z.object({
+  defaultMaxOwnedNamespaces: z.number(),
+  provisioningEnabled: z.boolean(),
+  provisioningTenantLimit: z.number(),
+  provisioningConcurrentLimit: z.number(),
+})
