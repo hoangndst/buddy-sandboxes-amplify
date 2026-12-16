@@ -218,7 +218,7 @@ export function ConsoleFrame({
                 render={<Link href="/" aria-label="Buddy Sandboxes home" />}
               >
                 <Image
-                  src="/buddy.svg"
+                  src="/assets/buddy.svg"
                   width={32}
                   height={32}
                   alt=""

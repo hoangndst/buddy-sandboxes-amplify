@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { isPublicAssetPath } from "./lib/public-path"
+
 export function proxy(request: NextRequest) {
+  if (isPublicAssetPath(request.nextUrl.pathname)) {
+    return NextResponse.next()
+  }
   const hasSession =
     request.cookies.has("buddy_session") ||
     request.cookies.has("__Host-buddy_session")
@@ -14,6 +19,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|login|api/auth|.*\\.(?:svg|png|ico|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|login|api/auth|assets/).*)",
   ],
 }

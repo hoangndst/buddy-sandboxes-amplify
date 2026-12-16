@@ -29,7 +29,7 @@ export default function LoginPage() {
           <CardHeader>
             <div className="flex items-center gap-3">
               <Image
-                src="/buddy.svg"
+                src="/assets/buddy.svg"
                 width={36}
                 height={36}
                 alt=""

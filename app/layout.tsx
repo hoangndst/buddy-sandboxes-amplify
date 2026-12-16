@@ -11,11 +11,19 @@ export const metadata: Metadata = {
   description: "Operate isolated agent sandboxes.",
   icons: {
     icon: [
-      { url: "/buddy-favicon.svg", type: "image/svg+xml" },
-      { url: "/buddy-favicon-32.png", type: "image/png", sizes: "32x32" },
-      { url: "/buddy-favicon-512.png", type: "image/png", sizes: "512x512" },
+      { url: "/assets/buddy-favicon.svg", type: "image/svg+xml" },
+      {
+        url: "/assets/buddy-favicon-32.png",
+        type: "image/png",
+        sizes: "32x32",
+      },
+      {
+        url: "/assets/buddy-favicon-512.png",
+        type: "image/png",
+        sizes: "512x512",
+      },
     ],
-    apple: "/buddy-favicon-180.png",
+    apple: "/assets/buddy-favicon-180.png",
   },
 }
 

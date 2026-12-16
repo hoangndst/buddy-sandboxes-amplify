@@ -98,13 +98,13 @@ export default async function CredentialsPage() {
 function ServiceMark({ service }: { service: string }) {
   const src =
     service === "openai"
-      ? "/openai.svg"
+      ? "/assets/openai.svg"
       : service === "anthropic"
-        ? "/claude.svg"
+        ? "/assets/claude.svg"
         : service === "github"
-          ? "/github.svg"
+          ? "/assets/github.svg"
           : service === "codex"
-            ? "/codex.svg"
+            ? "/assets/codex.svg"
             : null
   if (!src) return null
   return <Image src={src} alt="" width={16} height={16} unoptimized />
