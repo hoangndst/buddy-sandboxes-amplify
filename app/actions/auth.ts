@@ -68,6 +68,8 @@ export async function signIn(
   session.expiresAt = Date.parse(issued.data.absoluteExpiresAt)
   session.user = identity.data.user
   session.namespace = identity.data.namespace
+  session.activeNamespace =
+    identity.data.activeNamespace || identity.data.namespace
   session.role = identity.data.role
   await session.save()
   redirect("/")

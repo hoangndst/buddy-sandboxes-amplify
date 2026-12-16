@@ -1,9 +1,11 @@
 import Link from "next/link"
-import { CubeIcon } from "@phosphor-icons/react/ssr"
+import { CubeIcon, PlusIcon } from "@phosphor-icons/react/ssr"
 
+import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   Empty,
   EmptyDescription,
@@ -34,19 +36,49 @@ export default async function SandboxesPage() {
     )
   }
   const items = result.data.items ?? []
+  const running = items.filter(
+    (item) => item.phase?.toLowerCase() === "running"
+  ).length
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="grid gap-1">
-          <h1 className="text-2xl font-medium tracking-tight">Sandboxes</h1>
-          <p className="text-sm text-muted-foreground">
-            {result.data.total ?? items.length} in this namespace
-          </p>
-        </div>
-        <Button nativeButton={false} render={<Link href="/sandboxes/new" />}>
-          New sandbox
-        </Button>
-      </header>
+    <div>
+      <PageIntro
+        title="Sandboxes"
+        description="Isolated environments for building, testing, and running agent work."
+        action={
+          <Button nativeButton={false} render={<Link href="/sandboxes/new" />}>
+            <PlusIcon data-icon="inline-start" />
+            New sandbox
+          </Button>
+        }
+      />
+      <section
+        className="mb-8 grid gap-4 sm:grid-cols-3"
+        aria-label="Sandbox totals"
+      >
+        {[
+          [
+            "Total environments",
+            result.data.total ?? items.length,
+            "Visible in this namespace",
+          ],
+          ["Running", running, "Currently ready"],
+          [
+            "Other states",
+            Math.max(0, items.length - running),
+            "Pending, suspended, or stopped",
+          ],
+        ].map(([label, value, note]) => (
+          <Card key={label}>
+            <CardContent className="grid gap-2">
+              <span className="text-sm text-muted-foreground">{label}</span>
+              <strong className="font-mono text-2xl font-normal tabular-nums">
+                {value}
+              </strong>
+              <span className="text-xs text-muted-foreground">{note}</span>
+            </CardContent>
+          </Card>
+        ))}
+      </section>
       {items.length === 0 ? (
         <Empty>
           <EmptyHeader>

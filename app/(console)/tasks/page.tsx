@@ -1,6 +1,7 @@
 import Link from "next/link"
-import { ListChecksIcon } from "@phosphor-icons/react/ssr"
+import { ListChecksIcon, PlusIcon } from "@phosphor-icons/react/ssr"
 
+import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -36,12 +37,16 @@ export default async function TasksPage() {
   const tasks = result.data.tasks ?? []
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <h1 className="text-2xl font-medium tracking-tight">Tasks</h1>
-        <Button nativeButton={false} render={<Link href="/tasks/new" />}>
-          New task
-        </Button>
-      </header>
+      <PageIntro
+        title="Tasks"
+        description="Submit agent work, follow its execution attempts, and cancel work that is no longer needed."
+        action={
+          <Button nativeButton={false} render={<Link href="/tasks/new" />}>
+            <PlusIcon data-icon="inline-start" />
+            New task
+          </Button>
+        }
+      />
       {tasks.length === 0 ? (
         <Empty>
           <EmptyHeader>

@@ -3,6 +3,7 @@ import "server-only"
 import { redirect } from "next/navigation"
 import type { z } from "zod"
 
+import { namespaceHeader } from "@/lib/namespace"
 import { buddyOrigin, getSession } from "@/lib/session"
 
 export class BuddyError extends Error {
@@ -23,6 +24,10 @@ export async function buddy(
     redirect("/login")
   }
   const headers = new Headers(init?.headers)
+  const namespace = namespaceHeader(session.activeNamespace, session.namespace)
+  if (namespace && !headers.has("X-Buddy-Namespace")) {
+    headers.set("X-Buddy-Namespace", namespace)
+  }
   headers.set("Authorization", `Bearer ${session.token}`)
   headers.set("Accept", "application/json, text/plain")
   if (init?.body && !headers.has("Content-Type")) {

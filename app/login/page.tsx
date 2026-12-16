@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { useActionState } from "react"
 
 import { signIn } from "@/app/actions/auth"
@@ -13,58 +14,62 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 
 export default function LoginPage() {
   const [state, action] = useActionState(signIn, null)
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6">
-      <div className="flex w-full max-w-md justify-end">
+    <main className="relative flex min-h-svh w-full items-center justify-center p-6 md:p-10">
+      <div className="absolute top-4 right-4">
         <ThemeMenu />
       </div>
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>
-            <h1>Sign in to Buddy</h1>
-          </CardTitle>
-          <CardDescription>
-            Paste an API token. The app exchanges it for a browser session and
-            does not keep the token.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form action={action}>
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="token">API token</FieldLabel>
-                <Input
-                  id="token"
-                  name="token"
-                  type="password"
-                  autoComplete="off"
-                  required
-                />
-                <FieldDescription>
-                  Create the token with the Buddy CLI. It stays on the server
-                  for one request.
-                </FieldDescription>
-              </Field>
-              {state?.error ? (
-                <Alert variant="destructive">
-                  <AlertDescription>{state.error}</AlertDescription>
-                </Alert>
-              ) : null}
-              <SubmitButton>Sign in</SubmitButton>
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
+      <section className="w-full max-w-sm" aria-labelledby="login-title">
+        <Card className="w-full">
+          <CardHeader>
+            <div className="flex items-center gap-3">
+              <Image
+                src="/assets/buddy.svg"
+                width={36}
+                height={36}
+                alt=""
+                aria-hidden="true"
+                unoptimized
+              />
+              <span className="font-medium">Buddy Sandboxes</span>
+            </div>
+            <CardTitle>
+              <h1 id="login-title" className="mt-4">
+                Sign in
+              </h1>
+            </CardTitle>
+            <CardDescription>Enter your Buddy API token.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form action={action}>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="token">API token</FieldLabel>
+                  <Input
+                    id="token"
+                    name="token"
+                    type="password"
+                    autoComplete="off"
+                    required
+                    placeholder="bbt_…"
+                  />
+                </Field>
+                {state?.error ? (
+                  <Alert variant="destructive">
+                    <AlertDescription>{state.error}</AlertDescription>
+                  </Alert>
+                ) : null}
+                <SubmitButton className="w-full">Sign in</SubmitButton>
+              </FieldGroup>
+            </form>
+          </CardContent>
+        </Card>
+      </section>
     </main>
   )
 }

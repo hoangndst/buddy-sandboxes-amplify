@@ -1,4 +1,5 @@
 import { revokeToken } from "@/app/actions/resources"
+import { PageIntro } from "@/components/page-intro"
 import { SubmitButton } from "@/components/submit-button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -31,13 +32,10 @@ export default async function TokensPage() {
   const tokens = result.data ?? []
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-medium tracking-tight">Tokens</h1>
-        <p className="text-sm text-muted-foreground">
-          Sessions and API tokens for this user. Secret values are never
-          returned.
-        </p>
-      </div>
+      <PageIntro
+        title="Tokens and sessions"
+        description="Review API tokens and browser sessions. Revoke credentials you no longer use. Secret values are never returned."
+      />
       {tokens.length === 0 ? (
         <Empty>
           <EmptyHeader>
