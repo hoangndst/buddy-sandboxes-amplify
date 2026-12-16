@@ -21,11 +21,7 @@ import {
 } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxListSchema } from "@/lib/schemas"
-import {
-  sandboxDisplayStatus,
-  sandboxIsSleeping,
-  sandboxThreadId,
-} from "@/lib/sandbox-status"
+import { sandboxDisplayStatus, sandboxThreadId } from "@/lib/sandbox-status"
 
 function formatSandboxCredential(sandbox: {
   credentialName?: string
@@ -89,7 +85,6 @@ export default async function SandboxesPage() {
               <TableBody>
                 {items.map((item) => {
                   const status = sandboxDisplayStatus(item)
-                  const sleeping = sandboxIsSleeping(item)
                   const threadId = sandboxThreadId(item.labels)
                   return (
                     <TableRow key={item.name}>
@@ -118,14 +113,7 @@ export default async function SandboxesPage() {
                         {formatSandboxCredential(item)}
                       </TableCell>
                       <TableCell>
-                        <div className="flex flex-col items-start gap-1">
-                          <StatusBadge status={status} />
-                          {sleeping ? (
-                            <span className="text-xs text-muted-foreground">
-                              Pod: none
-                            </span>
-                          ) : null}
-                        </div>
+                        <StatusBadge status={status} />
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {item.namespace || "-"}

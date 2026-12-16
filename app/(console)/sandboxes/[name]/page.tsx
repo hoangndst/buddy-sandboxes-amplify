@@ -272,12 +272,7 @@ export default async function SandboxPage({
             Sandbox environment
           </p>
         </div>
-        <div className="flex flex-col items-start gap-1 sm:items-end">
-          <StatusBadge status={displayStatus} />
-          {sleeping ? (
-            <span className="text-xs text-muted-foreground">Pod: none</span>
-          ) : null}
-        </div>
+        <StatusBadge status={displayStatus} />
       </header>
       <Suspense>
         <SandboxDetail
