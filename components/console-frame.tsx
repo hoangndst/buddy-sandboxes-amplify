@@ -20,6 +20,7 @@ import {
 } from "@phosphor-icons/react"
 
 import { signOut } from "@/app/actions/auth"
+import { RouteBreadcrumb } from "@/components/route-breadcrumb"
 import {
   NamespaceSwitcher,
   type NamespaceItem,
@@ -37,6 +38,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Separator } from "@/components/ui/separator"
 import {
   Sidebar,
   SidebarContent,
@@ -284,8 +286,15 @@ export function ConsoleFrame({
         >
           Skip to content
         </Button>
-        <header className="flex h-16 shrink-0 items-center gap-3 px-4">
-          <SidebarTrigger />
+        <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
+          <div className="flex min-w-0 items-center gap-2 px-4">
+            <SidebarTrigger className="-ml-1" />
+            <Separator
+              orientation="vertical"
+              className="mr-2 data-vertical:h-4 data-vertical:self-auto"
+            />
+            <RouteBreadcrumb />
+          </div>
         </header>
         <main
           id="main-content"

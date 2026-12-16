@@ -3,6 +3,7 @@
 import { useFormStatus } from "react-dom"
 
 import { Button } from "@/components/ui/button"
+import { cn } from "cn"
 import { Spinner } from "@/components/ui/spinner"
 
 export function SubmitButton({
@@ -20,7 +21,7 @@ export function SubmitButton({
       type="submit"
       variant={variant}
       disabled={pending}
-      className={className}
+      className={cn("self-start", className)}
     >
       {pending ? <Spinner data-icon="inline-start" /> : null}
       {children}

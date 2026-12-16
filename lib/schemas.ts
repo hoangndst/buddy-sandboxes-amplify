@@ -9,12 +9,36 @@ export const sandboxSchema = z.object({
   image: text,
   namespace: text,
   createdAt: text,
+  startTime: text,
   failureReason: text,
   failureMessage: text,
   podName: text,
   suspensionPhase: text,
   suspend: z.boolean().optional(),
   runtimeClassName: text,
+  credentialName: text,
+  credentialService: text,
+  workspace: z
+    .object({
+      ephemeral: z.boolean().optional(),
+      mountPath: text,
+      git: z
+        .object({
+          url: text,
+          revision: text,
+        })
+        .optional(),
+    })
+    .optional(),
+  network: z
+    .object({
+      allowInternetWeb: z.boolean().optional(),
+      allowDNS: z.boolean().optional(),
+      blockClusterInternal: z.boolean().optional(),
+      blockMetadataService: z.boolean().optional(),
+    })
+    .optional(),
+  labels: z.record(z.string(), z.string()).optional(),
 })
 
 export const sandboxListSchema = z.object({
@@ -175,6 +199,19 @@ export const fileEntrySchema = z.object({
   size: z.number(),
   mode: z.string(),
   modTime: z.string(),
+})
+
+export const sessionSchema = z.object({
+  id: z.string(),
+  command: z.array(z.string()).nullish(),
+  state: text,
+  workingDir: text,
+  createdAt: text,
+  exitCode: count,
+})
+
+export const sessionListSchema = z.object({
+  sessions: z.array(sessionSchema).nullish(),
 })
 
 export const fileListSchema = z.object({
