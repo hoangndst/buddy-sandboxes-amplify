@@ -1,0 +1,7 @@
+.next
+.amplify
+node_modules
+bun.lock
+coverage
+playwright-report
+test-results

@@ -1,0 +1,270 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { redirect } from "next/navigation"
+import { z } from "zod"
+
+import { buddy, BuddyError } from "@/lib/buddy"
+import { resourceId, sandboxName } from "@/lib/names"
+
+function failure(error: unknown): { error: string } {
+  if (error instanceof BuddyError) return { error: error.message }
+  if (error instanceof z.ZodError)
+    return { error: error.issues[0]?.message ?? "Check the form" }
+  throw error
+}
+
+async function mutate(path: string, method: string, body?: unknown) {
+  await buddy(path, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
+export async function createSandbox(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const name = sandboxName.parse(formData.get("name"))
+    const image = z.string().trim().min(1).max(300).parse(formData.get("image"))
+    const gitRaw = String(formData.get("gitUrl") ?? "").trim()
+    const gitUrl = gitRaw ? z.string().url().parse(gitRaw) : undefined
+    const revision = String(formData.get("revision") ?? "").trim() || undefined
+    const maxDurationSeconds = z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(86400)
+      .optional()
+      .parse(String(formData.get("maxDurationSeconds") ?? "") || undefined)
+    await mutate("sandboxes", "POST", {
+      name,
+      image,
+      maxDurationSeconds,
+      workspace: {
+        ephemeral: formData.get("ephemeral") === "on",
+        ...(gitUrl ? { git: { url: gitUrl, revision } } : {}),
+      },
+      network: {
+        allowInternetWeb: formData.get("web") === "on",
+        allowDNS: true,
+        blockClusterInternal: true,
+        blockMetadataService: true,
+      },
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/sandboxes")
+  redirect("/sandboxes")
+}
+
+export async function sandboxAction(formData: FormData) {
+  const name = sandboxName.parse(formData.get("name"))
+  const action = z
+    .enum(["suspend", "resume", "delete"])
+    .parse(formData.get("action"))
+  if (action === "delete") {
+    await mutate(`sandboxes/${encodeURIComponent(name)}`, "DELETE")
+    revalidatePath("/sandboxes")
+    redirect("/sandboxes")
+  }
+  await mutate(`sandboxes/${encodeURIComponent(name)}/${action}`, "POST")
+  revalidatePath(`/sandboxes/${name}`)
+}
+
+export async function createTask(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const prompt = z
+      .string()
+      .trim()
+      .min(1)
+      .max(20000)
+      .parse(formData.get("prompt"))
+    const agentId = optionalId(formData.get("agentId"))
+    const workspaceName = optionalName(formData.get("workspaceName"))
+    const targetBranch = z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .parse(String(formData.get("targetBranch") ?? "") || undefined)
+    await mutate("tasks", "POST", {
+      prompt,
+      agentId,
+      workspaceName,
+      targetBranch,
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/tasks")
+  redirect("/tasks")
+}
+
+export async function cancelTask(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await mutate(`tasks/${encodeURIComponent(id)}/cancel`, "POST")
+  revalidatePath(`/tasks/${id}`)
+}
+
+export async function createAgent(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const name = z.string().trim().min(1).max(80).parse(formData.get("name"))
+    const harnessId = z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .parse(formData.get("harnessId"))
+    const modelName = z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .parse(String(formData.get("modelName") ?? "") || undefined)
+    const description = z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .parse(String(formData.get("description") ?? "") || undefined)
+    await mutate("agents", "POST", {
+      name,
+      harnessId,
+      modelName,
+      description,
+      enabled: true,
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/agents")
+  redirect("/agents")
+}
+
+export async function createThread(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const agentId = resourceId.parse(formData.get("agentId"))
+    const title = z
+      .string()
+      .trim()
+      .max(160)
+      .optional()
+      .parse(String(formData.get("title") ?? "") || undefined)
+    const workspaceName = optionalName(formData.get("workspaceName"))
+    await mutate("threads", "POST", { agentId, title, workspaceName })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/threads")
+  redirect("/threads")
+}
+
+export async function saveCredential(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const service = z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .parse(formData.get("service"))
+    const value = z.string().min(1).max(8192).parse(formData.get("value"))
+    const name = z
+      .string()
+      .trim()
+      .max(80)
+      .optional()
+      .parse(String(formData.get("name") ?? "") || undefined)
+    const defaultModel = z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .parse(String(formData.get("defaultModel") ?? "") || undefined)
+    await mutate(`credentials/${encodeURIComponent(service)}`, "PUT", {
+      value,
+      name,
+      defaultModel,
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/credentials")
+  redirect("/credentials")
+}
+
+export async function deleteCredential(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await buddy(`credentials?id=${encodeURIComponent(id)}`, { method: "DELETE" })
+  revalidatePath("/credentials")
+}
+
+export async function saveGitCredential(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const repository = z.string().trim().url().parse(formData.get("repository"))
+    const value = z.string().min(1).max(8192).parse(formData.get("value"))
+    await buddy(
+      `git-credentials?repository=${encodeURIComponent(repository)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ value }),
+      }
+    )
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/credentials")
+  redirect("/credentials")
+}
+
+export async function createNamespace(
+  _state: { error: string } | null,
+  formData: FormData
+) {
+  try {
+    const displayName = z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .parse(formData.get("displayName"))
+    await mutate("namespaces", "POST", { displayName })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/namespaces")
+  redirect("/namespaces")
+}
+
+export async function revokeToken(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await mutate(`auth/tokens/${encodeURIComponent(id)}`, "DELETE")
+  revalidatePath("/tokens")
+}
+
+function optionalId(value: FormDataEntryValue | null) {
+  const text = String(value ?? "").trim()
+  return text ? resourceId.parse(text) : undefined
+}
+
+function optionalName(value: FormDataEntryValue | null) {
+  const text = String(value ?? "").trim()
+  return text ? sandboxName.parse(text) : undefined
+}
