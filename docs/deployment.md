@@ -4,7 +4,7 @@ A pull request from this repo gets an Amplify preview URL on the pull request. G
 
 `main` is production. Changes go through a pull request. Amplify builds that pull request on `preview` and comments the URL. Closing or merging the pull request removes the URL.
 
-Production push deploys are off until you approve them. Until then, merging to `main` only updates git.
+A merge to `main` deploys production.
 
 Fork pull requests are not built. A fork would run with this app's environment role.
 
@@ -18,7 +18,7 @@ On pull requests and on pushes to `main`, Actions runs:
 - gitleaks on the git history
 - `bun run build`, then Playwright on desktop and a phone width, with an axe check on `/login`
 
-Amplify `preview` builds pull requests only. Push deploys on `preview` are off, so a pull request commit is built once. `production` does not build pull requests. It also does not build pushes to `main` until you turn that on.
+Amplify `preview` builds pull requests only. Push deploys on `preview` are off, so a pull request commit is built once. `production` builds pushes to `main` and does not build pull requests.
 
 ## Secrets
 
@@ -49,7 +49,7 @@ aws amplifygen3 env edit \
   --deploy-on-fork-pull-request disable
 ```
 
-When you want a merge to `main` to deploy production:
+Production already builds pushes to `main`:
 
 ```sh
 aws amplifygen3 env edit \
