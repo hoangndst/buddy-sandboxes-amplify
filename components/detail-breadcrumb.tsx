@@ -3,6 +3,7 @@
 import Link from "next/link"
 
 import { BreadcrumbOverride } from "@/components/breadcrumb-override"
+import { StatusBadge } from "@/components/status-badge"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -32,11 +33,17 @@ export function TaskDetailBreadcrumb({ label }: { label: string }) {
   )
 }
 
-export function ThreadDetailBreadcrumb({ label }: { label: string }) {
+export function ThreadDetailBreadcrumb({
+  label,
+  status,
+}: {
+  label: string
+  status?: string | null
+}) {
   return (
     <BreadcrumbOverride>
       <Breadcrumb className="min-w-0">
-        <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+        <BreadcrumbList className="flex-nowrap items-center whitespace-nowrap">
           <BreadcrumbItem>
             <BreadcrumbLink render={<Link href="/threads" />}>
               Threads
@@ -46,6 +53,11 @@ export function ThreadDetailBreadcrumb({ label }: { label: string }) {
           <BreadcrumbItem className="min-w-0 flex-1">
             <BreadcrumbPage className="truncate">{label}</BreadcrumbPage>
           </BreadcrumbItem>
+          {status ? (
+            <BreadcrumbItem className="shrink-0">
+              <StatusBadge status={status} />
+            </BreadcrumbItem>
+          ) : null}
         </BreadcrumbList>
       </Breadcrumb>
     </BreadcrumbOverride>
