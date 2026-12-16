@@ -82,22 +82,26 @@ export default async function ThreadPage({
         </Empty>
       ) : null}
       {items.map((turn, index) => (
-        <Card key={String(turn.id ?? index)}>
+        <Card key={turn.taskId}>
           <CardHeader>
-            <CardTitle>Turn {index + 1}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              Turn {index + 1}
+              <Badge variant={statusVariant(turn.status)}>{turn.status}</Badge>
+            </CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-2 text-sm">
-            {Object.entries(turn)
-              .filter(
-                (entry): entry is [string, string] =>
-                  typeof entry[1] === "string" && entry[1].length > 0
-              )
-              .map(([key, value]) => (
-                <p key={key} className="whitespace-pre-wrap">
-                  <span className="text-muted-foreground">{key}. </span>
-                  {value}
-                </p>
-              ))}
+          <CardContent className="grid gap-4 text-sm">
+            <p className="whitespace-pre-wrap">{turn.prompt}</p>
+            {turn.response ? (
+              <p className="whitespace-pre-wrap text-muted-foreground">
+                {turn.response}
+              </p>
+            ) : null}
+            <Link
+              className="w-fit font-medium underline-offset-4 hover:underline"
+              href={`/tasks/${encodeURIComponent(turn.taskId)}`}
+            >
+              Open task
+            </Link>
           </CardContent>
         </Card>
       ))}

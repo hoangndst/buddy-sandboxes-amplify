@@ -1,6 +1,5 @@
 "use client"
 
-import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
@@ -9,6 +8,7 @@ import {
   ChatsCircleIcon,
   CubeIcon,
   DesktopIcon,
+  GearIcon,
   HouseIcon,
   KeyIcon,
   ListChecksIcon,
@@ -17,10 +17,13 @@ import {
   SlidersHorizontalIcon,
   SquaresFourIcon,
   SunIcon,
-  UsersThreeIcon,
 } from "@phosphor-icons/react"
 
 import { signOut } from "@/app/actions/auth"
+import {
+  NamespaceSwitcher,
+  type NamespaceItem,
+} from "@/components/namespace-switcher"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -44,6 +47,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarRail,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -51,14 +55,17 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 
-const platform = [
+const workspace = [
   { href: "/", label: "Overview", icon: HouseIcon },
   { href: "/sandboxes", label: "Sandboxes", icon: CubeIcon },
   { href: "/tasks", label: "Tasks", icon: ListChecksIcon },
   { href: "/threads", label: "Threads", icon: ChatsCircleIcon },
-  { href: "/agents", label: "Agents", icon: SlidersHorizontalIcon },
   { href: "/credentials", label: "Credentials", icon: KeyIcon },
-  { href: "/namespaces", label: "Namespaces", icon: UsersThreeIcon },
+  { href: "/agents", label: "Agents", icon: SlidersHorizontalIcon },
+]
+
+const namespaceNav = [
+  { href: "/namespaces", label: "Settings", icon: GearIcon },
 ]
 
 function active(pathname: string, href: string) {
@@ -187,17 +194,28 @@ function UserMenu({
 export function ConsoleFrame({
   user,
   namespace,
+  namespaceLabel,
+  namespaceRole,
+  namespaces,
+  ownedCount,
+  maxOwned,
   role,
   children,
 }: {
   user: string
   namespace: string
+  namespaceLabel: string
+  namespaceRole?: string
+  namespaces: NamespaceItem[]
+  ownedCount?: number
+  maxOwned?: number
   role?: string
   children: React.ReactNode
 }) {
   const pathname = usePathname()
   const groups = [
-    { label: "Platform", items: platform },
+    { label: "Workspace", items: workspace },
+    { label: "Namespace", items: namespaceNav },
     ...(role === "admin"
       ? [
           {
@@ -209,27 +227,16 @@ export function ConsoleFrame({
   ]
   return (
     <SidebarProvider>
-      <Sidebar variant="inset">
+      <Sidebar variant="inset" collapsible="icon">
         <SidebarHeader>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                size="lg"
-                render={<Link href="/" aria-label="Buddy Sandboxes home" />}
-              >
-                <Image
-                  src="/assets/buddy.svg"
-                  width={32}
-                  height={32}
-                  alt=""
-                  aria-hidden="true"
-                  unoptimized
-                  className="shrink-0 object-contain"
-                />
-                <span className="text-sm font-medium">Buddy Sandboxes</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
+          <NamespaceSwitcher
+            activeNamespace={namespace}
+            label={namespaceLabel}
+            activeRole={namespaceRole}
+            items={namespaces}
+            ownedCount={ownedCount}
+            maxOwned={maxOwned}
+          />
         </SidebarHeader>
         <SidebarContent>
           {groups.map((group) => (
@@ -263,8 +270,9 @@ export function ConsoleFrame({
           ))}
         </SidebarContent>
         <SidebarFooter>
-          <UserMenu user={user} namespace={namespace} role={role} />
+          <UserMenu user={user} namespace={namespaceLabel} role={role} />
         </SidebarFooter>
+        <SidebarRail />
       </Sidebar>
       <SidebarInset>
         <Button
