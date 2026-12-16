@@ -258,7 +258,12 @@ export function ThreadChat({
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="flex w-full shrink-0 items-center justify-between gap-3 border-b pb-3">
+        <div
+          className={cn(
+            chatColumn,
+            "flex shrink-0 items-center justify-between gap-3 border-b pb-3"
+          )}
+        >
           <div className="min-w-0 flex-1">{header}</div>
           <Sheet>
             <SheetTrigger
