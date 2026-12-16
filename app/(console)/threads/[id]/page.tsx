@@ -2,22 +2,24 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeftIcon } from "@phosphor-icons/react/ssr"
 
+import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
+import {
+  ThreadComposer,
+  ThreadControls,
+  ThreadTitle,
+} from "@/components/thread-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
+import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
-import {
-  ThreadComposer,
-  ThreadControls,
-  ThreadRename,
-} from "@/components/thread-panel"
 import { buddyParsed, load } from "@/lib/buddy"
 import { resourceId } from "@/lib/names"
 import { threadDetailSchema } from "@/lib/schemas"
@@ -69,21 +71,17 @@ export default async function ThreadPage({
   ].filter((entry): entry is [string, string] => Boolean(entry[1]))
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-6">
-        <div className="flex min-w-0 flex-col gap-3">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={thread.status} />
+            <span className="text-sm text-muted-foreground">
+              {thread.agentName || "No agent"}
+              {thread.workspaceName ? ` · ${thread.workspaceName}` : ""}
+            </span>
           </div>
-          <div className="flex min-w-0 flex-col gap-2">
-            <h1 className="text-3xl font-medium tracking-tight break-words">
-              {displayTitle}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {thread.agentName || "No agent"} ·{" "}
-              {thread.workspaceName || "No workspace"}
-            </p>
-          </div>
+          <ThreadTitle threadId={thread.id} title={thread.title || ""} />
         </div>
         <div className="flex flex-wrap gap-2">
           <ThreadControls
@@ -101,96 +99,94 @@ export default async function ThreadPage({
           </Button>
         </div>
       </header>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="flex min-w-0 flex-col gap-8">
-          <section aria-labelledby="thread-rename-heading">
-            <h2
-              id="thread-rename-heading"
-              className="mb-4 text-base font-medium"
-            >
-              Title
-            </h2>
-            <ThreadRename threadId={thread.id} title={thread.title} />
-          </section>
-          {archived ? null : (
-            <section aria-labelledby="thread-composer-heading">
-              <h2
-                id="thread-composer-heading"
-                className="mb-4 text-base font-medium"
-              >
-                Message
-              </h2>
-              <ThreadComposer threadId={thread.id} />
-            </section>
-          )}
-          <section aria-labelledby="thread-turns-heading">
-            <h2
-              id="thread-turns-heading"
-              className="mb-4 text-base font-medium"
-            >
-              Turns
-            </h2>
+
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <section aria-label="Turns" className="flex flex-col gap-0">
             {items.length === 0 ? (
-              <Empty className="border-y">
+              <Empty className="border-y py-10">
                 <EmptyHeader>
                   <EmptyTitle>No turns yet</EmptyTitle>
                   <EmptyDescription>
                     {archived
                       ? "This archived thread has no recorded messages."
-                      : "Send a message to start the conversation."}
+                      : "Send a message below to start."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
-              <div className="flex flex-col gap-4">
-                {items.map((turn, index) => (
-                  <Card key={`${turn.taskId}-${index}`}>
-                    <CardHeader>
-                      <CardTitle className="flex flex-wrap items-center gap-2">
-                        Turn {index + 1}
-                        <StatusBadge status={turn.status} />
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4 text-sm">
-                      <p className="whitespace-pre-wrap">{turn.prompt}</p>
-                      {turn.response ? (
-                        <p className="whitespace-pre-wrap text-muted-foreground">
-                          {turn.response}
-                        </p>
-                      ) : null}
-                      <Button
-                        className="w-fit"
-                        nativeButton={false}
-                        variant="outline"
-                        size="sm"
-                        render={
-                          <Link
-                            href={`/tasks/${encodeURIComponent(turn.taskId)}`}
+              items.map((turn, index) => (
+                <article
+                  key={`${turn.taskId}-${index}`}
+                  className="flex flex-col gap-4 border-b py-6 first:pt-0"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-medium tracking-tight">
+                      Turn {index + 1}
+                    </h2>
+                    <StatusBadge status={turn.status} />
+                    <Button
+                      className="ml-auto"
+                      nativeButton={false}
+                      variant="ghost"
+                      size="sm"
+                      render={
+                        <Link
+                          href={`/tasks/${encodeURIComponent(turn.taskId)}`}
+                        />
+                      }
+                    >
+                      Open task
+                    </Button>
+                  </div>
+                  <div className="flex flex-col gap-4">
+                    <div className="min-w-0">
+                      <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                        You
+                      </p>
+                      <MarkdownContent
+                        content={turn.prompt}
+                        className="mx-0 max-w-none"
+                      />
+                    </div>
+                    {turn.response ? (
+                      <>
+                        <Separator />
+                        <div className="min-w-0">
+                          <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                            Assistant
+                          </p>
+                          <MarkdownContent
+                            content={turn.response}
+                            className="mx-0 max-w-none"
                           />
-                        }
-                      >
-                        Open task
-                      </Button>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                </article>
+              ))
             )}
           </section>
+
+          {archived ? null : <ThreadComposer threadId={thread.id} />}
         </div>
+
         {info.length > 0 ? (
-          <aside className="min-w-0">
-            <h2 className="mb-4 text-base font-medium">Details</h2>
+          <aside className="min-w-0 lg:sticky lg:top-4">
+            <h2 className="mb-3 text-sm font-medium">Details</h2>
             <Card>
               <CardContent className="p-0">
                 <Table>
                   <TableBody>
                     {info.map(([label, value]) => (
                       <TableRow key={label}>
-                        <TableCell className="w-32 font-medium text-muted-foreground">
+                        <TableCell className="w-28 pl-3 text-muted-foreground">
                           {label}
                         </TableCell>
-                        <TableCell className="break-words">{value}</TableCell>
+                        <TableCell className="pr-3 break-words">
+                          {value}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

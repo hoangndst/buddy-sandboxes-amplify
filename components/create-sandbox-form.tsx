@@ -1533,9 +1533,7 @@ export function CreateSandboxForm({
             <Button
               type="submit"
               disabled={
-                pending ||
-                !image ||
-                (provider !== "none" && !credentialId)
+                pending || !image || (provider !== "none" && !credentialId)
               }
             >
               {pending ? "Creating sandbox…" : "Create sandbox"}

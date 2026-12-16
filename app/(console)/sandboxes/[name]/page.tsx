@@ -170,50 +170,52 @@ export default async function SandboxPage({
       <Suspense>
         <SandboxDetail
           name={sandbox.name}
-        phase={sandbox.phase}
-        suspend={sandbox.suspend}
-        suspensionPhase={sandbox.suspensionPhase}
-        canSuspend={canSuspendSandbox(sandbox)}
-        running={sandbox.phase?.toLowerCase() === "running"}
-        mountPath={mountPath}
-        readOnly={readOnly}
-        overview={<DetailTable title="Environment details" rows={detailRows} />}
-        configuration={
-          <div className="flex flex-col gap-6">
-            <DetailTable title="Workspace" rows={workspaceRows} />
-            <DetailTable title="Runtime and network" rows={runtimeRows} />
-            <Card>
-              <CardHeader>
-                <CardTitle>Labels</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {labels.length === 0 ? (
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyTitle>No labels</EmptyTitle>
-                      <EmptyDescription>
-                        This sandbox has no reported labels.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <Table>
-                    <TableBody>
-                      {labels.map(([key, value]) => (
-                        <TableRow key={key}>
-                          <TableCell className="w-48 text-muted-foreground">
-                            {key}
-                          </TableCell>
-                          <TableCell className="break-all">{value}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        }
+          phase={sandbox.phase}
+          suspend={sandbox.suspend}
+          suspensionPhase={sandbox.suspensionPhase}
+          canSuspend={canSuspendSandbox(sandbox)}
+          running={sandbox.phase?.toLowerCase() === "running"}
+          mountPath={mountPath}
+          readOnly={readOnly}
+          overview={
+            <DetailTable title="Environment details" rows={detailRows} />
+          }
+          configuration={
+            <div className="flex flex-col gap-6">
+              <DetailTable title="Workspace" rows={workspaceRows} />
+              <DetailTable title="Runtime and network" rows={runtimeRows} />
+              <Card>
+                <CardHeader>
+                  <CardTitle>Labels</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {labels.length === 0 ? (
+                    <Empty>
+                      <EmptyHeader>
+                        <EmptyTitle>No labels</EmptyTitle>
+                        <EmptyDescription>
+                          This sandbox has no reported labels.
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  ) : (
+                    <Table>
+                      <TableBody>
+                        {labels.map(([key, value]) => (
+                          <TableRow key={key}>
+                            <TableCell className="w-48 text-muted-foreground">
+                              {key}
+                            </TableCell>
+                            <TableCell className="break-all">{value}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          }
         />
       </Suspense>
     </div>

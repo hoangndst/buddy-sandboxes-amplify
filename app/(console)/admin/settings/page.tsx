@@ -21,7 +21,7 @@ export default async function AdminSettingsPage({
   ])
   if ("error" in settings) {
     return (
-      <div className="mx-auto w-full min-w-0 max-w-7xl">
+      <div className="mx-auto w-full max-w-7xl min-w-0">
         <h1 className="mb-6 text-3xl font-medium tracking-tight">
           Administration settings
         </h1>
@@ -31,7 +31,7 @@ export default async function AdminSettingsPage({
   }
   if ("error" in users) {
     return (
-      <div className="mx-auto w-full min-w-0 max-w-7xl">
+      <div className="mx-auto w-full max-w-7xl min-w-0">
         <h1 className="mb-6 text-3xl font-medium tracking-tight">
           Administration settings
         </h1>
@@ -40,7 +40,7 @@ export default async function AdminSettingsPage({
     )
   }
   return (
-    <div className="mx-auto w-full min-w-0 max-w-7xl">
+    <div className="mx-auto w-full max-w-7xl min-w-0">
       <h1 className="mb-6 text-3xl font-medium tracking-tight">
         Administration settings
       </h1>

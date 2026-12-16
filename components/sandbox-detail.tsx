@@ -61,8 +61,7 @@ export function SandboxDetail({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const tab =
-    sandboxTabs.find((value) => value === searchParams.get("tab")) ??
-    "overview"
+    sandboxTabs.find((value) => value === searchParams.get("tab")) ?? "overview"
   const [busy, setBusy] = useState(false)
   const [suspendOpen, setSuspendOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -77,7 +76,11 @@ export function SandboxDetail({
     if (value === "overview") params.delete("tab")
     else params.set("tab", value)
     const query = params.toString()
-    window.history.pushState(null, "", query ? `${pathname}?${query}` : pathname)
+    window.history.pushState(
+      null,
+      "",
+      query ? `${pathname}?${query}` : pathname
+    )
   }
 
   async function action(kind: "suspend" | "resume" | "delete") {

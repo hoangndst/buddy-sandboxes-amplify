@@ -179,7 +179,10 @@ export function AdminSettingsConsole({
       ),
     [users, term]
   )
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pagination.pageSize))
+  const pageCount = Math.max(
+    1,
+    Math.ceil(filtered.length / pagination.pageSize)
+  )
   const pageIndex = Math.min(pagination.pageIndex, pageCount - 1)
   const pageRows = filtered.slice(
     pageIndex * pagination.pageSize,
@@ -391,7 +394,9 @@ export function AdminSettingsConsole({
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel disabled={!!busy}>Cancel</AlertDialogCancel>
+                  <AlertDialogCancel disabled={!!busy}>
+                    Cancel
+                  </AlertDialogCancel>
                   <AlertDialogAction
                     variant="destructive"
                     disabled={!!busy}
@@ -427,7 +432,9 @@ export function AdminSettingsConsole({
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Create user</DialogTitle>
-              <DialogDescription>Choose an existing namespace.</DialogDescription>
+              <DialogDescription>
+                Choose an existing namespace.
+              </DialogDescription>
             </DialogHeader>
             <form onSubmit={create}>
               <FieldGroup>
@@ -464,10 +471,7 @@ export function AdminSettingsConsole({
                     />
                   </Field>
                 </div>
-                <Button
-                  type="submit"
-                  disabled={busy !== "" || !email.trim()}
-                >
+                <Button type="submit" disabled={busy !== "" || !email.trim()}>
                   {busy ? "Working…" : "Create user"}
                 </Button>
               </FieldGroup>
@@ -500,12 +504,12 @@ export function AdminSettingsConsole({
                   {pageRows.map((user) => (
                     <TableRow key={user.id}>
                       <TableCell>
-                        <span className="block min-w-28 max-w-48 whitespace-normal wrap-anywhere">
+                        <span className="block max-w-48 min-w-28 wrap-anywhere whitespace-normal">
                           {user.displayName || "-"}
                         </span>
                       </TableCell>
                       <TableCell>
-                        <span className="block min-w-44 max-w-72 whitespace-normal wrap-anywhere">
+                        <span className="block max-w-72 min-w-44 wrap-anywhere whitespace-normal">
                           {user.email}
                         </span>
                       </TableCell>
@@ -682,7 +686,9 @@ export function AdminSettingsConsole({
                     </Select>
                   </Field>
                   <Field orientation="horizontal">
-                    <FieldLabel htmlFor="user-enabled">Account enabled</FieldLabel>
+                    <FieldLabel htmlFor="user-enabled">
+                      Account enabled
+                    </FieldLabel>
                     <Switch
                       id="user-enabled"
                       disabled={!!busy}
@@ -738,7 +744,9 @@ export function AdminSettingsConsole({
                         </AlertDialogCancel>
                         <AlertDialogAction
                           variant={
-                            statusChanged && !enabled ? "destructive" : "default"
+                            statusChanged && !enabled
+                              ? "destructive"
+                              : "default"
                           }
                           disabled={!!busy}
                           onClick={() => void saveAccess()}
@@ -829,7 +837,11 @@ export function AdminSettingsConsole({
                         <AlertDialog>
                           <AlertDialogTrigger
                             render={
-                              <Button variant="outline" size="sm" disabled={!!busy} />
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={!!busy}
+                              />
                             }
                           >
                             Delete
@@ -854,10 +866,12 @@ export function AdminSettingsConsole({
                                 onClick={() =>
                                   void (async () => {
                                     setBusy(selected.id)
-                                    const result = await deleteAdminUserSandbox({
-                                      userId: selected.id,
-                                      name: item.name,
-                                    })
+                                    const result = await deleteAdminUserSandbox(
+                                      {
+                                        userId: selected.id,
+                                        name: item.name,
+                                      }
+                                    )
                                     setBusy("")
                                     if ("error" in result) {
                                       toast.add({
@@ -867,7 +881,9 @@ export function AdminSettingsConsole({
                                       return
                                     }
                                     setSandboxList((current) =>
-                                      current.filter((s) => s.name !== item.name)
+                                      current.filter(
+                                        (s) => s.name !== item.name
+                                      )
                                     )
                                     router.refresh()
                                     toast.add({
@@ -897,7 +913,9 @@ export function AdminSettingsConsole({
                 <FieldGroup>
                   {issued ? (
                     <Field>
-                      <FieldLabel htmlFor="issued-token">New API token</FieldLabel>
+                      <FieldLabel htmlFor="issued-token">
+                        New API token
+                      </FieldLabel>
                       <Input
                         id="issued-token"
                         readOnly

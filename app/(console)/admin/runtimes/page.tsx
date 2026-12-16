@@ -34,7 +34,7 @@ export default async function AdminRuntimesPage() {
   }
   const harnesses = (result.data.items ?? []).map(toHarness)
   return (
-    <div className="mx-auto w-full min-w-0 max-w-7xl">
+    <div className="mx-auto w-full max-w-7xl min-w-0">
       <HarnessesConsole harnesses={harnesses} />
     </div>
   )

@@ -18,7 +18,8 @@ import {
 
 function serviceIcon(service: string | undefined) {
   if (service === "openai") return { src: "/assets/openai.svg", invert: true }
-  if (service === "anthropic") return { src: "/assets/claude.svg", invert: false }
+  if (service === "anthropic")
+    return { src: "/assets/claude.svg", invert: false }
   return { src: "/assets/globe.svg", invert: false }
 }
 

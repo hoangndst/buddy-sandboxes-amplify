@@ -136,46 +136,46 @@ export function MemberRow({
       {showActionsColumn ? (
         <TableCell>
           {canRemove ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={pending}
-                  aria-label={`Actions for ${member.email}`}
-                />
-              }
-            >
-              <DotsThreeIcon aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuGroup>
-                {isOwner && !self ? (
-                  <DropdownMenuItem onClick={() => setTransferOpen(true)}>
-                    <CrownIcon aria-hidden="true" />
-                    Transfer ownership
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={pending}
+                    aria-label={`Actions for ${member.email}`}
+                  />
+                }
+              >
+                <DotsThreeIcon aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuGroup>
+                  {isOwner && !self ? (
+                    <DropdownMenuItem onClick={() => setTransferOpen(true)}>
+                      <CrownIcon aria-hidden="true" />
+                      Transfer ownership
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => setRemoveOpen(true)}
+                  >
+                    {self ? (
+                      <>
+                        <SignOutIcon aria-hidden="true" />
+                        Leave namespace
+                      </>
+                    ) : (
+                      <>
+                        <UserMinusIcon aria-hidden="true" />
+                        Remove member
+                      </>
+                    )}
                   </DropdownMenuItem>
-                ) : null}
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() => setRemoveOpen(true)}
-                >
-                  {self ? (
-                    <>
-                      <SignOutIcon aria-hidden="true" />
-                      Leave namespace
-                    </>
-                  ) : (
-                    <>
-                      <UserMinusIcon aria-hidden="true" />
-                      Remove member
-                    </>
-                  )}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
         </TableCell>
       ) : null}
@@ -195,8 +195,8 @@ export function MemberRow({
               {member.email} will change from{" "}
               {memberRoles[member.role as keyof typeof memberRoles] ??
                 member.role}{" "}
-              to {roleChange ? memberRoles[roleChange] : ""} in{" "}
-              {namespaceLabel}.
+              to {roleChange ? memberRoles[roleChange] : ""} in {namespaceLabel}
+              .
             </AlertDialogDescription>
           </AlertDialogHeader>
           {roleState?.error ? (

@@ -169,7 +169,9 @@ export default async function NamespaceSettingsPage() {
                   <TableRow>
                     <TableHead>Member</TableHead>
                     <TableHead>Role</TableHead>
-                    <TableHead className="hidden sm:table-cell">Joined</TableHead>
+                    <TableHead className="hidden sm:table-cell">
+                      Joined
+                    </TableHead>
                     {showActions ? (
                       <TableHead className="w-10">
                         <span className="sr-only">Actions</span>
@@ -207,13 +209,15 @@ export default async function NamespaceSettingsPage() {
                   <TableBody>
                     {pending.map((item) => (
                       <TableRow key={item.id}>
-                        <TableCell className="whitespace-normal wrap-anywhere">
+                        <TableCell className="wrap-anywhere whitespace-normal">
                           {item.invitedEmail}
                           <span className="block text-muted-foreground">
                             Expires {formatWhen(item.expiresAt)}
                           </span>
                         </TableCell>
-                        <TableCell className="capitalize">{item.role}</TableCell>
+                        <TableCell className="capitalize">
+                          {item.role}
+                        </TableCell>
                         <TableCell className="text-right">
                           {isOwner || item.role === "member" ? (
                             <NamespaceConfirm

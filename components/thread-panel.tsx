@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useEffect, useRef } from "react"
 
 import {
   archiveThread,
@@ -22,61 +22,110 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { toast } from "@/components/ui/toast"
 
 export function ThreadComposer({ threadId }: { threadId: string }) {
-  const [state, action] = useActionState(replyToThread, null)
+  const formRef = useRef<HTMLFormElement>(null)
+  const wasPending = useRef(false)
+  const [state, action, pending] = useActionState(replyToThread, null)
+
+  useEffect(() => {
+    if (pending) {
+      wasPending.current = true
+      return
+    }
+    if (!wasPending.current) return
+    wasPending.current = false
+    if (state?.error) {
+      toast.add({ title: state.error, type: "error" })
+      return
+    }
+    formRef.current?.reset()
+  }, [pending, state])
+
   return (
-    <form action={action}>
-      <FieldGroup>
-        <input type="hidden" name="threadId" value={threadId} />
-        <Field>
-          <FieldLabel htmlFor="thread-prompt">Next message</FieldLabel>
-          <Textarea id="thread-prompt" name="prompt" required rows={4} />
-        </Field>
-        {state?.error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{state.error}</AlertDescription>
-          </Alert>
-        ) : null}
-        <SubmitButton className="w-fit">Send</SubmitButton>
-      </FieldGroup>
+    <form
+      ref={formRef}
+      action={action}
+      className="flex flex-col gap-3 border-t pt-4"
+    >
+      <input type="hidden" name="threadId" value={threadId} />
+      <label htmlFor="thread-prompt" className="sr-only">
+        Next message
+      </label>
+      <Textarea
+        id="thread-prompt"
+        name="prompt"
+        required
+        rows={3}
+        placeholder="Next message"
+        className="min-h-20 resize-y"
+        disabled={pending}
+      />
+      {state?.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{state.error}</AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="flex justify-end">
+        <SubmitButton disabled={pending}>
+          {pending ? "Sending…" : "Send"}
+        </SubmitButton>
+      </div>
     </form>
   )
 }
 
-export function ThreadRename({
+export function ThreadTitle({
   threadId,
   title,
 }: {
   threadId: string
   title: string
 }) {
-  const [state, action] = useActionState(renameThread, null)
+  const saved = useRef(title.trim())
+  const [state, action, pending] = useActionState(renameThread, null)
+
+  useEffect(() => {
+    saved.current = title.trim()
+  }, [title])
+
+  useEffect(() => {
+    if (state?.error) toast.add({ title: state.error, type: "error" })
+  }, [state])
+
   return (
-    <form action={action} className="max-w-md">
-      <FieldGroup>
-        <input type="hidden" name="id" value={threadId} />
-        <Field>
-          <FieldLabel htmlFor="thread-title">Title</FieldLabel>
-          <Input
-            key={title}
-            id="thread-title"
-            name="title"
-            required
-            maxLength={200}
-            defaultValue={title}
-          />
-        </Field>
-        {state?.error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{state.error}</AlertDescription>
-          </Alert>
-        ) : null}
-        <SubmitButton className="w-fit">Save title</SubmitButton>
-      </FieldGroup>
+    <form action={action} className="min-w-0">
+      <input type="hidden" name="id" value={threadId} />
+      <Input
+        key={title}
+        id="thread-title"
+        name="title"
+        required
+        maxLength={200}
+        defaultValue={title}
+        aria-label="Thread title"
+        placeholder="Untitled thread"
+        disabled={pending}
+        className="h-auto min-h-10 border-0 bg-transparent px-0 py-1 text-3xl! font-medium tracking-tight shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-3xl!"
+        onBlur={(event) => {
+          const next = event.currentTarget.value.trim()
+          if (!next || next === saved.current) return
+          saved.current = next
+          event.currentTarget.form?.requestSubmit()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault()
+            event.currentTarget.blur()
+          }
+        }}
+      />
+      {state?.error ? (
+        <p className="mt-1 text-xs text-destructive">{state.error}</p>
+      ) : null}
     </form>
   )
 }

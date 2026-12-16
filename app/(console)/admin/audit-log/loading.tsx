@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 export default function AdminAuditLogLoading() {
   return (
     <div
-      className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6"
+      className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6"
       aria-busy="true"
     >
       <Skeleton className="h-9 w-80 max-w-full" />

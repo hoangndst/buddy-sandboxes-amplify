@@ -1,6 +1,12 @@
 "use client"
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react"
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
 import { CopyIcon, UserPlusIcon } from "@phosphor-icons/react"
 import { useRouter } from "next/navigation"
 
@@ -82,7 +88,10 @@ export function RenameForm({
 
   const busy = pending
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+    <form
+      onSubmit={submit}
+      className="flex flex-col gap-2 sm:flex-row sm:items-end"
+    >
       <input type="hidden" name="namespace" value={namespace} />
       <Field className="min-w-0">
         <FieldLabel htmlFor="namespace-name">Display name</FieldLabel>

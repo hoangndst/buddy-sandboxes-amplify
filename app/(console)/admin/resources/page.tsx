@@ -71,8 +71,10 @@ export default async function AdminResourcesPage({
   ])
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6">
-      <h1 className="text-3xl font-medium tracking-tight">Platform resources</h1>
+    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6">
+      <h1 className="text-3xl font-medium tracking-tight">
+        Platform resources
+      </h1>
       {unavailable ? (
         <p role="status">Could not load namespaces from user accounts.</p>
       ) : null}

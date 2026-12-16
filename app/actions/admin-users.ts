@@ -3,10 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import {
-  adminSandboxListSchema,
-  adminSettingsSchema,
-} from "@/lib/admin-views"
+import { adminSandboxListSchema, adminSettingsSchema } from "@/lib/admin-views"
 import { BuddyError, buddy, buddyParsed, readBuddyError } from "@/lib/buddy"
 
 const email = z.string().trim().pipe(z.email("Enter an email address"))
@@ -75,8 +72,7 @@ async function run(
 export async function updateAdminSettings(
   raw: z.infer<typeof settingsInput>
 ): Promise<
-  | { ok: true; data: z.infer<typeof adminSettingsSchema> }
-  | { error: string }
+  { ok: true; data: z.infer<typeof adminSettingsSchema> } | { error: string }
 > {
   try {
     const input = settingsInput.parse(raw)
@@ -154,8 +150,7 @@ export async function patchAdminUserQuota(
 export async function issueAdminUserToken(
   id: string
 ): Promise<
-  | { ok: true; data: z.infer<typeof tokenIssuedSchema> }
-  | { error: string }
+  { ok: true; data: z.infer<typeof tokenIssuedSchema> } | { error: string }
 > {
   const parsed = userId.parse(id)
   try {
