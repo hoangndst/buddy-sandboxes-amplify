@@ -1,7 +1,6 @@
 import Link from "next/link"
-import { CubeIcon, PlusIcon } from "@phosphor-icons/react/ssr"
+import { ArrowRightIcon, PlusIcon } from "@phosphor-icons/react/ssr"
 
-import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -10,13 +9,12 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
 import {
@@ -42,99 +40,113 @@ export default async function OverviewPage() {
     )
   }
   const overview = result.data
-  const recent = overview.recentSandboxes ?? []
+  const recent = (overview.recentSandboxes ?? []).slice(0, 8)
+  const activeNote =
+    overview.tasksActive === 1
+      ? "1 active"
+      : overview.tasksActive > 1
+        ? `${overview.tasksActive} active`
+        : null
   const stats = [
-    ["Sandboxes", overview.sandboxesTotal, "Across this namespace"],
-    ["Running now", overview.sandboxesRunning, "Ready for work"],
-    ["Tasks tracked", overview.tasksTotal, "Recent and active runs"],
-    ["Active tasks", overview.tasksActive, "Still in progress"],
-    ["Agents", overview.agentsTotal, "Harness profiles"],
-    ["Credentials", overview.credentialsTotal, "Provider and Git"],
-  ]
+    ["Sandboxes", overview.sandboxesTotal, null],
+    ["Running", overview.sandboxesRunning, null],
+    ["Tasks", overview.tasksTotal, activeNote],
+  ] as const
   return (
     <div>
-      <PageIntro
-        title="Your workspaces"
-        description={`A live view of the sandbox environments in ${overview.namespace}.`}
-        action={
-          <Button nativeButton={false} render={<Link href="/sandboxes/new" />}>
-            <PlusIcon data-icon="inline-start" />
-            New sandbox
-          </Button>
-        }
-      />
+      <header className="mb-8 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+        <h1 className="text-3xl font-medium tracking-tight">Overview</h1>
+        <Button nativeButton={false} render={<Link href="/sandboxes/new" />}>
+          <PlusIcon data-icon="inline-start" />
+          Create sandbox
+        </Button>
+      </header>
       <section
-        className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        className="mb-8 grid gap-4 sm:grid-cols-3"
         aria-label="Workspace summary"
       >
         {stats.map(([label, value, note]) => (
           <Card key={label}>
-            <CardContent className="grid gap-2">
-              <span className="text-sm text-muted-foreground">{label}</span>
-              <strong className="font-mono text-2xl font-normal tabular-nums">
+            <CardHeader className="gap-2">
+              <CardDescription>{label}</CardDescription>
+              <p className="font-mono text-3xl font-normal tabular-nums">
                 {value}
-              </strong>
-              <span className="text-xs text-muted-foreground">{note}</span>
-            </CardContent>
+              </p>
+              {note ? <CardDescription>{note}</CardDescription> : null}
+            </CardHeader>
           </Card>
         ))}
       </section>
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent sandboxes</CardTitle>
-          <CardDescription>Workspaces an agent can enter.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {recent.length === 0 ? (
+      <div className="mb-4 flex items-baseline justify-between gap-4">
+        <h2 className="text-base font-medium">Recent sandboxes</h2>
+        <Button
+          variant="link"
+          nativeButton={false}
+          render={<Link href="/sandboxes" />}
+        >
+          View all sandboxes
+          <ArrowRightIcon data-icon="inline-end" />
+        </Button>
+      </div>
+      {recent.length === 0 ? (
+        <Card>
+          <CardContent>
             <Empty>
               <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <CubeIcon />
-                </EmptyMedia>
                 <EmptyTitle>No sandboxes yet</EmptyTitle>
                 <EmptyDescription>
-                  Create one from the button above. It stays inside this
-                  namespace.
+                  Start with a container image or a Git repository.
                 </EmptyDescription>
               </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/sandboxes/new" />}
+                >
+                  <PlusIcon data-icon="inline-start" />
+                  Create sandbox
+                </Button>
+              </EmptyContent>
             </Empty>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table className="min-w-[620px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Phase</TableHead>
-                    <TableHead>Image</TableHead>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="overflow-x-auto py-0">
+          <CardContent className="px-0">
+            <Table className="min-w-[620px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Sandbox</TableHead>
+                  <TableHead>Image</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {recent.map((sandbox) => (
+                  <TableRow key={sandbox.name}>
+                    <TableCell>
+                      <Link
+                        className="font-medium underline-offset-4 hover:underline"
+                        href={`/sandboxes/${encodeURIComponent(sandbox.name)}`}
+                      >
+                        {sandbox.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="max-w-72 truncate text-muted-foreground">
+                      {sandbox.image || "None"}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={statusVariant(sandbox.phase)}>
+                        {sandbox.phase || "Unknown"}
+                      </Badge>
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recent.map((sandbox) => (
-                    <TableRow key={sandbox.name}>
-                      <TableCell>
-                        <Link
-                          className="font-medium underline-offset-4 hover:underline"
-                          href={`/sandboxes/${sandbox.name}`}
-                        >
-                          {sandbox.name}
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={statusVariant(sandbox.phase)}>
-                          {sandbox.phase || "Unknown"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="max-w-80 truncate text-muted-foreground">
-                        {sandbox.image || "None"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

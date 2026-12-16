@@ -6,7 +6,8 @@ import { z } from "zod"
 
 import { buddy, buddyParsed, BuddyError } from "@/lib/buddy"
 import { resourceId, sandboxName } from "@/lib/names"
-import { threadSchema } from "@/lib/schemas"
+import { canSuspendSandbox } from "@/lib/sandbox"
+import { sandboxSchema, threadSchema } from "@/lib/schemas"
 
 function failure(error: unknown): { error: string } {
   if (error instanceof BuddyError) return { error: error.message }
@@ -29,6 +30,16 @@ export async function createSandbox(
   try {
     const name = sandboxName.parse(formData.get("name"))
     const image = z.string().trim().min(1).max(300).parse(formData.get("image"))
+    const provider = z
+      .enum(["openai", "anthropic", "none"])
+      .parse(formData.get("provider") || "none")
+    const credentialId =
+      provider === "none" ? undefined : optionalId(formData.get("credentialId"))
+    if (provider !== "none" && !credentialId) {
+      return {
+        error: "Choose a provider credential, or set the provider to none.",
+      }
+    }
     const gitRaw = String(formData.get("gitUrl") ?? "").trim()
     const gitUrl = gitRaw ? z.string().url().parse(gitRaw) : undefined
     const revision = String(formData.get("revision") ?? "").trim() || undefined
@@ -42,23 +53,29 @@ export async function createSandbox(
     await mutate("sandboxes", "POST", {
       name,
       image,
+      provider: provider === "none" ? undefined : provider,
+      credentialId,
       maxDurationSeconds,
+      command: ["/bin/sh", "-c"],
+      args: ["trap : TERM INT; sleep infinity & wait"],
+      workingDir: "/workspace",
       workspace: {
-        ephemeral: formData.get("ephemeral") === "on",
+        ephemeral: true,
+        mountPath: "/workspace",
         ...(gitUrl ? { git: { url: gitUrl, revision } } : {}),
       },
       network: {
-        allowInternetWeb: formData.get("web") === "on",
+        allowInternetWeb: true,
         allowDNS: true,
         blockClusterInternal: true,
         blockMetadataService: true,
       },
     })
+    revalidatePath("/sandboxes")
+    redirect(`/sandboxes/${encodeURIComponent(name)}`)
   } catch (error) {
     return failure(error)
   }
-  revalidatePath("/sandboxes")
-  redirect("/sandboxes")
 }
 
 export async function sandboxAction(formData: FormData) {
@@ -70,6 +87,18 @@ export async function sandboxAction(formData: FormData) {
     await mutate(`sandboxes/${encodeURIComponent(name)}`, "DELETE")
     revalidatePath("/sandboxes")
     redirect("/sandboxes")
+  }
+  if (action === "suspend") {
+    const sandbox = await buddyParsed(
+      `sandboxes/${encodeURIComponent(name)}`,
+      sandboxSchema
+    )
+    if (!canSuspendSandbox(sandbox)) {
+      throw new BuddyError(
+        "Suspension needs a writable persistent workspace.",
+        400
+      )
+    }
   }
   await mutate(`sandboxes/${encodeURIComponent(name)}/${action}`, "POST")
   revalidatePath(`/sandboxes/${name}`)

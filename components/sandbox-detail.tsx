@@ -1,0 +1,235 @@
+"use client"
+
+import { useState, type ReactNode } from "react"
+import { useRouter } from "next/navigation"
+
+import { SandboxFiles } from "@/components/sandbox-files"
+import { SandboxLogs } from "@/components/sandbox-logs"
+import { SandboxSessions } from "@/components/sandbox-sessions"
+import { buddyClient, buddyClientError } from "@/lib/buddy-client"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { toast } from "@/components/ui/toast"
+
+const sandboxTabs = [
+  "overview",
+  "runtime",
+  "workspace",
+  "sessions",
+  "configuration",
+] as const
+
+type SandboxTab = (typeof sandboxTabs)[number]
+
+export function SandboxDetail({
+  name,
+  phase,
+  suspend,
+  suspensionPhase,
+  canSuspend,
+  running,
+  mountPath,
+  readOnly,
+  initialTab,
+  overview,
+  configuration,
+}: {
+  name: string
+  phase?: string
+  suspend?: boolean
+  suspensionPhase?: string
+  canSuspend: boolean
+  running: boolean
+  mountPath: string
+  readOnly: boolean
+  initialTab: SandboxTab
+  overview: ReactNode
+  configuration: ReactNode
+}) {
+  const [tab, setTab] = useState<SandboxTab>(initialTab)
+  const [busy, setBusy] = useState(false)
+  const [suspendOpen, setSuspendOpen] = useState(false)
+  const router = useRouter()
+  const suspended = suspensionPhase?.toLowerCase() === "suspended"
+  const suspending = Boolean(suspend) && !suspended
+  const resuming = suspensionPhase?.toLowerCase() === "resuming"
+
+  function changeTab(value: string) {
+    if (!sandboxTabs.some((item) => item === value)) return
+    const next = value as SandboxTab
+    setTab(next)
+    const params = new URLSearchParams(window.location.search)
+    if (next === "overview") params.delete("tab")
+    else params.set("tab", next)
+    const query = params.toString()
+    window.history.pushState(
+      null,
+      "",
+      query ? `${window.location.pathname}?${query}` : window.location.pathname
+    )
+  }
+
+  async function action(kind: "suspend" | "resume" | "delete") {
+    setBusy(true)
+    try {
+      const response = await buddyClient(
+        `sandboxes/${encodeURIComponent(name)}${kind === "delete" ? "" : `/${kind}`}`,
+        { method: kind === "delete" ? "DELETE" : "POST" }
+      )
+      if (!response.ok) throw new Error(await buddyClientError(response))
+      if (kind === "delete") {
+        toast.add({ title: "Sandbox deleted", type: "success" })
+        router.replace("/sandboxes")
+        return
+      }
+      toast.add({
+        title: kind === "suspend" ? "Suspend requested" : "Resume requested",
+        type: "success",
+      })
+      router.refresh()
+    } catch (error) {
+      toast.add({
+        title: `Could not ${kind} sandbox`,
+        description: error instanceof Error ? error.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Tabs value={tab} onValueChange={changeTab}>
+      <TabsList className="w-full justify-start overflow-x-auto">
+        <TabsTrigger value="overview">Overview</TabsTrigger>
+        <TabsTrigger value="runtime">Runtime</TabsTrigger>
+        <TabsTrigger value="workspace">Workspace</TabsTrigger>
+        <TabsTrigger value="sessions">Sessions</TabsTrigger>
+        <TabsTrigger value="configuration">Configuration</TabsTrigger>
+      </TabsList>
+      <TabsContent value="overview" className="flex flex-col gap-6 pt-5">
+        <Card>
+          <CardHeader>
+            <CardTitle>Sandbox operations</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-2">
+              {suspended ? (
+                <Button disabled={busy} onClick={() => void action("resume")}>
+                  Resume
+                </Button>
+              ) : suspending ? (
+                <Button variant="outline" disabled>
+                  Suspending…
+                </Button>
+              ) : resuming ? (
+                <Button variant="outline" disabled>
+                  Resuming…
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  disabled={
+                    busy || !canSuspend || phase?.toLowerCase() !== "running"
+                  }
+                  onClick={() => setSuspendOpen(true)}
+                >
+                  Suspend
+                </Button>
+              )}
+              <AlertDialog open={suspendOpen} onOpenChange={setSuspendOpen}>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Suspend {name}?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Suspending the sandbox can interrupt running processes.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={busy}>
+                      Cancel
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                      disabled={busy}
+                      onClick={() => {
+                        setSuspendOpen(false)
+                        void action("suspend")
+                      }}
+                    >
+                      Suspend sandbox
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+              <AlertDialog>
+                <AlertDialogTrigger
+                  render={<Button variant="destructive" disabled={busy} />}
+                >
+                  Delete
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This permanently deletes the sandbox and its workspace.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      variant="destructive"
+                      onClick={() => void action("delete")}
+                    >
+                      Delete sandbox
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+            {!canSuspend && !suspended && !suspending && !resuming ? (
+              <p className="text-xs text-muted-foreground">
+                Suspension needs a writable persistent workspace.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+        {overview}
+      </TabsContent>
+      <TabsContent value="runtime" className="pt-5">
+        <SandboxLogs name={name} active={tab === "runtime"} />
+      </TabsContent>
+      <TabsContent value="workspace" className="pt-5">
+        <SandboxFiles
+          name={name}
+          rootPath={mountPath}
+          enabled={running}
+          readOnly={readOnly}
+          active={tab === "workspace"}
+        />
+      </TabsContent>
+      <TabsContent value="sessions" className="pt-5">
+        <SandboxSessions
+          name={name}
+          enabled={running}
+          workingDir={mountPath}
+          active={tab === "sessions"}
+        />
+      </TabsContent>
+      <TabsContent value="configuration" className="pt-5">
+        {configuration}
+      </TabsContent>
+    </Tabs>
+  )
+}

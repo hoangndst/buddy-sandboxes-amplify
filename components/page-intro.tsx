@@ -9,12 +9,12 @@ export function PageIntro({
 }) {
   return (
     <header className="mb-8 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-medium tracking-tight text-balance">
+      <div className="flex min-w-0 flex-col gap-2">
+        <h1 className="text-3xl font-medium tracking-tight text-balance">
           {title}
         </h1>
         {description ? (
-          <p className="mt-3 max-w-prose text-sm text-pretty text-muted-foreground">
+          <p className="max-w-prose text-sm text-pretty text-muted-foreground">
             {description}
           </p>
         ) : null}

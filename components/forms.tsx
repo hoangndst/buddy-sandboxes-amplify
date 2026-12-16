@@ -5,15 +5,15 @@ import { useActionState } from "react"
 import {
   createAgent,
   createNamespace,
-  createSandbox,
   createTask,
   createThread,
   saveCredential,
   saveGitCredential,
 } from "@/app/actions/resources"
+import { ChoiceSelect } from "@/components/choice-select"
+import type { Choice } from "@/lib/form-choices"
 import { SubmitButton } from "@/components/submit-button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
   FieldDescription,
@@ -34,99 +34,60 @@ function FormError({ error }: { error?: string }) {
   )
 }
 
-export function CreateSandboxForm() {
-  const [state, action] = useActionState(createSandbox, null)
-  return (
-    <form action={action}>
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="name">Name</FieldLabel>
-          <Input id="name" name="name" required placeholder="task-runner" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="image">Image</FieldLabel>
-          <Input id="image" name="image" required placeholder="ubuntu:24.04" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="gitUrl">Git URL</FieldLabel>
-          <Input
-            id="gitUrl"
-            name="gitUrl"
-            type="url"
-            placeholder="https://github.com/org/repo.git"
-          />
-          <FieldDescription>
-            Optional. The sandbox clones this repository into the workspace.
-          </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="revision">Revision</FieldLabel>
-          <Input id="revision" name="revision" placeholder="main" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="maxDurationSeconds">
-            Max duration (seconds)
-          </FieldLabel>
-          <Input
-            id="maxDurationSeconds"
-            name="maxDurationSeconds"
-            type="number"
-            min={1}
-            max={86400}
-          />
-        </Field>
-        <FieldSet>
-          <FieldLegend>Workspace</FieldLegend>
-          <Field orientation="horizontal">
-            <Checkbox
-              id="ephemeral"
-              name="ephemeral"
-              value="on"
-              defaultChecked
-            />
-            <FieldLabel htmlFor="ephemeral">Ephemeral workspace</FieldLabel>
-          </Field>
-          <Field orientation="horizontal">
-            <Checkbox id="web" name="web" value="on" defaultChecked />
-            <FieldLabel htmlFor="web">Allow public web egress</FieldLabel>
-          </Field>
-          <FieldDescription>
-            Internal network traffic and the cloud metadata service stay
-            blocked.
-          </FieldDescription>
-        </FieldSet>
-        <FormError error={state?.error} />
-        <SubmitButton>Create sandbox</SubmitButton>
-      </FieldGroup>
-    </form>
-  )
-}
-
-export function CreateTaskForm() {
+export function CreateTaskForm({
+  agents,
+  sandboxes,
+}: {
+  agents: Choice[]
+  sandboxes: Choice[]
+}) {
   const [state, action] = useActionState(createTask, null)
   return (
     <form action={action}>
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="prompt">Prompt</FieldLabel>
-          <Textarea id="prompt" name="prompt" required rows={6} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="agentId">Agent id</FieldLabel>
-          <Input id="agentId" name="agentId" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="workspaceName">Workspace sandbox</FieldLabel>
-          <Input
-            id="workspaceName"
-            name="workspaceName"
-            placeholder="task-runner"
+      <FieldGroup className="gap-8">
+        <FieldSet>
+          <FieldLegend>Task</FieldLegend>
+          <Field>
+            <FieldLabel htmlFor="prompt">Prompt</FieldLabel>
+            <Textarea id="prompt" name="prompt" required rows={6} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="targetBranch">Target branch</FieldLabel>
+            <Input id="targetBranch" name="targetBranch" placeholder="main" />
+            <FieldDescription>
+              Optional. Leave blank to use the sandbox default.
+            </FieldDescription>
+          </Field>
+        </FieldSet>
+        <FieldSet>
+          <FieldLegend>Where it runs</FieldLegend>
+          <ChoiceSelect
+            id="agentId"
+            name="agentId"
+            label="Agent"
+            placeholder="Choose an agent"
+            choices={agents}
+            defaultValue={agents.length === 1 ? agents[0]?.value : undefined}
+            description="The agent already configured in this namespace."
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="targetBranch">Target branch</FieldLabel>
-          <Input id="targetBranch" name="targetBranch" />
-        </Field>
+          {sandboxes.length > 0 ? (
+            <ChoiceSelect
+              id="workspaceName"
+              name="workspaceName"
+              label="Sandbox"
+              placeholder="No sandbox"
+              choices={sandboxes}
+              description="Optional. Pick a sandbox, or leave this unset."
+            />
+          ) : (
+            <Field>
+              <FieldLabel>Sandbox</FieldLabel>
+              <FieldDescription>
+                No sandboxes in this namespace. The task can still be submitted.
+              </FieldDescription>
+            </Field>
+          )}
+        </FieldSet>
         <FormError error={state?.error} />
         <SubmitButton>Submit task</SubmitButton>
       </FieldGroup>
@@ -134,27 +95,40 @@ export function CreateTaskForm() {
   )
 }
 
-export function CreateAgentForm() {
+export function CreateAgentForm({ harnesses }: { harnesses: Choice[] }) {
   const [state, action] = useActionState(createAgent, null)
   return (
     <form action={action}>
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="name">Name</FieldLabel>
-          <Input id="name" name="name" required />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="harnessId">Harness id</FieldLabel>
-          <Input id="harnessId" name="harnessId" required />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="modelName">Model</FieldLabel>
-          <Input id="modelName" name="modelName" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="description">Description</FieldLabel>
-          <Textarea id="description" name="description" rows={3} />
-        </Field>
+      <FieldGroup className="gap-8">
+        <FieldSet>
+          <FieldLegend>Agent</FieldLegend>
+          <Field>
+            <FieldLabel htmlFor="name">Name</FieldLabel>
+            <Input id="name" name="name" required />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="description">Description</FieldLabel>
+            <Textarea id="description" name="description" rows={3} />
+          </Field>
+        </FieldSet>
+        <FieldSet>
+          <FieldLegend>Runtime</FieldLegend>
+          <ChoiceSelect
+            id="harnessId"
+            name="harnessId"
+            label="Runtime"
+            placeholder="Choose a runtime"
+            choices={harnesses}
+            required
+            defaultValue={
+              harnesses.length === 1 ? harnesses[0]?.value : undefined
+            }
+          />
+          <Field>
+            <FieldLabel htmlFor="modelName">Model</FieldLabel>
+            <Input id="modelName" name="modelName" placeholder="Optional" />
+          </Field>
+        </FieldSet>
         <FormError error={state?.error} />
         <SubmitButton>Create agent</SubmitButton>
       </FieldGroup>
@@ -162,23 +136,55 @@ export function CreateAgentForm() {
   )
 }
 
-export function CreateThreadForm() {
+export function CreateThreadForm({
+  agents,
+  sandboxes,
+}: {
+  agents: Choice[]
+  sandboxes: Choice[]
+}) {
   const [state, action] = useActionState(createThread, null)
   return (
     <form action={action}>
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="agentId">Agent id</FieldLabel>
-          <Input id="agentId" name="agentId" required />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="title">Title</FieldLabel>
-          <Input id="title" name="title" />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="workspaceName">Workspace sandbox</FieldLabel>
-          <Input id="workspaceName" name="workspaceName" />
-        </Field>
+      <FieldGroup className="gap-8">
+        <FieldSet>
+          <FieldLegend>Thread</FieldLegend>
+          <Field>
+            <FieldLabel htmlFor="title">Title</FieldLabel>
+            <Input id="title" name="title" placeholder="Optional" />
+          </Field>
+        </FieldSet>
+        <FieldSet>
+          <FieldLegend>Where it runs</FieldLegend>
+          <ChoiceSelect
+            id="agentId"
+            name="agentId"
+            label="Agent"
+            placeholder="Choose an agent"
+            choices={agents}
+            required
+            defaultValue={agents.length === 1 ? agents[0]?.value : undefined}
+            description="Picked from the agents in this namespace."
+          />
+          {sandboxes.length > 0 ? (
+            <ChoiceSelect
+              id="workspaceName"
+              name="workspaceName"
+              label="Sandbox"
+              placeholder="No sandbox"
+              choices={sandboxes}
+              description="Optional. Pick a sandbox, or leave this unset."
+            />
+          ) : (
+            <Field>
+              <FieldLabel>Sandbox</FieldLabel>
+              <FieldDescription>
+                No sandboxes in this namespace. The thread can start without
+                one.
+              </FieldDescription>
+            </Field>
+          )}
+        </FieldSet>
         <FormError error={state?.error} />
         <SubmitButton>Create thread</SubmitButton>
       </FieldGroup>

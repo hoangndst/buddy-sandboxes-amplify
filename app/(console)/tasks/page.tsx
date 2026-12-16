@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ListChecksIcon, PlusIcon } from "@phosphor-icons/react/ssr"
+import { PlusIcon } from "@phosphor-icons/react/ssr"
 
 import { PageIntro } from "@/components/page-intro"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -7,9 +7,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
 import {
@@ -39,25 +39,27 @@ export default async function TasksPage() {
     <div className="flex flex-col gap-6">
       <PageIntro
         title="Tasks"
-        description="Submit agent work, follow its execution attempts, and cancel work that is no longer needed."
         action={
           <Button nativeButton={false} render={<Link href="/tasks/new" />}>
             <PlusIcon data-icon="inline-start" />
-            New task
+            Submit task
           </Button>
         }
       />
       {tasks.length === 0 ? (
         <Empty>
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ListChecksIcon />
-            </EmptyMedia>
             <EmptyTitle>No tasks yet</EmptyTitle>
             <EmptyDescription>
-              A task is the prompt an agent runs inside a sandbox.
+              Submit a prompt for an agent to run.
             </EmptyDescription>
           </EmptyHeader>
+          <EmptyContent>
+            <Button nativeButton={false} render={<Link href="/tasks/new" />}>
+              <PlusIcon data-icon="inline-start" />
+              Submit task
+            </Button>
+          </EmptyContent>
         </Empty>
       ) : (
         <Table>
