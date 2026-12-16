@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
 import { canSuspendSandbox } from "@/lib/sandbox"
+import { sandboxDisplayStatus, sandboxIsSleeping } from "@/lib/sandbox-status"
 import { sandboxSchema } from "@/lib/schemas"
 
 export default async function SandboxPage({
@@ -40,7 +41,9 @@ export default async function SandboxPage({
     })
   }
   const sandbox = result.data
-  const running = sandbox.phase?.toLowerCase() === "running"
+  const sleeping = sandboxIsSleeping(sandbox)
+  const displayStatus = sandboxDisplayStatus(sandbox)
+  const running = sandbox.phase?.toLowerCase() === "running" && !sleeping
   const readOnly =
     sandbox.effectiveWorkspace?.readOnly ??
     Boolean(sandbox.workspace?.persistentVolumeClaim?.readOnly)
@@ -269,7 +272,12 @@ export default async function SandboxPage({
             Sandbox environment
           </p>
         </div>
-        <StatusBadge status={sandbox.phase} />
+        <div className="flex flex-col items-start gap-1 sm:items-end">
+          <StatusBadge status={displayStatus} />
+          {sleeping ? (
+            <span className="text-xs text-muted-foreground">Pod: —</span>
+          ) : null}
+        </div>
       </header>
       <Suspense>
         <SandboxDetail

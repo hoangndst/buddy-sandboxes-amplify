@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import {
   CheckCircleIcon,
   ClockIcon,
+  MoonIcon,
   SpinnerIcon,
   XCircleIcon,
 } from "@phosphor-icons/react"
@@ -30,7 +31,11 @@ const statusIcon = (status: string) => {
       return <XCircleIcon {...props} />
     case "running":
     case "verifying":
+    case "waking":
+    case "suspending":
       return <SpinnerIcon {...props} className="animate-spin" />
+    case "sleeping":
+      return <MoonIcon {...props} />
     case "pending":
     case "queued":
     case "starting":
@@ -60,7 +65,11 @@ const tone = (status: string) => {
     case "scheduled":
     case "creating":
     case "connecting":
+    case "waking":
+    case "suspending":
       return "border-amber-600/20 bg-amber-500/10 text-amber-800 dark:text-amber-400"
+    case "sleeping":
+      return "border-border bg-muted/40 text-muted-foreground"
     case "failed":
     case "error":
     case "canceled":

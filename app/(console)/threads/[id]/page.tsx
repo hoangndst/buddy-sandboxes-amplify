@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { ThreadDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { StatusBadge } from "@/components/status-badge"
 import { ThreadChat } from "@/components/thread-chat"
+import { ThreadComputePill } from "@/components/thread-compute-pill"
 import { ThreadControls, ThreadRenameButton } from "@/components/thread-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
@@ -72,6 +73,11 @@ export default async function ThreadPage({
               {thread.agentName || "No agent"}
             </span>
             <StatusBadge status={thread.status} />
+            <ThreadComputePill
+              warmState={thread.warmState}
+              idleExpiresAt={thread.idleExpiresAt}
+              workspaceName={thread.workspaceName}
+            />
           </div>
         }
         details={
