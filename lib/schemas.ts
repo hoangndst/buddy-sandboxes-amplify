@@ -10,14 +10,25 @@ export const sandboxSchema = z.object({
   namespace: text,
   createdAt: text,
   startTime: text,
+  completionTime: text,
   failureReason: text,
   failureMessage: text,
   podName: text,
+  podIP: text,
   suspensionPhase: text,
   suspend: z.boolean().optional(),
   runtimeClassName: text,
+  shareProcessNamespace: z.boolean().optional(),
+  credentialId: text,
   credentialName: text,
   credentialService: text,
+  workspaceRef: text,
+  effectiveWorkspace: z
+    .object({
+      mountPath: z.string(),
+      readOnly: z.boolean().optional(),
+    })
+    .nullish(),
   workspace: z
     .object({
       ephemeral: z.boolean().optional(),
@@ -26,19 +37,35 @@ export const sandboxSchema = z.object({
         .object({
           url: text,
           revision: text,
+          subpath: text,
         })
-        .optional(),
+        .nullish(),
+      persistentVolumeClaim: z
+        .object({
+          claimName: z.string(),
+          readOnly: z.boolean().optional(),
+        })
+        .nullish(),
     })
-    .optional(),
+    .nullish(),
   network: z
     .object({
       allowInternetWeb: z.boolean().optional(),
       allowDNS: z.boolean().optional(),
       blockClusterInternal: z.boolean().optional(),
       blockMetadataService: z.boolean().optional(),
+      allowedDomains: z.array(z.string()).nullish(),
     })
-    .optional(),
-  labels: z.record(z.string(), z.string()).optional(),
+    .nullish(),
+  mcpServers: z
+    .array(
+      z.object({
+        name: text,
+        image: text,
+      })
+    )
+    .nullish(),
+  labels: z.record(z.string(), z.string()).nullish(),
 })
 
 export const sandboxListSchema = z.object({

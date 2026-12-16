@@ -6,7 +6,8 @@ import { z } from "zod"
 
 import { buddy, buddyParsed, BuddyError } from "@/lib/buddy"
 import { resourceId, sandboxName } from "@/lib/names"
-import { threadSchema } from "@/lib/schemas"
+import { canSuspendSandbox } from "@/lib/sandbox"
+import { sandboxSchema, threadSchema } from "@/lib/schemas"
 
 function failure(error: unknown): { error: string } {
   if (error instanceof BuddyError) return { error: error.message }
@@ -86,6 +87,18 @@ export async function sandboxAction(formData: FormData) {
     await mutate(`sandboxes/${encodeURIComponent(name)}`, "DELETE")
     revalidatePath("/sandboxes")
     redirect("/sandboxes")
+  }
+  if (action === "suspend") {
+    const sandbox = await buddyParsed(
+      `sandboxes/${encodeURIComponent(name)}`,
+      sandboxSchema
+    )
+    if (!canSuspendSandbox(sandbox)) {
+      throw new BuddyError(
+        "Suspension needs a writable persistent workspace.",
+        400
+      )
+    }
   }
   await mutate(`sandboxes/${encodeURIComponent(name)}/${action}`, "POST")
   revalidatePath(`/sandboxes/${name}`)
