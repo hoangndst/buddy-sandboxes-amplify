@@ -5,6 +5,7 @@ import { ExecutionWorkspace } from "@/app/(console)/executions/execution-workspa
 import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { ExecutionDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { loadError } from "@/components/load-error"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -40,7 +41,10 @@ export default async function ExecutionPage({
     buddyParsed(`executions/${encoded}`, executionSchema)
   )
   if ("error" in result) {
-    notFound()
+    return loadError(result, {
+      retryHref: `/executions/${encoded}`,
+      retryLabel: "Retry loading execution",
+    })
   }
   const execution = result.data
   if (!execution.id) notFound()

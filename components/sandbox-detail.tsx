@@ -1,14 +1,9 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import Link from "next/link"
 import { TerminalWindowIcon } from "@phosphor-icons/react"
-
-import { SandboxFiles } from "@/components/sandbox-files"
-import { SandboxLogs } from "@/components/sandbox-logs"
-import { SandboxSessions } from "@/components/sandbox-sessions"
-import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,6 +18,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { SandboxLogs } from "@/components/sandbox-logs"
+import { sandboxAction } from "@/app/actions/resources"
 import { toast } from "@/components/ui/toast"
 
 const sandboxTabs = [
@@ -39,10 +36,9 @@ export function SandboxDetail({
   suspend,
   suspensionPhase,
   canSuspend,
-  running,
-  mountPath,
-  readOnly,
   overview,
+  workspace,
+  sessions,
   configuration,
 }: {
   name: string
@@ -50,26 +46,22 @@ export function SandboxDetail({
   suspend?: boolean
   suspensionPhase?: string
   canSuspend: boolean
-  running: boolean
-  mountPath: string
-  readOnly: boolean
   overview: ReactNode
+  workspace: ReactNode
+  sessions: ReactNode
   configuration: ReactNode
 }) {
+  const [busy, setBusy] = useState(false)
+  const [suspendOpen, setSuspendOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const tab =
     sandboxTabs.find((value) => value === searchParams.get("tab")) ?? "overview"
-  const [busy, setBusy] = useState(false)
-  const [suspendOpen, setSuspendOpen] = useState(false)
-  const [deleteOpen, setDeleteOpen] = useState(false)
   const router = useRouter()
-  const suspended = suspensionPhase?.toLowerCase() === "suspended"
-  const suspending = Boolean(suspend) && !suspended
-  const resuming = suspensionPhase?.toLowerCase() === "resuming"
 
   function changeTab(value: string) {
-    if (!sandboxTabs.some((item) => item === value)) return
+    if (!sandboxTabs.some((tab) => tab === value)) return
     const params = new URLSearchParams(searchParams.toString())
     if (value === "overview") params.delete("tab")
     else params.set("tab", value)
@@ -84,28 +76,32 @@ export function SandboxDetail({
   async function action(kind: "suspend" | "resume" | "delete") {
     setBusy(true)
     try {
-      const response = await buddyClient(
-        `sandboxes/${encodeURIComponent(name)}${kind === "delete" ? "" : `/${kind}`}`,
-        { method: kind === "delete" ? "DELETE" : "POST" }
-      )
-      if (!response.ok) throw new Error(await buddyClientError(response))
+      const formData = new FormData()
+      formData.set("name", name)
+      formData.set("action", kind)
+      const result = await sandboxAction(formData)
+      if (result?.error) {
+        toast.add({
+          title: `Could not ${kind} sandbox`,
+          description: result.error,
+          type: "error",
+        })
+        return
+      }
       if (kind === "delete") {
         toast.add({ title: "Sandbox deleted", type: "success" })
-        router.replace("/sandboxes")
         return
       }
       toast.add({ title: `Sandbox ${kind} requested`, type: "success" })
       router.refresh()
-    } catch (error) {
-      toast.add({
-        title: `Could not ${kind} sandbox`,
-        description: error instanceof Error ? error.message : undefined,
-        type: "error",
-      })
     } finally {
       setBusy(false)
     }
   }
+
+  const suspended = suspensionPhase?.toLowerCase() === "suspended"
+  const suspending = suspend && !suspended
+  const resuming = suspensionPhase?.toLowerCase() === "resuming"
 
   return (
     <Tabs value={tab} onValueChange={changeTab}>
@@ -121,7 +117,7 @@ export function SandboxDetail({
           <CardHeader>
             <CardTitle>Sandbox operations</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3">
+          <CardContent className="grid gap-3">
             <div className="flex flex-wrap gap-2">
               {suspended ? (
                 <Button disabled={busy} onClick={() => void action("resume")}>
@@ -155,7 +151,10 @@ export function SandboxDetail({
                   />
                 }
               >
-                <TerminalWindowIcon data-icon="inline-start" aria-hidden />
+                <TerminalWindowIcon
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                />
                 Terminal
               </Button>
               <AlertDialog
@@ -178,6 +177,7 @@ export function SandboxDetail({
                       Cancel
                     </AlertDialogCancel>
                     <AlertDialogAction
+                      variant="default"
                       disabled={!!busy}
                       onClick={() => {
                         setSuspendOpen(false)
@@ -217,11 +217,11 @@ export function SandboxDetail({
                 </AlertDialogContent>
               </AlertDialog>
             </div>
-            {!canSuspend && !suspended && !suspending && !resuming ? (
+            {!canSuspend && !suspended && !suspending && !resuming && (
               <p className="text-xs text-muted-foreground">
                 Suspension requires a writable persistent PVC workspace.
               </p>
-            ) : null}
+            )}
           </CardContent>
         </Card>
         {overview}
@@ -230,21 +230,10 @@ export function SandboxDetail({
         <SandboxLogs name={name} active={tab === "runtime"} />
       </TabsContent>
       <TabsContent value="workspace" className="pt-5">
-        <SandboxFiles
-          name={name}
-          rootPath={mountPath}
-          enabled={running}
-          readOnly={readOnly}
-          active={tab === "workspace"}
-        />
+        {workspace}
       </TabsContent>
       <TabsContent value="sessions" className="grid gap-6 pt-5">
-        <SandboxSessions
-          name={name}
-          enabled={running}
-          workingDir={mountPath}
-          active={tab === "sessions"}
-        />
+        {sessions}
       </TabsContent>
       <TabsContent value="configuration" className="pt-5">
         {configuration}

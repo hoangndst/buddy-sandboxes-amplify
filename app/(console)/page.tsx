@@ -3,7 +3,7 @@ import { ArrowRightIcon, PlusIcon } from "@phosphor-icons/react/ssr"
 
 import { StatusBadge } from "@/components/status-badge"
 import { ToastOnMount } from "@/components/toast-on-mount"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   Empty,
@@ -24,7 +24,20 @@ import { overviewSchema } from "@/lib/schemas"
 
 export const metadata = { title: "Overview" }
 
-export default async function OverviewPage() {
+export default async function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const params = await searchParams
+  const notice = typeof params.notice === "string" ? params.notice : ""
+  const noticeToast =
+    notice === "left"
+      ? { title: "You left the namespace", type: "success" as const }
+      : notice === "deleted"
+        ? { title: "Namespace deleted", type: "success" as const }
+        : null
+
   const result = await load(() => buddyParsed("overview", overviewSchema))
   const failed = "error" in result
   const overview = failed ? null : result.data
@@ -33,17 +46,20 @@ export default async function OverviewPage() {
   const running = overview?.sandboxesRunning ?? 0
   const taskCount = overview?.tasksTotal ?? 0
   const tasksActive = overview?.tasksActive ?? 0
-  const activeNote = tasksActive ? `${tasksActive} active` : null
+
   return (
     <div className="mx-auto w-full max-w-7xl">
+      {noticeToast ? (
+        <ToastOnMount title={noticeToast.title} type={noticeToast.type} />
+      ) : null}
       <header className="mb-8 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div className="min-w-0">
           <h1 className="text-3xl font-medium tracking-tight">Overview</h1>
         </div>
-        <Button nativeButton={false} render={<Link href="/sandboxes/new" />}>
-          <PlusIcon data-icon="inline-start" />
+        <Link className={buttonVariants()} href="/sandboxes/new">
+          <PlusIcon data-icon="inline-start" aria-hidden="true" />
           Create sandbox
-        </Button>
+        </Link>
       </header>
       <section
         className="mb-8 grid gap-4 sm:grid-cols-3"
@@ -51,9 +67,13 @@ export default async function OverviewPage() {
       >
         {(
           [
-            ["Sandboxes", failed ? "-" : sandboxesTotal, null],
-            ["Running", failed ? "-" : running, null],
-            ["Tasks", failed ? "-" : taskCount, activeNote],
+            ["Sandboxes", failed ? "-" : sandboxesTotal],
+            ["Running", failed ? "-" : running],
+            [
+              "Tasks",
+              failed ? "-" : taskCount,
+              tasksActive ? `${tasksActive} active` : null,
+            ],
           ] as const
         ).map(([label, value, note]) => (
           <Card key={label}>
@@ -136,13 +156,10 @@ export default async function OverviewPage() {
                   Start with a container image or Git repository.
                 </EmptyDescription>
               </EmptyHeader>
-              <Button
-                nativeButton={false}
-                render={<Link href="/sandboxes/new" />}
-              >
-                <PlusIcon data-icon="inline-start" />
+              <Link className={buttonVariants()} href="/sandboxes/new">
+                <PlusIcon data-icon="inline-start" aria-hidden="true" />
                 Create sandbox
-              </Button>
+              </Link>
             </Empty>
           </CardContent>
         </Card>

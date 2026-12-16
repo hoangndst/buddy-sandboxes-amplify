@@ -2,6 +2,8 @@ import { CreateSandboxForm } from "@/components/create-sandbox-form"
 import { buddyParsed, load } from "@/lib/buddy"
 import { credentialListSchema } from "@/lib/schemas"
 
+export const metadata = { title: "Create sandbox" }
+
 export default async function NewSandboxPage() {
   const listed = await load(() =>
     buddyParsed("credentials", credentialListSchema)

@@ -1,0 +1,955 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import type { NamespaceItem } from "@/components/namespace-switcher"
+import { useRouter } from "next/navigation"
+import { switchNamespace } from "@/app/actions/namespace"
+import {
+  buddyClient,
+  invalidatePendingGetsForNamespaceChange,
+} from "@/lib/buddy-client"
+import {
+  CopyIcon,
+  UserPlusIcon,
+  TrashIcon,
+  DotsThreeIcon,
+  UserMinusIcon,
+  CrownIcon,
+  SignOutIcon,
+} from "@phosphor-icons/react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogTrigger,
+  DialogClose,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { SettingsSkeleton } from "@/components/loading-content"
+import { Empty, EmptyTitle } from "@/components/ui/empty"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { toast } from "@/components/ui/toast"
+
+const memberRoles = { member: "Member", admin: "Admin" }
+
+type Member = {
+  userId: string
+  email: string
+  displayName?: string
+  role: string
+  createdAt: string
+}
+type Invitation = {
+  id: string
+  invitedEmail: string
+  role: string
+  expiresAt: string
+  acceptedAt?: string | null
+  revokedAt?: string | null
+  createdAt: string
+}
+
+async function responseError(response: Response) {
+  const body = await response.text()
+  if (!body) return `Request failed (${response.status})`
+  try {
+    const parsed = JSON.parse(body) as {
+      error?: unknown
+      message?: unknown
+      detail?: unknown
+    }
+    for (const value of [parsed.error, parsed.message, parsed.detail])
+      if (typeof value === "string" && value.trim()) return value
+  } catch {}
+  return body
+}
+
+export function NamespaceSettings({
+  namespace,
+  namespaces,
+  savedName,
+  role,
+  userId,
+}: {
+  namespace: string
+  namespaces: NamespaceItem[]
+  savedName: string
+  role: string
+  userId?: string
+}) {
+  const router = useRouter()
+  const canManage = role === "owner" || role === "admin"
+  const isOwner = role === "owner"
+  const [members, setMembers] = useState<Member[]>([])
+  const [invitations, setInvitations] = useState<Invitation[]>([])
+  const [displayName, setDisplayName] = useState(savedName)
+  const [inviteEmail, setInviteEmail] = useState("")
+  const [inviteRole, setInviteRole] = useState("member")
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">(
+    "loading"
+  )
+  const [attempt, setAttempt] = useState(0)
+  const [createdInvite, setCreatedInvite] = useState("")
+  const [busy, setBusy] = useState("")
+  const [roleChange, setRoleChange] = useState<{
+    member: Member
+    role: keyof typeof memberRoles
+  } | null>(null)
+  const [inviteToRevoke, setInviteToRevoke] = useState<Invitation | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<Member | null>(null)
+  const [transferTarget, setTransferTarget] = useState<Member | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+
+  const load = useCallback(async () => {
+    const responses = await Promise.all([
+      buddyClient(`namespaces/${encodeURIComponent(namespace)}/members`, {
+        cache: "no-store",
+      }),
+      canManage
+        ? buddyClient(
+            `namespaces/${encodeURIComponent(namespace)}/invitations`,
+            {
+              cache: "no-store",
+            }
+          )
+        : null,
+    ])
+    if (!responses[0].ok) throw new Error(await responseError(responses[0]))
+    if (responses[1] && !responses[1].ok)
+      throw new Error(await responseError(responses[1]))
+    const [memberData, invitationData] = await Promise.all([
+      responses[0].json() as Promise<{ items?: Member[] }>,
+      responses[1]?.ok
+        ? (responses[1].json() as Promise<{ items?: Invitation[] }>)
+        : Promise.resolve({ items: [] as Invitation[] }),
+    ])
+    return {
+      members: memberData.items ?? [],
+      invitations: invitationData.items ?? [],
+    }
+  }, [canManage, namespace])
+
+  useEffect(() => {
+    let current = true
+    load()
+      .then((data) => {
+        if (!current) return
+        setStatus("ready")
+        setMembers(data.members)
+        setInvitations(data.invitations)
+      })
+      .catch((cause: unknown) => {
+        if (!current) return
+        setStatus("failed")
+        toast.add({
+          title: "Could not load namespace settings",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      current = false
+    }
+  }, [namespace, load, attempt])
+
+  async function mutate(
+    key: string,
+    path: string,
+    method: string,
+    body?: unknown
+  ) {
+    setBusy(key)
+    try {
+      const response = await fetch(path, {
+        method,
+        ...(body === undefined
+          ? {}
+          : {
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+      })
+      if (!response.ok) throw new Error(await responseError(response))
+
+      return response
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Request failed."
+      toast.add({
+        title: "Could not update namespace",
+        description: message,
+        type: "error",
+      })
+      return null
+    } finally {
+      setBusy("")
+    }
+  }
+
+  async function rename(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const result = await mutate(
+      "rename",
+      `/api/buddy/namespaces/${encodeURIComponent(namespace)}`,
+      "PATCH",
+      { displayName: displayName.trim() }
+    )
+    if (result) {
+      const updated = (await result.json()) as NamespaceItem
+      setDisplayName(updated.displayName ?? "")
+      router.refresh()
+      toast.add({ title: "Namespace name saved", type: "success" })
+    }
+  }
+
+  async function invite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const response = await mutate(
+      "invite",
+      `/api/buddy/namespaces/${encodeURIComponent(namespace)}/invitations`,
+      "POST",
+      { email: inviteEmail.trim(), role: inviteRole }
+    )
+    if (!response) return
+    const result = (await response.json()) as {
+      token: string
+      invitation: Invitation
+    }
+    setInvitations((items) => [result.invitation, ...items])
+    if (result.token)
+      setCreatedInvite(
+        `${window.location.origin}/invitations/accept?token=${encodeURIComponent(result.token)}`
+      )
+
+    toast.add({ title: "Invitation created", type: "success" })
+  }
+
+  async function removeMember(member: Member) {
+    if (member.userId === userId) {
+      setBusy(`remove:${member.userId}`)
+      try {
+        const response = await fetch(
+          `/api/buddy/namespaces/${encodeURIComponent(namespace)}/members/${encodeURIComponent(member.userId)}`,
+          { method: "DELETE" }
+        )
+        if (!response.ok) throw new Error(await responseError(response))
+        const next =
+          namespaces.find(
+            (item) => item.name !== namespace && item.isDefault
+          ) ?? namespaces.find((item) => item.name !== namespace)
+        if (next) {
+          const switched = await switchNamespace(next.name)
+          if ("error" in switched) throw new Error(switched.error)
+          invalidatePendingGetsForNamespaceChange()
+        }
+        toast.add({ title: "You left the namespace", type: "success" })
+        router.replace("/")
+        router.refresh()
+      } catch (cause) {
+        toast.add({
+          title: "Could not leave namespace",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      } finally {
+        setBusy("")
+      }
+      return
+    }
+    const response = await mutate(
+      `remove:${member.userId}`,
+      `/api/buddy/namespaces/${encodeURIComponent(namespace)}/members/${encodeURIComponent(member.userId)}`,
+      "DELETE"
+    )
+    if (response) {
+      setRemoveTarget(null)
+      setMembers((items) =>
+        items.filter((item) => item.userId !== member.userId)
+      )
+      toast.add({ title: "Member removed", type: "success" })
+    }
+  }
+
+  async function transferOwnership() {
+    if (!transferTarget) return
+    const response = await mutate(
+      `transfer:${transferTarget.userId}`,
+      `/api/buddy/namespaces/${encodeURIComponent(namespace)}/members/${encodeURIComponent(transferTarget.userId)}`,
+      "PATCH",
+      { role: "owner" }
+    )
+    if (response) {
+      setTransferTarget(null)
+      await switchNamespace(namespace)
+      toast.add({ title: "Namespace ownership transferred", type: "success" })
+      router.refresh()
+    }
+  }
+
+  async function deleteNamespace() {
+    setBusy("delete")
+    try {
+      const response = await fetch(
+        `/api/buddy/namespaces/${encodeURIComponent(namespace)}`,
+        {
+          method: "DELETE",
+        }
+      )
+      if (!response.ok) throw new Error(await responseError(response))
+      const next =
+        namespaces.find((item) => item.name !== namespace && item.isDefault) ??
+        namespaces.find((item) => item.name !== namespace)
+      if (next) {
+        const switched = await switchNamespace(next.name)
+        if (!("error" in switched)) invalidatePendingGetsForNamespaceChange()
+      }
+      toast.add({ title: "Namespace deleted", type: "success" })
+      setDeleteOpen(false)
+      router.replace("/")
+      router.refresh()
+    } catch (cause) {
+      toast.add({
+        title: "Could not delete namespace",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setBusy("")
+    }
+  }
+
+  async function changeRole(member: Member, next: string | null) {
+    if (!next || next === member.role) return
+    const response = await mutate(
+      "role",
+      `/api/buddy/namespaces/${encodeURIComponent(namespace)}/members/${encodeURIComponent(member.userId)}`,
+      "PATCH",
+      { role: next }
+    )
+    if (response) {
+      setRoleChange(null)
+      setMembers((items) =>
+        items.map((item) =>
+          item.userId === member.userId ? { ...item, role: next } : item
+        )
+      )
+      toast.add({ title: "Member role updated", type: "success" })
+    }
+  }
+
+  async function revoke(id: string) {
+    const response = await mutate(
+      "revoke",
+      `/api/buddy/namespaces/${encodeURIComponent(namespace)}/invitations/${encodeURIComponent(id)}`,
+      "DELETE"
+    )
+    if (response) {
+      setInviteToRevoke(null)
+      setInvitations((items) => items.filter((item) => item.id !== id))
+      toast.add({ title: "Invitation revoked", type: "success" })
+    }
+  }
+
+  if (status === "loading") return <SettingsSkeleton />
+  if (status === "failed")
+    return (
+      <Empty>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setStatus("loading")
+            setAttempt((value) => value + 1)
+          }}
+        >
+          Retry loading settings
+        </Button>
+      </Empty>
+    )
+
+  const pendingInvitations = invitations.filter(
+    (item) => !item.acceptedAt && !item.revokedAt
+  )
+  const canRemove = (member: Member) =>
+    member.role !== "owner" &&
+    (member.userId === userId ||
+      isOwner ||
+      (role === "admin" && member.role === "member"))
+  const showActions = members.some(canRemove)
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-5">
+      <Card>
+        <CardContent className="grid gap-3">
+          {canManage ? (
+            <form
+              onSubmit={rename}
+              className="flex flex-col gap-2 sm:flex-row sm:items-end"
+            >
+              <Field className="min-w-0">
+                <FieldLabel htmlFor="namespace-name">Display name</FieldLabel>
+                <Input
+                  id="namespace-name"
+                  value={displayName}
+                  placeholder={namespace}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  maxLength={80}
+                  disabled={busy !== ""}
+                />
+              </Field>
+              <Button
+                type="submit"
+                disabled={
+                  busy !== "" ||
+                  !displayName.trim() ||
+                  displayName.trim() === savedName
+                }
+              >
+                {busy === "rename" ? "Saving…" : "Save changes"}
+              </Button>
+            </form>
+          ) : (
+            <h2 className="text-sm font-medium wrap-anywhere">
+              {savedName || namespace}
+            </h2>
+          )}
+          <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+            Namespace ID <code className="wrap-anywhere">{namespace}</code>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>
+            Members{" "}
+            <span className="text-muted-foreground">({members.length})</span>
+          </CardTitle>
+          {canManage && (
+            <Dialog
+              open={inviteOpen}
+              onOpenChange={(open) => {
+                if (busy === "invite") return
+                setInviteOpen(open)
+                if (!open) {
+                  setCreatedInvite("")
+                  setInviteEmail("")
+                  setInviteRole("member")
+                }
+              }}
+            >
+              <DialogTrigger render={<Button disabled={busy !== ""} />}>
+                <UserPlusIcon data-icon="inline-start" aria-hidden="true" />
+                Invite member
+              </DialogTrigger>
+              <DialogContent
+                className="sm:max-w-md"
+                showCloseButton={busy !== "invite"}
+              >
+                <DialogHeader>
+                  <DialogTitle>
+                    {createdInvite ? "Invitation link" : "Invite member"}
+                  </DialogTitle>
+                  <DialogDescription className="wrap-anywhere">
+                    {createdInvite
+                      ? `Share this link with ${inviteEmail.trim()}. Copy it before closing this dialog.`
+                      : "The recipient must sign in with the email address you enter."}
+                  </DialogDescription>
+                </DialogHeader>
+                {createdInvite ? (
+                  <>
+                    <Input
+                      readOnly
+                      aria-label="Invitation link"
+                      value={createdInvite}
+                      onFocus={(event) => event.target.select()}
+                    />
+                    <DialogFooter>
+                      <DialogClose render={<Button variant="outline" />}>
+                        Done
+                      </DialogClose>
+                      <Button
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(createdInvite)
+                            toast.add({
+                              title: "Invite link copied",
+                              type: "success",
+                            })
+                          } catch {
+                            toast.add({
+                              title: "Select and copy the link manually",
+                              type: "error",
+                            })
+                          }
+                        }}
+                      >
+                        <CopyIcon data-icon="inline-start" aria-hidden="true" />
+                        Copy link
+                      </Button>
+                    </DialogFooter>
+                  </>
+                ) : (
+                  <form onSubmit={invite} className="grid gap-4">
+                    <Field>
+                      <FieldLabel htmlFor="invite-email">
+                        Email address
+                      </FieldLabel>
+                      <Input
+                        id="invite-email"
+                        type="email"
+                        autoComplete="off"
+                        required
+                        disabled={!!busy}
+                        value={inviteEmail}
+                        onChange={(event) => setInviteEmail(event.target.value)}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="invite-role">Role</FieldLabel>
+                      {isOwner ? (
+                        <Select
+                          items={memberRoles}
+                          value={inviteRole}
+                          disabled={!!busy}
+                          onValueChange={(value) =>
+                            value && setInviteRole(value)
+                          }
+                        >
+                          <SelectTrigger id="invite-role" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="member">
+                                {memberRoles.member}
+                              </SelectItem>
+                              <SelectItem value="admin">
+                                {memberRoles.admin}
+                              </SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input id="invite-role" readOnly value="Member" />
+                      )}
+                    </Field>
+                    <DialogFooter>
+                      <DialogClose
+                        render={
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={!!busy}
+                          />
+                        }
+                      >
+                        Cancel
+                      </DialogClose>
+                      <Button
+                        type="submit"
+                        disabled={!!busy || !inviteEmail.trim()}
+                      >
+                        {busy ? "Creating…" : "Create invite link"}
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                )}
+              </DialogContent>
+            </Dialog>
+          )}
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-5">
+          {members.length ? (
+            <Table aria-label="Members">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Member</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead className="hidden sm:table-cell">Joined</TableHead>
+                  {showActions && (
+                    <TableHead className="w-10">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {members.map((member) => {
+                  const self = member.userId === userId
+                  return (
+                    <TableRow key={member.userId}>
+                      <TableCell className="wrap-anywhere whitespace-normal">
+                        <span className="font-medium">
+                          {member.displayName || member.email}
+                        </span>
+                        {self && (
+                          <span className="text-muted-foreground"> (you)</span>
+                        )}
+                        {member.displayName && (
+                          <span className="block text-muted-foreground">
+                            {member.email}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="capitalize">
+                        {isOwner && !self && member.role !== "owner" ? (
+                          <Select
+                            items={memberRoles}
+                            value={member.role}
+                            disabled={!!busy}
+                            onValueChange={(role) => {
+                              if (
+                                (role === "admin" || role === "member") &&
+                                role !== member.role
+                              ) {
+                                setRoleChange({ member, role })
+                              }
+                            }}
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              aria-label={`Role for ${member.email}`}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectGroup>
+                                <SelectItem value="member">
+                                  {memberRoles.member}
+                                </SelectItem>
+                                <SelectItem value="admin">
+                                  {memberRoles.admin}
+                                </SelectItem>
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          member.role
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden text-muted-foreground sm:table-cell">
+                        {new Date(member.createdAt).toLocaleDateString(
+                          undefined,
+                          { dateStyle: "medium" }
+                        )}
+                      </TableCell>
+                      {showActions && (
+                        <TableCell>
+                          {canRemove(member) && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    disabled={!!busy}
+                                    aria-label={`Actions for ${member.email}`}
+                                  />
+                                }
+                              >
+                                <DotsThreeIcon aria-hidden="true" />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {isOwner && !self && (
+                                  <DropdownMenuItem
+                                    onClick={() => setTransferTarget(member)}
+                                  >
+                                    <CrownIcon aria-hidden="true" />
+                                    Transfer ownership
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={() => setRemoveTarget(member)}
+                                >
+                                  {self ? (
+                                    <>
+                                      <SignOutIcon aria-hidden="true" />
+                                      Leave namespace
+                                    </>
+                                  ) : (
+                                    <>
+                                      <UserMinusIcon aria-hidden="true" />
+                                      Remove member
+                                    </>
+                                  )}
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          ) : (
+            <Empty>
+              <EmptyTitle>No members</EmptyTitle>
+            </Empty>
+          )}
+          {canManage && pendingInvitations.length > 0 && (
+            <section className="grid min-w-0 gap-2">
+              <h2 className="text-sm font-medium">Pending invitations</h2>
+              <Table aria-label="Pending invitations">
+                <TableBody>
+                  {pendingInvitations.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="wrap-anywhere whitespace-normal">
+                        {item.invitedEmail}
+                        <span className="block text-muted-foreground">
+                          Expires {new Date(item.expiresAt).toLocaleString()}
+                        </span>
+                      </TableCell>
+                      <TableCell className="capitalize">{item.role}</TableCell>
+                      <TableCell className="text-right">
+                        {(isOwner || item.role === "member") && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!!busy}
+                            onClick={() => setInviteToRevoke(item)}
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </section>
+          )}
+        </CardContent>
+      </Card>
+      {isOwner && (
+        <>
+          <Card>
+            <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="grid gap-1">
+                <CardTitle>Delete namespace</CardTitle>
+                <CardDescription>
+                  Permanently remove all resources and memberships in this
+                  namespace.
+                </CardDescription>
+              </div>
+              <Button
+                variant="destructive"
+                disabled={!!busy}
+                onClick={() => setDeleteOpen(true)}
+              >
+                <TrashIcon aria-hidden="true" data-icon="inline-start" />
+                Delete namespace
+              </Button>
+            </CardContent>
+          </Card>
+          <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Delete {savedName || namespace}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  This permanently deletes the namespace and its resources.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={busy === "delete"}>
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={busy === "delete"}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    void deleteNamespace()
+                  }}
+                >
+                  {busy === "delete" ? "Deleting…" : "Delete namespace"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
+
+      <AlertDialog
+        open={Boolean(roleChange)}
+        onOpenChange={(open) => {
+          if (!open && !busy) setRoleChange(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="wrap-anywhere">
+              Change namespace role?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              {roleChange && (
+                <>
+                  {roleChange.member.email} will change from{" "}
+                  {
+                    memberRoles[
+                      roleChange.member.role as keyof typeof memberRoles
+                    ]
+                  }{" "}
+                  to {memberRoles[roleChange.role]} in {savedName || namespace}.
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={!!busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="default"
+              disabled={!!busy}
+              onClick={() => {
+                if (roleChange)
+                  void changeRole(roleChange.member, roleChange.role)
+              }}
+            >
+              Change role
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={Boolean(inviteToRevoke)}
+        onOpenChange={(open) => {
+          if (!open && !busy) setInviteToRevoke(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="wrap-anywhere">
+              Revoke invitation?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              {inviteToRevoke?.invitedEmail} can no longer use this invitation
+              to join {savedName || namespace}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={!!busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={!!busy}
+              onClick={() => {
+                if (inviteToRevoke) void revoke(inviteToRevoke.id)
+              }}
+            >
+              Revoke invitation
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={!!removeTarget}
+        onOpenChange={(open) => {
+          if (!open && !busy) setRemoveTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {removeTarget?.userId === userId
+                ? "Leave namespace?"
+                : "Remove member?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              {removeTarget?.userId === userId ? "You" : removeTarget?.email}{" "}
+              will lose access to {savedName || namespace}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={!!busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={!!busy}
+              onClick={(event) => {
+                event.preventDefault()
+                if (removeTarget) void removeMember(removeTarget)
+              }}
+            >
+              {removeTarget?.userId === userId
+                ? "Leave namespace"
+                : "Remove member"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={Boolean(transferTarget)}
+        onOpenChange={(open) => {
+          if (!open && busy === "") setTransferTarget(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Transfer namespace ownership?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {transferTarget?.displayName || transferTarget?.email} will become
+              the owner. You will lose owner-only controls.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy !== ""}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy !== ""}
+              onClick={(event) => {
+                event.preventDefault()
+                void transferOwnership()
+              }}
+            >
+              {busy.startsWith("transfer:")
+                ? "Transferring…"
+                : "Transfer ownership"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}

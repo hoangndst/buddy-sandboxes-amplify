@@ -71,13 +71,7 @@ function sandboxTrail(segments: string[]) {
     return <SandboxBreadcrumb name={decodeSegment(segments[1]!)} terminal />
   }
   if (segments.length === 4 && segments[2] === "sessions") {
-    return (
-      <SandboxBreadcrumb
-        name={decodeSegment(segments[1]!)}
-        terminal
-        leaf="Session"
-      />
-    )
+    return <SandboxBreadcrumb name={decodeSegment(segments[1]!)} terminal />
   }
   return null
 }

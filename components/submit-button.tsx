@@ -8,11 +8,13 @@ import { Spinner } from "@/components/ui/spinner"
 
 export function SubmitButton({
   children,
+  pendingLabel,
   variant = "default",
   className,
   disabled = false,
 }: {
   children: string
+  pendingLabel?: string
   variant?: "default" | "outline" | "destructive"
   className?: string
   disabled?: boolean
@@ -25,8 +27,8 @@ export function SubmitButton({
       disabled={pending || disabled}
       className={cn("self-start", className)}
     >
-      {pending ? <Spinner data-icon="inline-start" /> : null}
-      {children}
+      {pending && !pendingLabel ? <Spinner data-icon="inline-start" /> : null}
+      {pending && pendingLabel ? pendingLabel : children}
     </Button>
   )
 }

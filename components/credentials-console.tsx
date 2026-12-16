@@ -1,7 +1,6 @@
 "use client"
 
 import type { z } from "zod"
-
 import {
   deleteCredential,
   saveCredential,
@@ -21,7 +20,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-
 import { useState } from "react"
 import Image from "next/image"
 import { GitHubMark } from "@/components/github-mark"
@@ -465,15 +463,17 @@ export function CredentialsConsole({
       const formData = new FormData()
       if (item.repository) formData.set("repository", item.repository)
       else formData.set("id", item.id)
-      await deleteCredential(formData)
+      const result = await deleteCredential(formData)
+      if (result?.error) {
+        toast.add({
+          title: "Could not remove credential",
+          description: result.error,
+          type: "error",
+        })
+        return
+      }
       router.refresh()
       toast.add({ title: "Credential removed", type: "success" })
-    } catch (cause) {
-      toast.add({
-        title: "Could not remove credential",
-        description: cause instanceof Error ? cause.message : undefined,
-        type: "error",
-      })
     } finally {
       setBusy(false)
     }

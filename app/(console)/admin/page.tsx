@@ -10,8 +10,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-import { adminBlock } from "./gate"
-
 const sections = [
   {
     href: "/admin/users",
@@ -41,8 +39,6 @@ const sections = [
 ]
 
 export default async function AdminPage() {
-  const blocked = await adminBlock()
-  if (blocked) return blocked
   return (
     <div>
       <PageIntro

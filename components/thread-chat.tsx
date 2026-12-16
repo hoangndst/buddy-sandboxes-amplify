@@ -5,9 +5,11 @@ import {
   ArrowSquareOutIcon,
   ArrowUpIcon,
   ChatCircleDotsIcon,
+  CheckCircleIcon,
   CheckIcon,
   CopyIcon,
   InfoIcon,
+  XCircleIcon,
 } from "@phosphor-icons/react"
 import {
   useActionState,
@@ -20,7 +22,6 @@ import {
 
 import { replyToThread } from "@/app/actions/resources"
 import { MarkdownContent } from "@/components/markdown-content"
-import { StatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
@@ -65,7 +66,7 @@ import {
 import { Trace, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { cn } from "cn"
 
-const chatColumn = "mx-auto w-full max-w-3xl"
+const chatColumn = "mx-auto w-full max-w-3xl px-1 sm:px-0 lg:max-w-4xl"
 
 export type ThreadTurn = {
   taskId: string
@@ -220,11 +221,39 @@ function turnTraceStatus(status: string) {
   if (
     normalized === "failed" ||
     normalized === "error" ||
-    normalized === "cancelled"
+    normalized === "cancelled" ||
+    normalized === "canceled"
   ) {
     return "error" as const
   }
   return undefined
+}
+
+function TurnTraceStatusIcon({ status }: { status: string }) {
+  const line = turnTraceStatus(status)
+  if (line === "running") return null
+  if (line === "error") {
+    return (
+      <XCircleIcon
+        className="size-3.5 shrink-0 text-destructive"
+        aria-label="Failed"
+      />
+    )
+  }
+  const normalized = status.toLowerCase()
+  if (
+    normalized === "succeeded" ||
+    normalized === "success" ||
+    normalized === "completed"
+  ) {
+    return (
+      <CheckCircleIcon
+        className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+        aria-label="Succeeded"
+      />
+    )
+  }
+  return null
 }
 
 export function ThreadChat({
@@ -257,11 +286,11 @@ export function ThreadChat({
 
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
         <div
           className={cn(
             chatColumn,
-            "flex shrink-0 items-start justify-between gap-4 border-b pb-4"
+            "flex shrink-0 items-center justify-between gap-3 border-b pb-3"
           )}
         >
           <div className="min-w-0 flex-1">{header}</div>
@@ -273,6 +302,7 @@ export function ThreadChat({
                   variant="outline"
                   size="sm"
                   className="shrink-0"
+                  aria-label="Thread details"
                 />
               }
             >
@@ -283,7 +313,7 @@ export function ThreadChat({
               <SheetHeader className="border-b">
                 <SheetTitle>Thread details</SheetTitle>
                 <SheetDescription>
-                  Metadata and thread actions.
+                  Rename, metadata, and thread actions.
                 </SheetDescription>
               </SheetHeader>
               <div className="p-4">{details}</div>
@@ -330,18 +360,18 @@ export function ThreadChat({
               )}
             </Empty>
           ) : (
-            <MessageScroller className="absolute inset-0 h-full min-h-0">
+            <MessageScroller className="h-full min-h-0">
               <MessageScrollerViewport className="h-full">
                 <MessageScrollerContent
                   aria-busy={Boolean(busyTurn)}
-                  className={cn(chatColumn, "gap-8 py-6")}
+                  className={cn(chatColumn, "gap-6 py-4")}
                 >
                   {turns.map((turn, index) => (
                     <MessageScrollerItem
                       key={`${turn.taskId}-${index}`}
                       messageId={turn.taskId}
                       scrollAnchor={index === turns.length - 1}
-                      className="flex flex-col gap-6"
+                      className="flex flex-col gap-4"
                     >
                       {index > 0 ? (
                         <Marker variant="separator">
@@ -350,7 +380,7 @@ export function ThreadChat({
                       ) : null}
 
                       <Message align="end">
-                        <MessageContent className="gap-2">
+                        <MessageContent className="max-w-[min(100%,36rem)] gap-2">
                           <Bubble align="end" variant="muted">
                             <BubbleContent>
                               <MarkdownContent
@@ -359,7 +389,7 @@ export function ThreadChat({
                               />
                             </BubbleContent>
                           </Bubble>
-                          <MessageFooter>
+                          <MessageFooter className="opacity-100 sm:opacity-0 sm:transition-opacity sm:group-focus-within/message:opacity-100 sm:group-hover/message:opacity-100">
                             <CopyMessageAction text={turn.prompt} />
                           </MessageFooter>
                         </MessageContent>
@@ -370,9 +400,13 @@ export function ThreadChat({
                           <Trace>
                             <TraceLine status={turnTraceStatus(turn.status)}>
                               <TraceTitle>
-                                {assistant} · turn {index + 1}
+                                Turn {index + 1}
+                                <span className="font-normal text-muted-foreground">
+                                  {" "}
+                                  {assistant}
+                                </span>
                               </TraceTitle>
-                              <StatusBadge status={turn.status} />
+                              <TurnTraceStatusIcon status={turn.status} />
                             </TraceLine>
                             <TraceLine>
                               <Button
@@ -398,20 +432,8 @@ export function ThreadChat({
                                 content={turn.response}
                                 className="mx-0 max-w-none"
                               />
-                              <MessageFooter className="px-0">
+                              <MessageFooter className="px-0 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-focus-within/message:opacity-100 sm:group-hover/message:opacity-100">
                                 <CopyMessageAction text={turn.response} />
-                                <Button
-                                  nativeButton={false}
-                                  variant="ghost"
-                                  size="xs"
-                                  render={
-                                    <Link
-                                      href={`/tasks/${encodeURIComponent(turn.taskId)}`}
-                                    />
-                                  }
-                                >
-                                  Open task
-                                </Button>
                               </MessageFooter>
                             </>
                           ) : (

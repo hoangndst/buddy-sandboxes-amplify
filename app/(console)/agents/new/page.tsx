@@ -1,12 +1,26 @@
-import { CreateAgentForm } from "@/components/forms"
+import Link from "next/link"
+
+import { AgentForm } from "@/components/agent-form"
+import { BreadcrumbOverride } from "@/components/breadcrumb-override"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { buddyParsed, load } from "@/lib/buddy"
-import { builtinHarnessChoices, choiceLabel } from "@/lib/form-choices"
+import { builtinHarnessChoices } from "@/lib/form-choices"
+import { harnessNames } from "@/lib/harness-names"
 import {
   credentialListSchema,
   harnessListSchema,
   whoamiSchema,
 } from "@/lib/schemas"
+
+export const metadata = { title: "Create agent" }
 
 export default async function NewAgentPage() {
   const identity = await load(() => buddyParsed("auth/whoami", whoamiSchema))
@@ -22,6 +36,11 @@ export default async function NewAgentPage() {
   const namespace =
     identity.data.activeNamespace || identity.data.namespace || ""
   let harnesses = builtinHarnessChoices
+    .filter((item) => item.value !== "claude")
+    .map((item) => ({
+      id: item.value,
+      name: harnessNames[item.value] || item.label,
+    }))
   if (canManage) {
     const listed = await load(() =>
       buddyParsed("admin/harnesses", harnessListSchema)
@@ -32,8 +51,9 @@ export default async function NewAgentPage() {
       )
       if (enabled.length > 0) {
         harnesses = enabled.map((item) => ({
-          value: item.id,
-          label: choiceLabel(item.name || item.id, item.provider),
+          id: item.id,
+          name: item.name || harnessNames[item.id] || item.id,
+          provider: item.provider,
         }))
       }
     }
@@ -49,8 +69,9 @@ export default async function NewAgentPage() {
                 {
                   id: item.id,
                   service: item.service,
-                  name: item.name,
+                  name: item.name ?? undefined,
                   scope: item.scope,
+                  defaultModel: item.defaultModel ?? undefined,
                 },
               ]
             : []
@@ -58,10 +79,25 @@ export default async function NewAgentPage() {
       : []
   return (
     <div className="mx-auto w-full max-w-3xl">
+      <BreadcrumbOverride>
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link href="/agents" />}>
+                Agents
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Create agent</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </BreadcrumbOverride>
       <header className="mb-8">
         <h1 className="text-3xl font-medium tracking-tight">Create agent</h1>
       </header>
-      <CreateAgentForm
+      <AgentForm
         harnesses={harnesses}
         credentials={credentials}
         canManage={canManage}

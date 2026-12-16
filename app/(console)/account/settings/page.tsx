@@ -16,7 +16,6 @@ export default async function SettingsPage() {
   const roles = (data?.roles ?? []).filter(
     (role): role is string => typeof role === "string"
   )
-  const isAdmin = data?.role === "admin" || roles.includes("admin")
   const identity = {
     id: data?.id,
     user: data?.user || session.user || "",
@@ -43,8 +42,9 @@ export default async function SettingsPage() {
           <AlertTitle>Request failed</AlertTitle>
           <AlertDescription>{result.error}</AlertDescription>
         </Alert>
-      ) : null}
-      <AccountSettings identity={identity} allowDelete={!failed && !isAdmin} />
+      ) : (
+        <AccountSettings identity={identity} />
+      )}
     </div>
   )
 }

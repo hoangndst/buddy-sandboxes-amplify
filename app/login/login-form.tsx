@@ -1,25 +1,17 @@
 "use client"
 
-import Image from "next/image"
-import { useState } from "react"
-import { useActionState } from "react"
+import { useEffect, useRef, useState } from "react"
 
-import { signIn } from "@/app/actions/auth"
 import { GitHubMark } from "@/components/github-mark"
-import { ThemeMenu } from "@/components/console-frame"
-import { SubmitButton } from "@/components/submit-button"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Separator } from "@/components/ui/separator"
 import { toast } from "@/components/ui/toast"
 
 const githubMessages: Record<string, string> = {
@@ -28,21 +20,61 @@ const githubMessages: Record<string, string> = {
     "Registration capacity is temporarily full. Try again shortly.",
   exchange_failed: "Could not finish GitHub sign-in. Try again.",
   session_failed:
-    "GitHub sign-in finished, but the session could not be saved.",
+    "GitHub sign-in finished, but the Buddy session could not be saved.",
 }
 
 export function LoginForm({
-  githubError,
+  children,
   returnTo = "/",
+  githubError,
 }: {
-  githubError?: string
+  children: React.ReactNode
   returnTo?: string
+  githubError?: string
 }) {
-  const [state, action] = useActionState(signIn, null)
+  const [token, setToken] = useState("")
+  const [busy, setBusy] = useState(false)
   const [githubBusy, setGithubBusy] = useState(false)
-  const githubMessage = githubError
-    ? (githubMessages[githubError] ?? "GitHub sign-in could not be completed.")
-    : ""
+  const notificationShown = useRef(false)
+
+  useEffect(() => {
+    if (notificationShown.current) return
+    notificationShown.current = true
+    if (githubError)
+      toast.add({
+        title: "GitHub sign-in",
+        description:
+          githubMessages[githubError] ??
+          "GitHub sign-in could not be completed.",
+        type: "error",
+      })
+  }, [githubError])
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "Sign in failed")
+      setToken("")
+      window.location.replace(
+        returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/"
+      )
+    } catch (cause) {
+      toast.add({
+        title: "Sign in failed",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function continueWithGitHub() {
     setGithubBusy(true)
@@ -52,13 +84,9 @@ export function LoginForm({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ intent: "login", returnTo }),
       })
-      const result = (await response.json()) as {
-        authorizationUrl?: string
-        error?: string
-      }
-      if (!response.ok || typeof result.authorizationUrl !== "string") {
+      const result = await response.json()
+      if (!response.ok || typeof result.authorizationUrl !== "string")
         throw new Error(result.error || "Could not start GitHub sign-in")
-      }
       window.location.assign(result.authorizationUrl)
     } catch (cause) {
       toast.add({
@@ -71,81 +99,62 @@ export function LoginForm({
   }
 
   return (
-    <main className="relative flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="absolute top-4 right-4">
-        <ThemeMenu />
-      </div>
-      <section className="w-full max-w-sm" aria-labelledby="login-title">
-        <Card className="w-full">
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <Image
-                src="/assets/buddy.svg"
-                width={36}
-                height={36}
-                alt=""
-                aria-hidden="true"
-                unoptimized
+    <Card className="w-full">
+      <CardHeader className="items-center text-center">
+        {children}
+        <h1
+          id="login-title"
+          data-slot="card-title"
+          className="mt-2 font-heading text-sm font-medium"
+        >
+          Sign in
+        </h1>
+        <CardDescription>Use GitHub or a Buddy config token.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          disabled={githubBusy || busy}
+          onClick={() => void continueWithGitHub()}
+        >
+          <GitHubMark data-icon="inline-start" aria-hidden="true" />
+          {githubBusy ? "Connecting to GitHub…" : "Login with GitHub"}
+        </Button>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          <span>or use a token</span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+        <form onSubmit={submit}>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="token">API token</FieldLabel>
+              <Input
+                id="token"
+                name="token"
+                type="password"
+                autoComplete="off"
+                required
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+                placeholder="bbt_…"
               />
-              <span className="font-medium">Buddy Sandboxes</span>
-            </div>
-            <CardTitle>
-              <h1 id="login-title" className="mt-4">
-                Sign in
-              </h1>
-            </CardTitle>
-            <CardDescription>Use GitHub, or a Buddy API token.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled={githubBusy}
-              onClick={() => void continueWithGitHub()}
-            >
-              <GitHubMark data-icon="inline-start" />
-              {githubBusy ? "Connecting to GitHub…" : "Login with GitHub"}
-            </Button>
-            <div className="flex items-center gap-3">
-              <Separator className="flex-1" />
-              <span className="text-xs text-muted-foreground">
-                or use a token
-              </span>
-              <Separator className="flex-1" />
-            </div>
-            <form action={action}>
-              <input type="hidden" name="next" value={returnTo} />
-              <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="token">API token</FieldLabel>
-                  <Input
-                    id="token"
-                    name="token"
-                    type="password"
-                    autoComplete="off"
-                    required
-                    placeholder="bbt_…"
-                  />
-                </Field>
-                {githubMessage ? (
-                  <Alert variant="destructive">
-                    <AlertDescription>{githubMessage}</AlertDescription>
-                  </Alert>
-                ) : null}
-                {state?.error ? (
-                  <Alert variant="destructive">
-                    <AlertDescription>{state.error}</AlertDescription>
-                  </Alert>
-                ) : null}
-                <SubmitButton className="w-full">
-                  Sign in with token
-                </SubmitButton>
-              </FieldGroup>
-            </form>
-          </CardContent>
-        </Card>
-      </section>
-    </main>
+            </Field>
+            <Field>
+              <Button
+                className="w-full"
+                type="submit"
+                disabled={busy || githubBusy}
+              >
+                {busy ? "Signing in…" : "Sign in with token"}
+              </Button>
+            </Field>
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </Card>
   )
 }

@@ -2,7 +2,7 @@
 
 import { CredentialSelect } from "@/components/credential-select"
 import type { ProviderCredential } from "@/lib/credential-label"
-import { useActionState, useEffect, useState } from "react"
+import { startTransition, useActionState, useEffect, useState } from "react"
 import { createSandbox } from "@/app/actions/resources"
 import Link from "next/link"
 import Image from "next/image"
@@ -138,6 +138,7 @@ export function CreateSandboxForm({
     (item) =>
       item.service === provider && item.scope !== "sandbox" && Boolean(item.id)
   )
+
   useEffect(() => {
     if (state?.error) {
       toast.add({
@@ -147,13 +148,12 @@ export function CreateSandboxForm({
       })
     }
   }, [state])
-
   function updateNetwork(key: keyof typeof network, value: string) {
     setNetwork((current) => ({ ...current, [key]: value === "true" }))
     setNetworkChanged(true)
   }
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (provider !== "none" && !credentialId) {
       toast.add({
@@ -295,7 +295,9 @@ export function CreateSandboxForm({
       }
       const payload = new FormData()
       payload.set("sandboxBody", JSON.stringify(body))
-      dispatch(payload)
+      startTransition(() => {
+        dispatch(payload)
+      })
     } catch (cause) {
       toast.add({
         title: "Could not create sandbox",

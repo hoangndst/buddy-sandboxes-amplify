@@ -3,7 +3,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   CaretUpDownIcon,
   CheckIcon,
@@ -57,6 +57,7 @@ export type NamespaceItem = {
 }
 
 export function NamespaceSwitcher({
+  pending,
   activeNamespace,
   label,
   activeRole,
@@ -64,6 +65,7 @@ export function NamespaceSwitcher({
   ownedCount,
   maxOwned,
 }: {
+  pending?: boolean
   activeNamespace: string
   label: string
   activeRole?: string
@@ -77,12 +79,35 @@ export function NamespaceSwitcher({
   const [creating, setCreating] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [displayName, setDisplayName] = useState("")
+  const recoveredNamespaceRef = useRef("")
   const atQuota =
     typeof ownedCount === "number" &&
     typeof maxOwned === "number" &&
+    maxOwned >= 0 &&
     ownedCount >= maxOwned
   const current = items.find((item) => item.name === activeNamespace)
   const role = current?.role || activeRole
+
+  useEffect(() => {
+    if (pending || busy || !items.length || !activeNamespace) return
+    if (items.some((item) => item.name === activeNamespace)) {
+      recoveredNamespaceRef.current = ""
+      return
+    }
+    if (recoveredNamespaceRef.current === activeNamespace) return
+    recoveredNamespaceRef.current = activeNamespace
+    const fallback =
+      items.find((item) => item.isDefault)?.name ?? items[0]?.name
+    if (!fallback) return
+    let active = true
+    void switchNamespace(fallback).then((result) => {
+      if (!active || "error" in result) return
+      router.refresh()
+    })
+    return () => {
+      active = false
+    }
+  }, [activeNamespace, busy, items, pending, router])
 
   async function selectNamespace(namespace: string) {
     if (!namespace || namespace === activeNamespace) return
@@ -106,18 +131,105 @@ export function NamespaceSwitcher({
     router.refresh()
   }
 
+  const POLL_INTERVAL_MS = 1500
+  const MAX_POLL_ATTEMPTS = 40
+  const STORAGE_PREFIX = "buddy-ns-create:"
+
+  type PendingCreate = {
+    displayName: string
+    idempotencyKey: string
+    operationId?: string
+  }
+
+  const pendingCreateRef = useRef<PendingCreate | null>(null)
+
+  function readPendingCreate(name: string): PendingCreate | null {
+    try {
+      const raw = window.sessionStorage.getItem(`${STORAGE_PREFIX}${name}`)
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as Partial<PendingCreate>
+      if (
+        parsed.displayName === name &&
+        typeof parsed.idempotencyKey === "string"
+      ) {
+        return {
+          displayName: parsed.displayName,
+          idempotencyKey: parsed.idempotencyKey,
+          operationId: parsed.operationId,
+        }
+      }
+    } catch {
+      // Ignore storage unavailability.
+    }
+    return null
+  }
+
+  function writePendingCreate(value: PendingCreate) {
+    try {
+      window.sessionStorage.setItem(
+        `${STORAGE_PREFIX}${value.displayName}`,
+        JSON.stringify(value)
+      )
+    } catch {
+      // Ignore storage unavailability.
+    }
+  }
+
+  function clearPendingCreate(name: string) {
+    try {
+      window.sessionStorage.removeItem(`${STORAGE_PREFIX}${name}`)
+    } catch {
+      // Ignore storage unavailability.
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      pendingCreateRef.current = null
+    }
+  }, [])
+
   async function createNamespace(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const trimmed = displayName.trim()
     if (!trimmed || atQuota) return
     setCreating(true)
     try {
-      const started = await startNamespace(trimmed, crypto.randomUUID())
-      if ("error" in started) throw new Error(started.error)
-      let operation = started.data
+      if (
+        !pendingCreateRef.current ||
+        pendingCreateRef.current.displayName !== trimmed
+      ) {
+        pendingCreateRef.current = readPendingCreate(trimmed) ?? {
+          displayName: trimmed,
+          idempotencyKey: crypto.randomUUID(),
+        }
+        writePendingCreate(pendingCreateRef.current)
+      }
+      const submission = pendingCreateRef.current
+      let operation: {
+        operationId: string
+        namespace: string
+        status: string
+        failureCode?: string
+      }
+      if (submission.operationId) {
+        const resumed = await readNamespaceProvisioning(submission.operationId)
+        if ("error" in resumed) {
+          throw new Error(resumed.error)
+        }
+        operation = resumed.data
+      } else {
+        const started = await startNamespace(trimmed, submission.idempotencyKey)
+        if ("error" in started) {
+          throw new Error(started.error)
+        }
+        operation = started.data
+        submission.operationId = operation.operationId
+        writePendingCreate(submission)
+      }
       for (
         let attempt = 0;
-        attempt < 30 && operation.status !== "ready";
+        attempt < MAX_POLL_ATTEMPTS && operation.status !== "ready";
         attempt += 1
       ) {
         if (
@@ -125,28 +237,32 @@ export function NamespaceSwitcher({
           operation.status === "repair_required" ||
           operation.status === "cancelled"
         ) {
+          pendingCreateRef.current = null
+          clearPendingCreate(trimmed)
           throw new Error(
             operation.failureCode ||
               `Namespace provisioning ${operation.status}`
           )
         }
-        await new Promise((resolve) => setTimeout(resolve, 1000))
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
         const polled = await readNamespaceProvisioning(operation.operationId)
         if ("error" in polled) throw new Error(polled.error)
         operation = polled.data
       }
       if (operation.status !== "ready") {
         throw new Error(
-          "Namespace provisioning timed out. Submit again to resume checking."
+          "Namespace provisioning timed out; submit again to resume checking."
         )
       }
+      pendingCreateRef.current = null
+      clearPendingCreate(trimmed)
       const switched = await switchNamespace(operation.namespace)
       setDisplayName("")
       setCreateOpen(false)
       setOpenMobile(false)
       if ("error" in switched) {
         toast.add({
-          title: `Created ${trimmed}`,
+          title: `Created ${trimmed}, but could not switch to it`,
           description: `${switched.error}. Select it from the namespace switcher.`,
           type: "error",
         })
@@ -170,12 +286,13 @@ export function NamespaceSwitcher({
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
-            disabled={busy || creating}
+            disabled={busy || pending || creating}
             render={
               <SidebarMenuButton
                 size="lg"
                 tooltip={label}
                 aria-label={`Namespace: ${label}${role ? `, ${role}` : ""}`}
+                className="data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground"
               />
             }
           >
@@ -190,21 +307,24 @@ export function NamespaceSwitcher({
                 className="object-contain"
               />
             </span>
-            <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+            <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{label}</span>
               {role ? (
                 <span className="truncate text-xs text-muted-foreground capitalize">
                   {role}
                 </span>
               ) : null}
-            </span>
-            <CaretUpDownIcon className="ml-auto shrink-0" />
+            </div>
+            <CaretUpDownIcon
+              className="ml-auto shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
             side={isMobile ? "bottom" : "right"}
             sideOffset={4}
-            className="w-64"
+            className="w-64 max-w-[calc(100vw-2rem)]"
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel>Namespaces</DropdownMenuLabel>
@@ -213,20 +333,24 @@ export function NamespaceSwitcher({
                 return (
                   <DropdownMenuItem
                     key={item.name}
-                    disabled={busy}
+                    disabled={busy || pending}
                     onClick={() => void selectNamespace(item.name)}
+                    className="gap-2 py-2"
                   >
-                    <span className="grid min-w-0 flex-1 leading-tight">
-                      <span className="truncate">
+                    <div className="grid min-w-0 flex-1 leading-tight">
+                      <span className="wrap-anywhere">
                         {item.displayName?.trim() || item.name}
                       </span>
                       <span className="truncate text-xs text-muted-foreground capitalize">
                         {item.role}
                         {item.isDefault ? " (default)" : ""}
                       </span>
-                    </span>
+                    </div>
                     {selected ? (
-                      <CheckIcon aria-label="Current namespace" />
+                      <CheckIcon
+                        className="size-4"
+                        aria-label="Current namespace"
+                      />
                     ) : null}
                   </DropdownMenuItem>
                 )
@@ -237,7 +361,7 @@ export function NamespaceSwitcher({
               disabled={atQuota}
               onClick={() => setCreateOpen(true)}
             >
-              <PlusIcon />
+              <PlusIcon aria-hidden="true" />
               Create namespace
               {typeof ownedCount === "number" &&
               typeof maxOwned === "number" ? (
@@ -254,7 +378,7 @@ export function NamespaceSwitcher({
                 />
               }
             >
-              <GearIcon />
+              <GearIcon aria-hidden="true" />
               Namespace settings
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -263,14 +387,17 @@ export function NamespaceSwitcher({
       <Dialog
         open={createOpen}
         onOpenChange={(open) => {
-          if (!creating) setCreateOpen(open)
+          if (!creating) {
+            setCreateOpen(open)
+            if (!open) pendingCreateRef.current = null
+          }
         }}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Create namespace</DialogTitle>
             <DialogDescription>
-              Provision a workspace namespace owned by your account.
+              Provision an isolated workspace namespace owned by your account.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(event) => void createNamespace(event)}>
@@ -301,7 +428,11 @@ export function NamespaceSwitcher({
                 type="button"
                 variant="outline"
                 disabled={creating}
-                onClick={() => setCreateOpen(false)}
+                onClick={() => {
+                  if (displayName.trim()) clearPendingCreate(displayName.trim())
+                  pendingCreateRef.current = null
+                  setCreateOpen(false)
+                }}
               >
                 Cancel
               </Button>

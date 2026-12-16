@@ -3,7 +3,7 @@ import { buddyParsed, load } from "@/lib/buddy"
 import { adminHarnessListSchema, adminHarnessSchema } from "@/lib/admin-views"
 import { z } from "zod"
 
-import { adminBlock, RequestFailed } from "../gate"
+import { RequestFailed } from "../gate"
 
 export const metadata = { title: "Runtimes" }
 
@@ -24,8 +24,6 @@ function toHarness(item: z.infer<typeof adminHarnessSchema>): Harness {
 }
 
 export default async function AdminRuntimesPage() {
-  const blocked = await adminBlock()
-  if (blocked) return blocked
   const result = await load(() =>
     buddyParsed("admin/harnesses", adminHarnessListSchema)
   )

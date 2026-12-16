@@ -3,6 +3,7 @@ import "server-only"
 import { redirect } from "next/navigation"
 import type { z } from "zod"
 
+import { parseBuddyErrorText } from "@/lib/buddy-error-text"
 import { namespaceHeader } from "@/lib/namespace"
 import { buddyOrigin, getSession } from "@/lib/session"
 
@@ -16,40 +17,35 @@ export class BuddyError extends Error {
 }
 
 export function readBuddyError(error: BuddyError, fallback: string) {
-  const text = error.message.trim()
-  if (!text) return fallback
-  try {
-    const parsed = JSON.parse(text) as {
-      error?: unknown
-      message?: unknown
-      detail?: unknown
-    }
-    if (!parsed || typeof parsed !== "object") return text
-    for (const value of [parsed.error, parsed.message, parsed.detail]) {
-      if (typeof value === "string" && value.trim()) return value.trim()
-    }
-  } catch {
-    // The API sometimes returns plain text.
-  }
-  return text
+  const text = parseBuddyErrorText(error.message, error.status).trim()
+  return text || fallback
 }
 
-export async function buddy(
-  path: string,
-  init?: RequestInit
-): Promise<unknown> {
+export type BuddyInit = RequestInit & {
+  /** Pass `null` to omit `X-Buddy-Namespace` (stale-namespace recovery). */
+  namespace?: string | null
+}
+
+export async function buddy(path: string, init?: BuddyInit): Promise<unknown> {
   const session = await getSession()
   if (!session.token) {
     redirect("/login")
   }
-  const headers = new Headers(init?.headers)
-  const namespace = namespaceHeader(session.activeNamespace, session.namespace)
-  if (namespace && !headers.has("X-Buddy-Namespace")) {
-    headers.set("X-Buddy-Namespace", namespace)
+  const { namespace: namespaceOverride, ...requestInit } = init ?? {}
+  const headers = new Headers(requestInit.headers)
+  if (namespaceOverride === null) {
+    headers.delete("X-Buddy-Namespace")
+  } else {
+    const namespace =
+      namespaceOverride ??
+      namespaceHeader(session.activeNamespace, session.namespace)
+    if (namespace && !headers.has("X-Buddy-Namespace")) {
+      headers.set("X-Buddy-Namespace", namespace)
+    }
   }
   headers.set("Authorization", `Bearer ${session.token}`)
   headers.set("Accept", "application/json, text/plain")
-  if (init?.body && !headers.has("Content-Type")) {
+  if (requestInit.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json")
   }
   let response: Response
@@ -57,7 +53,7 @@ export async function buddy(
     response = await fetch(
       new URL(`/api/v1/${path.replace(/^\//, "")}`, buddyOrigin()),
       {
-        ...init,
+        ...requestInit,
         headers,
         cache: "no-store",
       }
@@ -66,13 +62,15 @@ export async function buddy(
     throw new BuddyError("Buddy API is unavailable", 502)
   }
   if (response.status === 401) {
-    session.destroy()
-    await session.save()
+    // Cookie writes are illegal during RSC render; login/logout clear the session.
     redirect("/login")
   }
   if (!response.ok) {
     const text = (await response.text()).trim()
-    throw new BuddyError(text || response.statusText, response.status)
+    throw new BuddyError(
+      parseBuddyErrorText(text || response.statusText, response.status),
+      response.status
+    )
   }
   if (response.status === 204) return null
   const type = response.headers.get("content-type") ?? ""
@@ -83,7 +81,7 @@ export async function buddy(
 export async function buddyParsed<T>(
   path: string,
   schema: z.ZodType<T>,
-  init?: RequestInit
+  init?: BuddyInit
 ) {
   const data = await buddy(path, init)
   const parsed = schema.safeParse(data)
@@ -100,7 +98,10 @@ export async function load<T>(
     return { data: await fn() }
   } catch (error) {
     if (error instanceof BuddyError) {
-      return { error: error.message, status: error.status }
+      return {
+        error: readBuddyError(error, "Request failed"),
+        status: error.status,
+      }
     }
     throw error
   }

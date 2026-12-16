@@ -32,10 +32,6 @@ export default async function SandboxTerminalPage({
   }
   const sandbox = result.data
   const running = sandbox.phase?.toLowerCase() === "running"
-  const workingDir =
-    sandbox.effectiveWorkspace?.mountPath ??
-    sandbox.workspace?.mountPath ??
-    "/workspace"
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2">
@@ -49,11 +45,9 @@ export default async function SandboxTerminalPage({
           nativeButton={false}
           variant="outline"
           size="sm"
-          render={
-            <Link href={`/sandboxes/${encodeURIComponent(sandbox.name)}`} />
-          }
+          render={<Link href={`/sandboxes/${encodeURIComponent(name)}`} />}
         >
-          <ArrowLeftIcon data-icon="inline-start" />
+          <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
           Back to sandbox
         </Button>
       </header>
@@ -62,7 +56,11 @@ export default async function SandboxTerminalPage({
         wsOrigin={new URL(buddyOrigin()).origin}
         enabled={running}
         hostClassName="min-h-0 flex-1"
-        workingDir={workingDir}
+        workingDir={
+          sandbox.effectiveWorkspace?.mountPath ??
+          sandbox.workspace?.mountPath ??
+          "/workspace"
+        }
       />
     </div>
   )

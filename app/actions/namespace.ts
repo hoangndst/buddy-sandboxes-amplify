@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
-import { BuddyError, buddy, buddyParsed } from "@/lib/buddy"
+import { BuddyError, buddy, buddyParsed, readBuddyError } from "@/lib/buddy"
 import { namespaceHeader } from "@/lib/namespace"
 import { resourceId, sandboxName } from "@/lib/names"
 import {
@@ -38,7 +38,9 @@ async function run<T>(
   try {
     return { data: await fn() }
   } catch (error) {
-    if (error instanceof BuddyError) return { error: error.message }
+    if (error instanceof BuddyError) {
+      return { error: readBuddyError(error, "Request failed") }
+    }
     throw error
   }
 }
@@ -48,7 +50,24 @@ export async function switchNamespace(namespace: string) {
   if (!parsed.success) return { error: "Invalid namespace" }
   const session = await getSession()
   if (!session.token) return { error: "Sign in required" }
-  session.activeNamespace = parsed.data
+  let identity: z.infer<typeof callerSchema>
+  try {
+    identity = await buddyParsed("auth/whoami", callerSchema, {
+      headers: { "X-Buddy-Namespace": parsed.data },
+    })
+  } catch (error) {
+    return actionError(error)
+  }
+  if (
+    identity.activeNamespace !== parsed.data ||
+    !identity.activeNamespaceRole
+  ) {
+    return { error: "Buddy API did not confirm namespace access" }
+  }
+  session.user = identity.user
+  session.namespace = identity.namespace
+  session.activeNamespace = identity.activeNamespace
+  if (identity.role) session.role = identity.role
   await session.save()
   revalidatePath("/", "layout")
   return { ok: true as const }
@@ -85,7 +104,9 @@ function denied(scope: { error?: string }): scope is { error: string } {
 }
 
 function actionError(error: unknown): { error: string } {
-  if (error instanceof BuddyError) return { error: error.message }
+  if (error instanceof BuddyError) {
+    return { error: readBuddyError(error, "Request failed") }
+  }
   throw error
 }
 
@@ -192,9 +213,9 @@ export async function createInvitation(
 }
 
 export async function revokeInvitation(
-  _state: { error: string } | null,
+  _state: { error: string } | { saved: true } | null,
   formData: FormData
-): Promise<{ error: string }> {
+): Promise<{ error: string } | { saved: true }> {
   const scope = await scopedNamespace(formData)
   if (denied(scope)) return scope
   const invitationId = resourceId.safeParse(formData.get("invitationId"))
@@ -208,13 +229,13 @@ export async function revokeInvitation(
     return actionError(error)
   }
   refreshConsole()
-  redirect("/namespace/settings")
+  return { saved: true }
 }
 
 export async function updateMemberRole(
-  _state: { error: string } | null,
+  _state: { error: string } | { saved: true } | null,
   formData: FormData
-): Promise<{ error: string }> {
+): Promise<{ error: string } | { saved: true }> {
   const scope = await scopedNamespace(formData)
   if (denied(scope)) return scope
   const userId = resourceId.safeParse(formData.get("userId"))
@@ -234,13 +255,13 @@ export async function updateMemberRole(
     return actionError(error)
   }
   refreshConsole()
-  redirect("/namespace/settings")
+  return { saved: true }
 }
 
 export async function removeMember(
-  _state: { error: string } | null,
+  _state: { error: string } | { saved: true } | null,
   formData: FormData
-): Promise<{ error: string }> {
+): Promise<{ error: string } | { saved: true }> {
   const scope = await scopedNamespace(formData)
   if (denied(scope)) return scope
   const userId = resourceId.safeParse(formData.get("userId"))
@@ -254,13 +275,13 @@ export async function removeMember(
     return actionError(error)
   }
   refreshConsole()
-  redirect("/namespace/settings")
+  return { saved: true }
 }
 
 export async function leaveNamespace(
-  _state: { error: string } | null,
+  _state: { error: string } | { saved: true } | null,
   formData: FormData
-): Promise<{ error: string }> {
+): Promise<{ error: string } | { saved: true }> {
   const scope = await scopedNamespace(formData)
   if (denied(scope)) return scope
   let caller: z.infer<typeof callerSchema>
@@ -287,13 +308,13 @@ export async function leaveNamespace(
   }
   await rememberNamespace(scope.namespace, next)
   refreshConsole()
-  redirect("/")
+  redirect("/?notice=left")
 }
 
 export async function deleteNamespace(
-  _state: { error: string } | null,
+  _state: { error: string } | { saved: true } | null,
   formData: FormData
-): Promise<{ error: string }> {
+): Promise<{ error: string } | { saved: true }> {
   const scope = await scopedNamespace(formData)
   if (denied(scope)) return scope
   let next: string | undefined
@@ -311,5 +332,5 @@ export async function deleteNamespace(
   }
   await rememberNamespace(scope.namespace, next)
   refreshConsole()
-  redirect("/")
+  redirect("/?notice=deleted")
 }

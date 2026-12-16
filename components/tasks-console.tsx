@@ -1,14 +1,16 @@
 "use client"
 
 import Link from "next/link"
-import { useActionState, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import { useActionState, useRef, useState } from "react"
 
-import { cancelTask, createTask } from "@/app/actions/resources"
+import { cancelTask, createTask, loadTasks } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
 import { CredentialSelect } from "@/components/credential-select"
 import { MarkdownField } from "@/components/markdown-field"
 import { SubmitButton } from "@/components/submit-button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { toast } from "@/components/ui/toast"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -66,6 +68,7 @@ import {
   type Attribution,
   type ProviderCredential,
 } from "@/lib/credential-label"
+import { resolveHarnessProvider } from "@/lib/harness-provider"
 
 export type TaskRow = Attribution & {
   id: string
@@ -104,20 +107,7 @@ export type TaskAgent = {
 export type TaskCredential = ProviderCredential
 
 const activeStatuses = new Set(["pending", "running", "queued"])
-
-const builtinHarnessProviders: Record<string, string> = {
-  codex: "openai",
-  claude: "anthropic",
-  "claude-code": "anthropic",
-  opencode: "openai",
-  hermes: "openai",
-}
-
-function resolveHarnessProvider(harnessId: string) {
-  const trimmed = harnessId.trim()
-  if (!trimmed) return ""
-  return builtinHarnessProviders[trimmed.toLowerCase()] ?? ""
-}
+const batchSize = 100
 
 function formatTaskTokens(task: TaskRow): string {
   const total =
@@ -154,7 +144,43 @@ function TaskSubmitForm({
   const [agentId, setAgentId] = useState(defaultAgent)
   const [credentialId, setCredentialId] = useState("")
   const [prompt, setPrompt] = useState("")
+  const [workspaceName, setWorkspaceName] = useState("")
+  const [targetBranch, setTargetBranch] = useState("")
+  const [modelName, setModelName] = useState("")
+  const [maxAttempts, setMaxAttempts] = useState("")
+  const [maxTotalTokens, setMaxTotalTokens] = useState("")
+  const [maxCostCents, setMaxCostCents] = useState("")
+  const [maxTurns, setMaxTurns] = useState("")
+  const [testOracle, setTestOracle] = useState("")
+  const submissionRef = useRef<{ payload: string; key: string } | null>(null)
+  const keyInputRef = useRef<HTMLInputElement>(null)
   const [state, action] = useActionState(createTask, null)
+
+  function prepareIdempotencyKey() {
+    const parsedOracle = testOracle
+      .split(/[\n,]/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+    const payload = JSON.stringify({
+      workspaceName: workspaceName.trim(),
+      prompt,
+      agentId,
+      ...(credentialId ? { credentialId } : {}),
+      ...(modelName.trim() ? { modelName: modelName.trim() } : {}),
+      ...(targetBranch ? { targetBranch } : {}),
+      ...(maxAttempts ? { maxAttempts: Number(maxAttempts) } : {}),
+      ...(maxTotalTokens ? { maxTotalTokens: Number(maxTotalTokens) } : {}),
+      ...(maxCostCents ? { maxCostCents: Number(maxCostCents) } : {}),
+      ...(maxTurns ? { maxTurns: Number(maxTurns) } : {}),
+      ...(parsedOracle.length ? { testOracle: parsedOracle } : {}),
+    })
+    const key =
+      submissionRef.current?.payload === payload
+        ? submissionRef.current.key
+        : crypto.randomUUID()
+    submissionRef.current = { payload, key }
+    if (keyInputRef.current) keyInputRef.current.value = key
+  }
 
   const selectedAgent = enabledAgents.find((agent) => agent.id === agentId)
   const inherited = selectedAgent?.credentialId
@@ -193,7 +219,12 @@ function TaskSubmitForm({
   )
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" action={action}>
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      action={action}
+      onSubmit={prepareIdempotencyKey}
+    >
+      <input ref={keyInputRef} type="hidden" name="idempotencyKey" value="" />
       <div className="min-h-0 flex-1 overflow-y-auto pr-2">
         <FieldGroup className="pb-4">
           <Field>
@@ -203,6 +234,8 @@ function TaskSubmitForm({
             <Input
               id="task-workspace"
               name="workspaceName"
+              value={workspaceName}
+              onChange={(event) => setWorkspaceName(event.target.value)}
               placeholder="Leave blank for scratch workspace"
             />
           </Field>
@@ -258,7 +291,12 @@ function TaskSubmitForm({
                 <FieldLabel htmlFor="task-branch">
                   Target branch (optional)
                 </FieldLabel>
-                <Input id="task-branch" name="targetBranch" />
+                <Input
+                  id="task-branch"
+                  name="targetBranch"
+                  value={targetBranch}
+                  onChange={(event) => setTargetBranch(event.target.value)}
+                />
               </Field>
               {selectedAgent &&
               (selectedHarness !== "shell" || selectedAgent.credentialId) ? (
@@ -289,7 +327,7 @@ function TaskSubmitForm({
                       ? taskCredentials.length
                         ? "Select a credential to run this task."
                         : "Add a compatible provider credential under Credentials."
-                      : "Defaults to the agent\u2019s credential."}
+                      : "Defaults to the agent’s credential."}
                   </FieldDescription>
                 </Field>
               ) : null}
@@ -300,6 +338,8 @@ function TaskSubmitForm({
                 <Input
                   id="task-model"
                   name="modelName"
+                  value={modelName}
+                  onChange={(event) => setModelName(event.target.value)}
                   placeholder="Use agent or credential default"
                 />
               </Field>
@@ -312,6 +352,8 @@ function TaskSubmitForm({
                   name="maxAttempts"
                   type="number"
                   min="1"
+                  value={maxAttempts}
+                  onChange={(event) => setMaxAttempts(event.target.value)}
                 />
               </Field>
             </div>
@@ -326,6 +368,8 @@ function TaskSubmitForm({
                   name="maxTotalTokens"
                   type="number"
                   min="1"
+                  value={maxTotalTokens}
+                  onChange={(event) => setMaxTotalTokens(event.target.value)}
                   placeholder="Unlimited"
                 />
               </Field>
@@ -338,6 +382,8 @@ function TaskSubmitForm({
                   name="maxCostCents"
                   type="number"
                   min="1"
+                  value={maxCostCents}
+                  onChange={(event) => setMaxCostCents(event.target.value)}
                   placeholder="Unlimited"
                 />
               </Field>
@@ -348,6 +394,8 @@ function TaskSubmitForm({
                   name="maxTurns"
                   type="number"
                   min="1"
+                  value={maxTurns}
+                  onChange={(event) => setMaxTurns(event.target.value)}
                   placeholder="Unlimited"
                 />
               </Field>
@@ -359,6 +407,8 @@ function TaskSubmitForm({
               <Input
                 id="task-test-oracle"
                 name="testOracle"
+                value={testOracle}
+                onChange={(event) => setTestOracle(event.target.value)}
                 placeholder="tests/, *_test.go"
               />
             </Field>
@@ -375,6 +425,7 @@ function TaskSubmitForm({
           Cancel
         </Button>
         <SubmitButton
+          pendingLabel="Submitting…"
           disabled={
             !enabledAgents.some((agent) => agent.enabled !== false) ||
             (needsCredential && !credentialId)
@@ -404,7 +455,7 @@ function TaskTable({
   emptyTitle: string
   label: string
 }) {
-  if (tasks.length === 0) {
+  if (!tasks.length) {
     return (
       <Empty className="border-y">
         <EmptyHeader>
@@ -534,7 +585,8 @@ function TaskTable({
 }
 
 export function TasksConsole({
-  tasks,
+  tasks: initialTasks,
+  hasMore: initialHasMore = false,
   agents,
   credentials = [],
   platform = false,
@@ -543,6 +595,7 @@ export function TasksConsole({
   initialCreateOpen = false,
 }: {
   tasks: TaskRow[]
+  hasMore?: boolean
   agents: TaskAgent[]
   credentials?: TaskCredential[]
   platform?: boolean
@@ -550,20 +603,32 @@ export function TasksConsole({
   canManageNamespace?: boolean
   initialCreateOpen?: boolean
 }) {
+  const router = useRouter()
+  const [tasks, setTasks] = useState(initialTasks)
+  const [hasMore, setHasMore] = useState(initialHasMore)
   const [createOpen, setCreateOpen] = useState(initialCreateOpen)
   const [target, setTarget] = useState<string | null>(null)
   const [cancelBusy, setCancelBusy] = useState(false)
+  const [paging, setPaging] = useState(false)
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const [seed, setSeed] = useState({
+    tasks: initialTasks,
+    hasMore: initialHasMore,
+  })
   const { pageIndex, pageSize } = pagination
 
-  const activeTasks = useMemo(
-    () => tasks.filter((task) => activeStatuses.has(task.status.toLowerCase())),
-    [tasks]
+  if (seed.tasks !== initialTasks || seed.hasMore !== initialHasMore) {
+    setSeed({ tasks: initialTasks, hasMore: initialHasMore })
+    setTasks(initialTasks)
+    setHasMore(initialHasMore)
+    setPagination({ pageIndex: 0, pageSize })
+  }
+
+  const activeTasks = tasks.filter((task) =>
+    activeStatuses.has(task.status.toLowerCase())
   )
-  const finishedTasks = useMemo(
-    () =>
-      tasks.filter((task) => !activeStatuses.has(task.status.toLowerCase())),
-    [tasks]
+  const finishedTasks = tasks.filter(
+    (task) => !activeStatuses.has(task.status.toLowerCase())
   )
   const pageCount = Math.max(1, Math.ceil(finishedTasks.length / pageSize))
   const canCancelTask = (task: TaskRow) =>
@@ -572,6 +637,48 @@ export function TasksConsole({
     pageIndex * pageSize,
     pageIndex * pageSize + pageSize
   )
+
+  async function showHistoryPage(index: number, size: number) {
+    if (paging) return
+    const end = (index + 1) * size
+    let nextIndex = index
+    if (hasMore && finishedTasks.length <= end) {
+      setPaging(true)
+      try {
+        const rows = new Map(tasks.map((task) => [task.id, task]))
+        let count = finishedTasks.length
+        let offset = tasks.length
+        let more = true
+        while (more && count <= end) {
+          const result = await loadTasks(offset)
+          if ("error" in result) {
+            toast.add({
+              title: "Could not load older tasks",
+              description: result.error,
+              type: "error",
+            })
+            return
+          }
+          const batch = result.tasks ?? []
+          offset += batch.length
+          more = batch.length === batchSize
+          const before = rows.size
+          for (const task of batch) {
+            if (rows.has(task.id)) continue
+            rows.set(task.id, task as TaskRow)
+            if (!activeStatuses.has(task.status.toLowerCase())) count++
+          }
+          if (rows.size === before) more = false
+        }
+        setTasks([...rows.values()])
+        setHasMore(more)
+        nextIndex = Math.min(index, Math.max(0, Math.ceil(count / size) - 1))
+      } finally {
+        setPaging(false)
+      }
+    }
+    setPagination({ pageIndex: nextIndex, pageSize: size })
+  }
 
   return (
     <div className="grid min-w-0 gap-6">
@@ -587,7 +694,7 @@ export function TasksConsole({
               Cancel task {target}?
             </AlertDialogTitle>
             <AlertDialogDescription className="wrap-anywhere">
-              This stops the run. You can&apos;t resume it.
+              This stops the run. You can’t resume it.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -598,7 +705,20 @@ export function TasksConsole({
               action={async (formData) => {
                 setCancelBusy(true)
                 try {
-                  await cancelTask(formData)
+                  const result = await cancelTask(formData)
+                  if (result && "error" in result) {
+                    toast.add({
+                      title: "Could not cancel task",
+                      description: result.error,
+                      type: "error",
+                    })
+                    return
+                  }
+                  toast.add({
+                    title: "Task cancellation requested",
+                    type: "success",
+                  })
+                  router.refresh()
                 } finally {
                   setCancelBusy(false)
                   setTarget(null)
@@ -618,13 +738,17 @@ export function TasksConsole({
         </AlertDialogContent>
       </AlertDialog>
 
-      {!platform ? (
+      {!platform && (
         <>
           <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="text-3xl font-medium tracking-tight">Tasks</h1>
             </div>
-            <Button className="sm:shrink-0" onClick={() => setCreateOpen(true)}>
+            <Button
+              className="sm:shrink-0"
+              disabled={paging}
+              onClick={() => setCreateOpen(true)}
+            >
               Submit task
             </Button>
           </header>
@@ -645,12 +769,12 @@ export function TasksConsole({
             </DialogContent>
           </Dialog>
         </>
-      ) : null}
+      )}
 
       <section className="min-w-0">
         {tasks.length ? (
           <div className="grid min-w-0 gap-8">
-            {activeTasks.length > 0 ? (
+            {activeTasks.length > 0 && (
               <section
                 className="min-w-0"
                 aria-labelledby="active-tasks-heading"
@@ -673,7 +797,7 @@ export function TasksConsole({
                   label="Active runs"
                 />
               </section>
-            ) : null}
+            )}
             <section
               className="flex min-w-0 flex-col gap-3"
               aria-labelledby="task-history-heading"
@@ -690,15 +814,15 @@ export function TasksConsole({
                 emptyTitle="No finished runs"
                 label="Task history"
               />
-              {finishedTasks.length > 0 ? (
+              {(finishedTasks.length > 0 || hasMore) && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <span className="text-sm">Rows per page</span>
                     <Select
+                      disabled={cancelBusy || paging}
                       value={String(pageSize)}
                       onValueChange={(value) => {
-                        if (!value) return
-                        setPagination({ pageIndex: 0, pageSize: Number(value) })
+                        if (value) void showHistoryPage(0, Number(value))
                       }}
                     >
                       <SelectTrigger aria-label="Rows per page" size="sm">
@@ -720,12 +844,13 @@ export function TasksConsole({
                       aria-live="polite"
                       className="mr-2 text-sm text-muted-foreground"
                     >
-                      Page {pageIndex + 1} of {pageCount}
+                      Page {pageIndex + 1}
+                      {!hasMore && ` of ${pageCount}`}
                     </span>
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={pageIndex <= 0}
+                      disabled={cancelBusy || paging || pageIndex <= 0}
                       onClick={() =>
                         setPagination((current) => ({
                           ...current,
@@ -738,33 +863,31 @@ export function TasksConsole({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={pageIndex + 1 >= pageCount}
+                      disabled={
+                        cancelBusy ||
+                        paging ||
+                        (!hasMore && pageIndex + 1 >= pageCount)
+                      }
                       onClick={() =>
-                        setPagination((current) => ({
-                          ...current,
-                          pageIndex: Math.min(
-                            pageCount - 1,
-                            current.pageIndex + 1
-                          ),
-                        }))
+                        void showHistoryPage(pageIndex + 1, pageSize)
                       }
                     >
-                      Next
+                      {paging ? "Loading…" : "Next"}
                     </Button>
                   </div>
                 </div>
-              ) : null}
+              )}
             </section>
           </div>
         ) : (
           <Empty className="border-y">
             <EmptyHeader>
               <EmptyTitle>No tasks yet</EmptyTitle>
-              {!platform ? (
+              {!platform && (
                 <EmptyDescription>
                   Submit a task to start an agent run.
                 </EmptyDescription>
-              ) : null}
+              )}
             </EmptyHeader>
           </Empty>
         )}

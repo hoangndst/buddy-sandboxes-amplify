@@ -1,36 +1,28 @@
+import Link from "next/link"
 import { notFound } from "next/navigation"
 
-import { AgentDetailBreadcrumb } from "@/components/detail-breadcrumb"
-import { EditAgentForm } from "@/components/edit-agent-form"
-import type {
-  AgentCredentialChoice,
-  AgentHarnessChoice,
-} from "@/components/edit-agent-form"
+import { AgentForm } from "@/components/agent-form"
+import { BreadcrumbOverride } from "@/components/breadcrumb-override"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { canEditAgent, editorAccess } from "@/lib/agent-access"
 import { buddyParsed, load } from "@/lib/buddy"
-import { builtinHarnessChoices, choiceLabel } from "@/lib/form-choices"
+import { builtinHarnessChoices } from "@/lib/form-choices"
+import { harnessNames } from "@/lib/harness-names"
+import { resolveHarnessProvider } from "@/lib/harness-provider"
 import { resourceId } from "@/lib/names"
 import {
   agentSchema,
   credentialListSchema,
   harnessListSchema,
 } from "@/lib/schemas"
-
-const builtinProviders: Record<string, string> = {
-  codex: "openai",
-  claude: "anthropic",
-  "claude-code": "anthropic",
-}
-
-function harnessProvider(id: string, provider?: string | null) {
-  return (provider ?? builtinProviders[id] ?? "").trim().toLowerCase()
-}
-
-function ensureHarness(choices: AgentHarnessChoice[], id: string) {
-  if (!id || choices.some((item) => item.value === id)) return choices
-  return [...choices, { value: id, label: id, provider: harnessProvider(id) }]
-}
 
 export default async function EditAgentPage({
   params,
@@ -67,10 +59,13 @@ export default async function EditAgentPage({
     notFound()
   }
 
-  let harnesses: AgentHarnessChoice[] = builtinHarnessChoices.map((item) => ({
-    ...item,
-    provider: harnessProvider(item.value),
-  }))
+  let harnesses = builtinHarnessChoices
+    .filter((item) => item.value !== "claude")
+    .map((item) => ({
+      id: item.value,
+      name: harnessNames[item.value] || item.label,
+      provider: resolveHarnessProvider(item.value),
+    }))
   if (access.platformRole === "admin") {
     const listed = await load(() =>
       buddyParsed("admin/harnesses", harnessListSchema)
@@ -81,16 +76,36 @@ export default async function EditAgentPage({
       )
       if (enabled.length > 0) {
         harnesses = enabled.map((item) => ({
-          value: item.id,
-          label: choiceLabel(item.name || item.id, item.provider),
-          provider: harnessProvider(item.id, item.provider),
+          id: item.id,
+          name: item.name || harnessNames[item.id] || item.id,
+          provider: resolveHarnessProvider(item.id, [
+            { id: item.id, provider: item.provider },
+          ]),
         }))
       }
     }
   }
-  harnesses = ensureHarness(harnesses, agent.harnessId)
+  if (
+    agent.harnessId &&
+    !harnesses.some((item) => item.id === agent.harnessId)
+  ) {
+    harnesses = [
+      ...harnesses,
+      {
+        id: agent.harnessId,
+        name: harnessNames[agent.harnessId] || agent.harnessId,
+        provider: resolveHarnessProvider(agent.harnessId),
+      },
+    ]
+  }
 
-  let credentials: AgentCredentialChoice[] = []
+  let credentials: {
+    id: string
+    service: string
+    name?: string
+    scope: string
+    defaultModel?: string
+  }[] = []
   if (agent.ownerKind !== "platform") {
     const listed = await load(() =>
       buddyParsed("credentials", credentialListSchema)
@@ -102,8 +117,9 @@ export default async function EditAgentPage({
               {
                 id: item.id,
                 service: item.service,
-                name: item.name,
+                name: item.name ?? undefined,
                 scope: item.scope,
+                defaultModel: item.defaultModel ?? undefined,
               },
             ]
           : []
@@ -111,27 +127,48 @@ export default async function EditAgentPage({
     }
   }
 
-  const title = agent.name.trim() ? `Edit ${agent.name}` : "Edit agent"
-
   return (
     <div className="mx-auto w-full max-w-3xl">
-      <AgentDetailBreadcrumb
-        id={agent.id}
-        label={agent.name || agent.id}
-        edit
-      />
+      <BreadcrumbOverride>
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link href="/agents" />}>
+                Agents
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem className="min-w-0 flex-1">
+              <BreadcrumbLink
+                className="truncate"
+                render={
+                  <Link href={`/agents/${encodeURIComponent(agent.id)}`} />
+                }
+              >
+                {agent.name}
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Edit</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </BreadcrumbOverride>
       <header className="mb-8">
-        <h1 className="text-3xl font-medium tracking-tight break-words">
-          {title}
+        <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">
+          Edit {agent.name}
         </h1>
-        <p className="mt-2 font-mono text-xs break-all text-muted-foreground">
+        <p className="mt-2 font-mono text-xs wrap-anywhere text-muted-foreground">
           {agent.id}
         </p>
       </header>
-      <EditAgentForm
+      <AgentForm
         agent={agent}
         harnesses={harnesses}
         credentials={credentials}
+        canManage={access.platformRole === "admin"}
+        namespace={access.activeNamespace}
       />
     </div>
   )

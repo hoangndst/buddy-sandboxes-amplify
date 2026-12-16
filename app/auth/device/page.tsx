@@ -10,7 +10,9 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { buddyFetch } from "@/lib/auth-flow"
 import { safeReturnTo } from "@/lib/github-auth"
+import { whoamiSchema } from "@/lib/schemas"
 import { getSession, sessionIsCurrent } from "@/lib/session"
 
 export default function DeviceAuthorizationPage({
@@ -45,12 +47,27 @@ async function DeviceAuthorizationContent({
   const params = await searchParams
   const code = queryCode(params.user_code) || queryCode(params.code)
   const session = await getSession()
-  if (!sessionIsCurrent(session)) {
+  let identity: { user: string } | null = null
+  if (sessionIsCurrent(session) && session.token) {
+    const response = await buddyFetch("/api/v1/auth/whoami", {
+      headers: {
+        Authorization: `Bearer ${session.token}`,
+        Accept: "application/json",
+      },
+    }).catch(() => null)
+    if (response?.ok) {
+      const parsed = whoamiSchema.safeParse(
+        await response.json().catch(() => null)
+      )
+      if (parsed.success) identity = { user: parsed.data.user }
+    }
+  }
+  if (!identity) {
     const returnTo = safeReturnTo(
       `/auth/device${code ? `?user_code=${encodeURIComponent(code)}` : ""}`,
       "/auth/device"
     )
-    redirect(`/login?next=${encodeURIComponent(returnTo)}`)
+    redirect(`/login?returnTo=${encodeURIComponent(returnTo)}`)
   }
   return <DeviceApproval initialCode={code} />
 }
@@ -70,7 +87,7 @@ function DeviceAuthorizationFallback() {
         </p>
       </header>
       <Card className="w-full">
-        <CardHeader className="justify-items-center text-center">
+        <CardHeader className="items-center text-center">
           <CardTitle>Enter your device code</CardTitle>
           <CardDescription>
             The code is shown in the terminal where you ran buddy-sbx login.

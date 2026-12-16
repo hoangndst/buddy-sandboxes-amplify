@@ -1,9 +1,11 @@
+import type { ReactNode } from "react"
 import { notFound } from "next/navigation"
 
 import { ThreadDetailBreadcrumb } from "@/components/detail-breadcrumb"
-import { ThreadChat } from "@/components/thread-chat"
 import { StatusBadge } from "@/components/status-badge"
-import { ThreadControls, ThreadTitle } from "@/components/thread-panel"
+import { ThreadChat } from "@/components/thread-chat"
+import { ThreadComputePill } from "@/components/thread-compute-pill"
+import { ThreadControls, ThreadRenameButton } from "@/components/thread-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
@@ -49,16 +51,22 @@ export default async function ThreadPage({
   const items = turns ?? []
   const archived = thread.status === "archived"
   const displayTitle = threadLabel(thread.title)
-  const info: Array<[string, string]> = [
-    ["Agent", thread.agentName || "None"],
-    ["Workspace", thread.workspaceName || "None"],
-    ["Namespace", thread.namespace],
-    ["Updated", when(thread.updatedAt)],
-    ["Warm state", thread.warmState],
-  ].filter((entry): entry is [string, string] => Boolean(entry[1]))
+  const info: Array<[string, ReactNode]> = [
+    ["Status", <StatusBadge key="status" status={thread.status} />],
+    ...(
+      [
+        ["Agent", thread.agentName || "None"],
+        ["Workspace", thread.workspaceName || "None"],
+        ["Namespace", thread.namespace],
+        ["Updated", when(thread.updatedAt)],
+        ["Warm state", thread.warmState],
+      ] as Array<[string, string | undefined]>
+    ).filter((entry): entry is [string, string] => Boolean(entry[1])),
+  ]
 
   return (
-    <div className="absolute inset-0 flex min-h-0 flex-col overflow-hidden px-4 pt-6 pb-4 lg:px-6">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <h1 className="sr-only">{displayTitle}</h1>
       <ThreadDetailBreadcrumb label={displayTitle} />
       <ThreadChat
         threadId={thread.id}
@@ -66,19 +74,31 @@ export default async function ThreadPage({
         archived={archived}
         turns={items}
         header={
-          <div className="flex min-w-0 flex-col gap-1">
-            <ThreadTitle threadId={thread.id} title={thread.title || ""} />
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={thread.status} />
-              <span className="text-sm text-muted-foreground">
-                {thread.agentName || "No agent"}
-                {thread.workspaceName ? ` · ${thread.workspaceName}` : ""}
-              </span>
-            </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate text-sm font-medium">
+              {displayTitle}
+            </span>
+            <ThreadComputePill
+              warmState={thread.warmState}
+              idleExpiresAt={thread.idleExpiresAt}
+              workspaceName={thread.workspaceName}
+            />
           </div>
         }
         details={
           <div className="flex flex-col gap-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Title
+                </p>
+                <p className="truncate text-sm">{displayTitle}</p>
+              </div>
+              <ThreadRenameButton
+                threadId={thread.id}
+                title={thread.title || ""}
+              />
+            </div>
             {info.length > 0 ? (
               <Table>
                 <TableBody>

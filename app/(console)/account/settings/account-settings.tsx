@@ -48,17 +48,12 @@ export type AccountIdentity = {
   externalIdentities: LinkedAccount[]
 }
 
-export function AccountSettings({
-  identity,
-  allowDelete,
-}: {
-  identity: AccountIdentity
-  allowDelete: boolean
-}) {
+export function AccountSettings({ identity }: { identity: AccountIdentity }) {
   const router = useRouter()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [confirmation, setConfirmation] = useState("")
   const [busy, setBusy] = useState(false)
+  const isAdmin = identity.role === "admin" || identity.roles?.includes("admin")
   const linked = identity.externalIdentities ?? []
   const name = identity.user || identity.email
   const accountId = identity.id
@@ -87,13 +82,11 @@ export function AccountSettings({
       <Card>
         <CardHeader className="flex items-center gap-3">
           <Avatar size="lg">
-            <AvatarFallback>
-              {name.slice(0, 1).toUpperCase() || "B"}
-            </AvatarFallback>
+            <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
           </Avatar>
           <div className="grid min-w-0 gap-0.5 wrap-anywhere">
-            <CardTitle>{name || "Account"}</CardTitle>
-            {identity.email && name !== identity.email ? (
+            <CardTitle>{name}</CardTitle>
+            {name !== identity.email ? (
               <CardDescription>{identity.email}</CardDescription>
             ) : null}
           </div>
@@ -184,7 +177,7 @@ export function AccountSettings({
           )}
         </CardContent>
       </Card>
-      {allowDelete ? (
+      {!isAdmin ? (
         <Card>
           <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="grid gap-1">

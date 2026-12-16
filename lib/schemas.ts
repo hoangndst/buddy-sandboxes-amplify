@@ -184,6 +184,7 @@ export const threadSchema = z.object({
   namespace: z.string(),
   agentName: text,
   warmState: text,
+  idleExpiresAt: text,
   updatedAt: text,
 })
 

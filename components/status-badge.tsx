@@ -1,13 +1,15 @@
 "use client"
 
+import Link from "next/link"
+
+import { Badge } from "@/components/ui/badge"
 import {
   CheckCircleIcon,
   ClockIcon,
+  MoonIcon,
   SpinnerIcon,
   XCircleIcon,
 } from "@phosphor-icons/react"
-
-import { Badge } from "@/components/ui/badge"
 
 const statusIcon = (status: string) => {
   const props = { "data-icon": "inline-start" as const, "aria-hidden": true }
@@ -24,14 +26,18 @@ const statusIcon = (status: string) => {
     case "error":
     case "canceled":
     case "cancelled":
-    case "terminated":
+    case "stopped":
     case "disconnected":
     case "budgetexceeded":
     case "testtamperingdetected":
       return <XCircleIcon {...props} />
     case "running":
     case "verifying":
+    case "waking":
+    case "suspending":
       return <SpinnerIcon {...props} className="animate-spin" />
+    case "sleeping":
+      return <MoonIcon {...props} />
     case "pending":
     case "queued":
     case "starting":
@@ -46,11 +52,10 @@ const statusIcon = (status: string) => {
 
 const tone = (status: string) => {
   switch (status.trim().toLowerCase()) {
+    case "succeeded":
     case "running":
-    case "verifying":
     case "connected":
     case "ready":
-    case "succeeded":
     case "success":
     case "completed":
     case "enabled":
@@ -62,12 +67,16 @@ const tone = (status: string) => {
     case "scheduled":
     case "creating":
     case "connecting":
+    case "waking":
+    case "suspending":
       return "border-amber-600/20 bg-amber-500/10 text-amber-800 dark:text-amber-400"
+    case "sleeping":
+      return "border-border bg-muted/40 text-muted-foreground"
     case "failed":
     case "error":
     case "canceled":
     case "cancelled":
-    case "terminated":
+    case "stopped":
     case "disconnected":
     case "budgetexceeded":
     case "testtamperingdetected":
@@ -80,9 +89,13 @@ const tone = (status: string) => {
 export function StatusBadge({
   status,
   label,
+  href,
+  title,
 }: {
   status?: string | null
   label?: string
+  href?: string
+  title?: string
 }) {
   const value = status?.trim() || "Unknown"
   const formatted = value
@@ -92,7 +105,12 @@ export function StatusBadge({
     ? formatted + label.slice(value.length)
     : (label ?? formatted)
   return (
-    <Badge variant="outline" className={tone(value)}>
+    <Badge
+      variant="outline"
+      className={tone(value)}
+      title={title}
+      render={href ? <Link href={href} /> : undefined}
+    >
       {statusIcon(value)}
       {display}
     </Badge>

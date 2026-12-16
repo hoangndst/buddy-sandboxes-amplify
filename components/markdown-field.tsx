@@ -32,13 +32,12 @@ export function MarkdownField({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
         <ToggleGroup
-          aria-label={`${label} view`}
+          aria-label={label + " view"}
           variant="outline"
           spacing={0}
           value={[mode]}
-          onValueChange={(next) => {
-            const picked = next[0]
-            if (picked) setMode(picked)
+          onValueChange={([next]) => {
+            if (next) setMode(next)
           }}
         >
           <ToggleGroupItem value="edit">Edit</ToggleGroupItem>
@@ -52,7 +51,7 @@ export function MarkdownField({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           rows={rows}
-          required={required && mode === "edit"}
+          required={required}
           className="field-sizing-fixed resize-y font-sans text-base leading-6 md:text-sm"
         />
       </div>

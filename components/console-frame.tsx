@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
+import type { ComponentProps } from "react"
 import {
   CaretRightIcon,
   CaretUpDownIcon,
@@ -48,6 +49,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Sidebar,
   SidebarContent,
@@ -69,26 +71,42 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 
-const workspace = [
-  { href: "/", label: "Overview", icon: HouseIcon },
-  { href: "/sandboxes", label: "Sandboxes", icon: CubeIcon },
-  { href: "/tasks", label: "Tasks", icon: ListChecksIcon },
-  { href: "/threads", label: "Threads", icon: ChatsCircleIcon },
-  { href: "/credentials", label: "Credentials", icon: KeyIcon },
-  { href: "/agents", label: "Agents", icon: RobotIcon },
-]
+type SidebarIdentity = {
+  role?: string
+  user: string
+  namespace: string
+  namespaceRole?: string
+  namespaceLabel: string
+  namespaces: NamespaceItem[]
+  ownedNamespaces?: number
+  effectiveMaxOwnedNamespaces?: number
+}
 
-const adminItems = [
-  { href: "/admin/resources", label: "Platform resources" },
-  { href: "/admin/runtimes", label: "Runtimes" },
-  { href: "/admin/audit-log", label: "Audit log" },
-  { href: "/admin/settings", label: "Settings" },
-]
+function IdentitySkeleton() {
+  return (
+    <div className="flex h-12 items-center gap-2 p-2">
+      <Skeleton className="size-8 shrink-0" />
+      <div className="grid flex-1 gap-1 group-data-[collapsible=icon]:hidden">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-3 w-16" />
+      </div>
+    </div>
+  )
+}
 
 function active(pathname: string, href: string) {
   return href === "/"
     ? pathname === "/"
     : pathname === href || pathname.startsWith(`${href}/`)
+}
+
+function isFullWidth(pathname: string) {
+  return (
+    /^\/executions\/[^/]+$/.test(pathname) ||
+    /^\/sandboxes\/[^/]+\/terminal$/.test(pathname) ||
+    /^\/sandboxes\/[^/]+\/sessions\/[^/]+$/.test(pathname) ||
+    /^\/threads\/[^/]+$/.test(pathname)
+  )
 }
 
 export function ThemeMenu() {
@@ -120,16 +138,14 @@ export function ThemeMenu() {
   )
 }
 
-function UserMenu({
+function ConsoleUserMenu({
   user,
   namespace,
-  role,
 }: {
   user: string
-  namespace: string
-  role?: string
+  namespace: string | null
 }) {
-  const { isMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const { theme, setTheme } = useTheme()
   const initial = user.slice(0, 1).toUpperCase() || "B"
   return (
@@ -140,13 +156,17 @@ function UserMenu({
             <Avatar>
               <AvatarFallback>{initial}</AvatarFallback>
             </Avatar>
-            <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+            <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{user}</span>
-              <span className="truncate text-xs text-muted-foreground">
-                {namespace}
-              </span>
-            </span>
-            <CaretUpDownIcon className="ml-auto" />
+              {namespace === null ? (
+                <Skeleton className="h-4 w-20" />
+              ) : (
+                <span className="truncate text-xs text-muted-foreground">
+                  {namespace}
+                </span>
+              )}
+            </div>
+            <CaretUpDownIcon className="ml-auto size-4" aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             side={isMobile ? "bottom" : "right"}
@@ -159,47 +179,68 @@ function UserMenu({
                   <Avatar>
                     <AvatarFallback>{initial}</AvatarFallback>
                   </Avatar>
-                  <span className="grid min-w-0">
+                  <div className="grid min-w-0">
                     <span className="truncate font-medium">{user}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {namespace}
-                      {role ? `, ${role}` : ""}
-                    </span>
-                  </span>
+                    {namespace === null ? (
+                      <Skeleton className="h-4 w-20" />
+                    ) : (
+                      <span className="truncate text-xs text-muted-foreground">
+                        {namespace}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup
-              value={theme ?? "system"}
+              value={theme}
               onValueChange={(value) => setTheme(value)}
             >
               <DropdownMenuLabel>Appearance</DropdownMenuLabel>
               <DropdownMenuRadioItem value="light">
-                <SunIcon />
+                <SunIcon weight="regular" aria-hidden="true" />
                 Light
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="dark">
-                <MoonIcon />
+                <MoonIcon weight="regular" aria-hidden="true" />
                 Dark
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="system">
-                <DesktopIcon />
+                <DesktopIcon weight="regular" aria-hidden="true" />
                 System
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href="/account/settings" />}>
-              <UserCircleIcon />
+            <DropdownMenuItem
+              render={
+                <Link
+                  onNavigate={() => setOpenMobile(false)}
+                  href="/account/settings"
+                />
+              }
+            >
+              <UserCircleIcon aria-hidden="true" />
               Account settings
             </DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/namespace/settings" />}>
-              <GearIcon />
+            <DropdownMenuItem
+              render={
+                <Link
+                  onNavigate={() => setOpenMobile(false)}
+                  href="/namespace/settings"
+                />
+              }
+            >
+              <GearIcon aria-hidden="true" />
               Namespace settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href="/tokens" />}>
-              <KeyIcon />
+            <DropdownMenuItem
+              render={
+                <Link onNavigate={() => setOpenMobile(false)} href="/tokens" />
+              }
+            >
+              <KeyIcon aria-hidden="true" />
               Tokens & sessions
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -207,7 +248,7 @@ function UserMenu({
                 void signOut()
               }}
             >
-              <SignOutIcon />
+              <SignOutIcon aria-hidden="true" />
               Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -218,114 +259,147 @@ function UserMenu({
 }
 
 function ConsoleSidebar({
-  user,
-  namespace,
-  namespaceLabel,
-  namespaceRole,
-  namespaces,
-  ownedCount,
-  maxOwned,
-  role,
-}: {
-  user: string
-  namespace: string
-  namespaceLabel: string
-  namespaceRole?: string
-  namespaces: NamespaceItem[]
-  ownedCount?: number
-  maxOwned?: number
-  role?: string
+  identity,
+  pending,
+  ...props
+}: ComponentProps<typeof Sidebar> & {
+  identity?: SidebarIdentity
+  pending?: boolean
 }) {
   const pathname = usePathname()
   const { state, isMobile, setOpenMobile } = useSidebar()
-  const inAdmin = pathname.startsWith("/admin")
-  const canViewAudit = namespaceRole === "owner" || namespaceRole === "admin"
+  const inAdmin = pathname.startsWith("/admin/")
+  const workspaceItems = [
+    {
+      title: "Overview",
+      url: "/",
+      icon: <HouseIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Sandboxes",
+      url: "/sandboxes",
+      icon: <CubeIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Tasks",
+      url: "/tasks",
+      icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Threads",
+      url: "/threads",
+      icon: <ChatsCircleIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Credentials",
+      url: "/credentials",
+      icon: <KeyIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Agents",
+      url: "/agents",
+      icon: <RobotIcon weight="regular" aria-hidden="true" />,
+    },
+  ].map((item) => ({
+    ...item,
+    isActive: active(pathname, item.url),
+  }))
+  const canViewAudit =
+    identity?.namespaceRole === "owner" || identity?.namespaceRole === "admin"
   const namespaceItems = [
     {
-      href: "/namespace/settings",
-      label: "Settings",
-      icon: GearIcon,
+      title: "Settings",
+      url: "/namespace/settings",
+      icon: <GearIcon weight="regular" aria-hidden="true" />,
+      isActive: pathname === "/namespace/settings",
     },
     ...(canViewAudit
       ? [
           {
-            href: "/namespace/audit-log",
-            label: "Audit log",
-            icon: ScrollIcon,
+            title: "Audit log",
+            url: "/namespace/audit-log",
+            icon: <ScrollIcon weight="regular" aria-hidden="true" />,
+            isActive: pathname === "/namespace/audit-log",
           },
         ]
       : []),
   ]
+  const adminItems = [
+    { title: "Platform resources", url: "/admin/resources" },
+    { title: "Runtimes", url: "/admin/runtimes" },
+    { title: "Audit log", url: "/admin/audit-log" },
+    { title: "Settings", url: "/admin/settings" },
+  ]
+
   return (
-    <Sidebar variant="inset" collapsible="icon">
+    <Sidebar variant="inset" collapsible="icon" {...props}>
       <SidebarHeader>
-        <NamespaceSwitcher
-          activeNamespace={namespace}
-          label={namespaceLabel}
-          activeRole={namespaceRole}
-          items={namespaces}
-          ownedCount={ownedCount}
-          maxOwned={maxOwned}
-        />
+        {identity ? (
+          <NamespaceSwitcher
+            key={identity.namespace}
+            pending={pending}
+            activeNamespace={identity.namespace}
+            label={identity.namespaceLabel}
+            activeRole={identity.namespaceRole}
+            items={identity.namespaces}
+            ownedCount={identity.ownedNamespaces}
+            maxOwned={identity.effectiveMaxOwnedNamespaces}
+          />
+        ) : (
+          <IdentitySkeleton />
+        )}
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {workspace.map((item) => {
-                const current = active(pathname, item.href)
-                const Icon = item.icon
-                return (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton
-                      render={
-                        <Link
-                          href={item.href}
-                          aria-current={current ? "page" : undefined}
-                          onNavigate={() => setOpenMobile(false)}
-                        />
-                      }
-                      isActive={current}
-                    >
-                      <Icon />
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
+          <SidebarMenu>
+            {workspaceItems.map((item) => (
+              <SidebarMenuItem key={item.url}>
+                <SidebarMenuButton
+                  tooltip={item.title}
+                  render={
+                    <Link
+                      onNavigate={() => setOpenMobile(false)}
+                      href={item.url}
+                      aria-current={item.isActive ? "page" : undefined}
+                    />
+                  }
+                  isActive={item.isActive}
+                >
+                  {item.icon}
+                  <span>{item.title}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
         </SidebarGroup>
         <SidebarGroup>
           <SidebarGroupLabel>Namespace</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {namespaceItems.map((item) => {
-                const current = active(pathname, item.href)
-                const Icon = item.icon
-                return (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton
-                      render={
-                        <Link
-                          href={item.href}
-                          aria-current={current ? "page" : undefined}
-                          onNavigate={() => setOpenMobile(false)}
-                        />
-                      }
-                      isActive={current}
-                    >
-                      <Icon />
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )
-              })}
+              {namespaceItems.map((item) => (
+                <SidebarMenuItem key={item.url}>
+                  <SidebarMenuButton
+                    size="sm"
+                    tooltip={item.title}
+                    render={
+                      <Link
+                        onNavigate={() => setOpenMobile(false)}
+                        href={item.url}
+                        aria-current={item.isActive ? "page" : undefined}
+                      />
+                    }
+                    isActive={item.isActive}
+                  >
+                    {item.icon}
+                    <span>{item.title}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {role === "admin" ? (
+        {identity?.role === "admin" ? (
           <SidebarGroup className="mt-auto">
             <SidebarMenu>
               <SidebarMenuItem>
@@ -339,24 +413,24 @@ function ConsoleSidebar({
                         />
                       }
                     >
-                      <ShieldCheckIcon />
+                      <ShieldCheckIcon aria-hidden="true" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="end">
                       <DropdownMenuGroup>
                         <DropdownMenuLabel>Administration</DropdownMenuLabel>
-                        {adminItems.map((item) => (
+                        {adminItems.map(({ title, url }) => (
                           <DropdownMenuItem
-                            key={item.href}
+                            key={url}
                             render={
                               <Link
-                                href={item.href}
+                                href={url}
                                 aria-current={
-                                  pathname === item.href ? "page" : undefined
+                                  pathname === url ? "page" : undefined
                                 }
                               />
                             }
                           >
-                            {item.label}
+                            {title}
                           </DropdownMenuItem>
                         ))}
                       </DropdownMenuGroup>
@@ -370,27 +444,30 @@ function ConsoleSidebar({
                     <CollapsibleTrigger
                       render={<SidebarMenuButton className="group/admin" />}
                     >
-                      <ShieldCheckIcon />
+                      <ShieldCheckIcon aria-hidden="true" />
                       <span>Administration</span>
-                      <CaretRightIcon className="ml-auto group-aria-expanded/admin:rotate-90" />
+                      <CaretRightIcon
+                        aria-hidden="true"
+                        className="ml-auto group-aria-expanded/admin:rotate-90"
+                      />
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                       <SidebarMenuSub>
-                        {adminItems.map((item) => (
-                          <SidebarMenuSubItem key={item.href}>
+                        {adminItems.map(({ title, url }) => (
+                          <SidebarMenuSubItem key={url}>
                             <SidebarMenuSubButton
-                              isActive={pathname === item.href}
+                              isActive={pathname === url}
                               render={
                                 <Link
-                                  href={item.href}
+                                  href={url}
                                   aria-current={
-                                    pathname === item.href ? "page" : undefined
+                                    pathname === url ? "page" : undefined
                                   }
                                   onNavigate={() => setOpenMobile(false)}
                                 />
                               }
                             >
-                              <span>{item.label}</span>
+                              <span>{title}</span>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         ))}
@@ -404,10 +481,62 @@ function ConsoleSidebar({
         ) : null}
       </SidebarContent>
       <SidebarFooter>
-        <UserMenu user={user} namespace={namespaceLabel} role={role} />
+        {identity ? (
+          <ConsoleUserMenu
+            user={identity.user}
+            namespace={identity.namespaceLabel}
+          />
+        ) : (
+          <IdentitySkeleton />
+        )}
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+function ConsoleMain({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  const fullWidth = isFullWidth(pathname)
+  return (
+    <SidebarInset
+      className={
+        fullWidth
+          ? "flex h-[calc(100svh-1rem)] min-h-0 min-w-0 flex-col overflow-hidden"
+          : "flex min-h-svh min-w-0 flex-col"
+      }
+    >
+      <Button
+        nativeButton={false}
+        variant="outline"
+        size="sm"
+        render={<a href="#main-content" />}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
+      >
+        Skip to content
+      </Button>
+      <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
+        <div className="flex min-w-0 items-center gap-2 px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator
+            orientation="vertical"
+            className="mr-2 data-vertical:h-4 data-vertical:self-auto"
+          />
+          <RouteBreadcrumb />
+        </div>
+      </header>
+      <div
+        id="main-content"
+        tabIndex={-1}
+        className={
+          fullWidth
+            ? "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
+            : "mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-4 py-6 lg:px-8 2xl:px-10"
+        }
+      >
+        {children}
+      </div>
+    </SidebarInset>
   )
 }
 
@@ -420,6 +549,7 @@ export function ConsoleFrame({
   ownedCount,
   maxOwned,
   role,
+  pending,
   children,
 }: {
   user: string
@@ -430,48 +560,24 @@ export function ConsoleFrame({
   ownedCount?: number
   maxOwned?: number
   role?: string
+  pending?: boolean
   children: React.ReactNode
 }) {
+  const identity: SidebarIdentity = {
+    user,
+    role,
+    namespace,
+    namespaceRole,
+    namespaceLabel,
+    namespaces,
+    ownedNamespaces: ownedCount,
+    effectiveMaxOwnedNamespaces: maxOwned,
+  }
   return (
     <BreadcrumbOverrideProvider>
-      <SidebarProvider className="h-svh overflow-hidden">
-        <ConsoleSidebar
-          user={user}
-          namespace={namespace}
-          namespaceLabel={namespaceLabel}
-          namespaceRole={namespaceRole}
-          namespaces={namespaces}
-          ownedCount={ownedCount}
-          maxOwned={maxOwned}
-          role={role}
-        />
-        <SidebarInset className="min-h-0 overflow-hidden">
-          <Button
-            variant="outline"
-            size="sm"
-            nativeButton={false}
-            render={<a href="#main-content" />}
-            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
-          >
-            Skip to content
-          </Button>
-          <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
-            <div className="flex min-w-0 items-center gap-2 px-4">
-              <SidebarTrigger className="-ml-1" />
-              <Separator
-                orientation="vertical"
-                className="mr-2 data-vertical:h-4 data-vertical:self-auto"
-              />
-              <RouteBreadcrumb />
-            </div>
-          </header>
-          <main
-            id="main-content"
-            className="relative mx-auto flex min-h-0 w-full max-w-[1320px] flex-1 flex-col overflow-y-auto px-4 py-6 lg:px-6"
-          >
-            {children}
-          </main>
-        </SidebarInset>
+      <SidebarProvider>
+        <ConsoleSidebar identity={identity} pending={pending} />
+        <ConsoleMain>{children}</ConsoleMain>
       </SidebarProvider>
     </BreadcrumbOverrideProvider>
   )

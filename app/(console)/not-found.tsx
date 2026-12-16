@@ -24,7 +24,7 @@ export default function ConsoleNotFound() {
           />
           <Badge variant="outline">404</Badge>
           <h1 className="font-heading text-2xl font-medium tracking-tight">
-            Buddy couldn&apos;t find this page
+            Buddy couldn’t find this page
           </h1>
           <CardDescription className="max-w-sm">
             This page may have moved, or the link may be out of date.
