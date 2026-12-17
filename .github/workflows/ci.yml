@@ -47,6 +47,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - name: Set up AWS CLI v2.44.0
+        run: |
+          curl -fsSL https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.44.0.zip -o "$RUNNER_TEMP/awscliv2.zip"
+          unzip -q "$RUNNER_TEMP/awscliv2.zip" -d "$RUNNER_TEMP"
+          sudo "$RUNNER_TEMP/aws/install" --update
+          aws --version
       - run: bun install --frozen-lockfile
       - name: Check Amplify migration files
         env:
