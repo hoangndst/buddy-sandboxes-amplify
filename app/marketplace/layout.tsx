@@ -1,6 +1,7 @@
 import { ConsoleFrame } from "@/components/console-frame"
 import { buddyParsed, load } from "@/lib/buddy"
 import { namespaceListSchema, whoamiSchema } from "@/lib/schemas"
+import { getProfileImageUrl } from "@/lib/profile-images"
 import { getSession, sessionIsCurrent } from "@/lib/session"
 
 export default async function MarketplaceLayout({
@@ -28,10 +29,16 @@ export default async function MarketplaceLayout({
   const active = availableNamespaces.find(
     (item) => item.name === activeNamespace
   )
+  const userImageUrl = await getProfileImageUrl(
+    "user",
+    "",
+    identity.data.user
+  ).catch(() => null)
 
   return (
     <ConsoleFrame
       user={identity.data.user}
+      userImageUrl={userImageUrl}
       namespace={activeNamespace}
       namespaceLabel={
         identity.data.activeNamespaceDisplayName ||

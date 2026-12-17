@@ -36,7 +36,9 @@ function refreshTarget(target: ProfileImageTarget) {
   revalidatePath("/account/settings")
   revalidatePath("/agents")
   revalidatePath("/marketplace", "layout")
-  if (target.type === "agent") {
+  if (target.type === "user") {
+    revalidatePath("/", "layout")
+  } else {
     revalidatePath(`/agents/${encodeURIComponent(target.agentId)}`)
     revalidatePath(`/agents/${encodeURIComponent(target.agentId)}/edit`)
   }

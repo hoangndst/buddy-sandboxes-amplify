@@ -32,7 +32,7 @@ import {
   NamespaceSwitcher,
   type NamespaceItem,
 } from "@/components/namespace-switcher"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   Collapsible,
@@ -76,6 +76,7 @@ import {
 type SidebarIdentity = {
   role?: string
   user: string
+  userImageUrl?: string | null
   namespace: string
   namespaceRole?: string
   namespaceLabel: string
@@ -142,9 +143,11 @@ export function ThemeMenu() {
 
 function ConsoleUserMenu({
   user,
+  userImageUrl,
   namespace,
 }: {
   user: string
+  userImageUrl?: string | null
   namespace: string | null
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
@@ -156,6 +159,7 @@ function ConsoleUserMenu({
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
             <Avatar>
+              <AvatarImage src={userImageUrl ?? undefined} alt="" />
               <AvatarFallback>{initial}</AvatarFallback>
             </Avatar>
             <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
@@ -179,6 +183,7 @@ function ConsoleUserMenu({
               <DropdownMenuLabel className="p-0 font-normal">
                 <div className="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
                   <Avatar>
+                    <AvatarImage src={userImageUrl ?? undefined} alt="" />
                     <AvatarFallback>{initial}</AvatarFallback>
                   </Avatar>
                   <div className="grid min-w-0">
@@ -522,6 +527,7 @@ function ConsoleSidebar({
         {identity ? (
           <ConsoleUserMenu
             user={identity.user}
+            userImageUrl={identity.userImageUrl}
             namespace={identity.namespaceLabel}
           />
         ) : publicOnly ? (
@@ -593,6 +599,7 @@ function ConsoleMain({ children }: { children: React.ReactNode }) {
 
 export function ConsoleFrame({
   user,
+  userImageUrl,
   namespace,
   namespaceLabel,
   namespaceRole,
@@ -605,6 +612,7 @@ export function ConsoleFrame({
   children,
 }: {
   user?: string
+  userImageUrl?: string | null
   namespace?: string
   namespaceLabel?: string
   namespaceRole?: string
@@ -621,6 +629,7 @@ export function ConsoleFrame({
       ? undefined
       : {
           user,
+          userImageUrl,
           role,
           namespace,
           namespaceRole,
