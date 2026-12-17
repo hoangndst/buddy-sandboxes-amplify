@@ -1,5 +1,6 @@
 "use server"
 
+import { randomUUID } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
@@ -198,6 +199,10 @@ async function changeListing(
   formData: FormData,
   action: "publish" | "withdraw" | "discard"
 ) {
+  const operationId = randomUUID()
+  const startedAt = performance.now()
+  const timings: Record<string, number> = {}
+  let stage = "verify_actor"
   const identity = await verifiedActor()
   const namespace = identity.activeNamespace || identity.namespace
   const failure = "/marketplace/manage?error=" + action
@@ -214,7 +219,10 @@ async function changeListing(
   const { id, revision } = state.data
   const publishing = action === "publish"
   try {
+    stage = "load_draft"
+    let stageStartedAt = performance.now()
     const draft = await getMarketplaceDraft(id, namespace)
+    timings.loadDraftMs = Math.round(performance.now() - stageStartedAt)
     if (
       draft?.source_namespace === namespace &&
       draft.revision === revision &&
@@ -225,10 +233,15 @@ async function changeListing(
       if (publishing) {
         if (!draft.source_agent_id || containsCredential(draft))
           throw new Error("Check draft content")
+        stage = "verify_source_agent"
+        stageStartedAt = performance.now()
         const source = await buddyParsed(
           "agents/" + encodeURIComponent(draft.source_agent_id),
           agentSchema,
           { namespace: namespaceHeader(namespace) }
+        )
+        timings.verifySourceAgentMs = Math.round(
+          performance.now() - stageStartedAt
         )
         if (
           source.id !== draft.source_agent_id ||
@@ -241,17 +254,44 @@ async function changeListing(
         : action === "discard"
           ? discardMarketplaceDraft
           : withdrawDraft
+      stage = publishing
+        ? "publish_database_rpc"
+        : action === "discard"
+          ? "discard_database_rpc"
+          : "withdraw_database_rpc"
+      stageStartedAt = performance.now()
       await mutate({
         id,
         actorSubject: identity.user,
         expectedRevision: revision,
       })
+      timings.mutateMs = Math.round(performance.now() - stageStartedAt)
     } else {
       throw new Error("Listing is unavailable or has changed")
     }
-  } catch {
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "marketplace.listing_mutation.failed",
+        operationId,
+        action,
+        stage,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        durationMs: Math.round(performance.now() - startedAt),
+        timings,
+      })
+    )
     redirect(failure)
   }
+  console.info(
+    JSON.stringify({
+      event: "marketplace.listing_mutation.succeeded",
+      operationId,
+      action,
+      durationMs: Math.round(performance.now() - startedAt),
+      timings,
+    })
+  )
   revalidatePath("/marketplace", "layout")
   redirect(
     publishing
