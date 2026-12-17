@@ -9,6 +9,7 @@ import { deleteAgent } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
 import { HarnessIcon } from "@/components/harness-icon"
 import { StatusBadge } from "@/components/status-badge"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,6 +51,7 @@ export function AgentsConsole({
   namespace = "",
   platform = false,
   loadFailed = false,
+  imageUrls = {},
 }: {
   agents: AgentRow[]
   canManage?: boolean
@@ -57,6 +59,7 @@ export function AgentsConsole({
   namespace?: string
   platform?: boolean
   loadFailed?: boolean
+  imageUrls?: Record<string, string>
 }) {
   const router = useRouter()
   const [busy, startTransition] = useTransition()
@@ -127,20 +130,33 @@ export function AgentsConsole({
               {filtered.map((agent) => (
                 <TableRow key={agent.id}>
                   <TableCell>
-                    <Link
-                      className="font-medium hover:underline"
-                      href={`/agents/${encodeURIComponent(agent.id)}`}
-                    >
-                      {agent.name}
-                    </Link>
-                    <span className="block font-mono text-xs break-all text-muted-foreground">
-                      {agent.id}
-                    </span>
-                    {attributionLabel(agent) ? (
-                      <span className="block text-xs text-muted-foreground">
-                        by {attributionLabel(agent)}
-                      </span>
-                    ) : null}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar size="default">
+                        <AvatarImage
+                          src={imageUrls[agent.id]}
+                          alt={agent.name}
+                        />
+                        <AvatarFallback>
+                          {agent.name.trim().slice(0, 1).toUpperCase() || "?"}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <Link
+                          className="font-medium hover:underline"
+                          href={`/agents/${encodeURIComponent(agent.id)}`}
+                        >
+                          {agent.name}
+                        </Link>
+                        <span className="block font-mono text-xs break-all text-muted-foreground">
+                          {agent.id}
+                        </span>
+                        {attributionLabel(agent) ? (
+                          <span className="block text-xs text-muted-foreground">
+                            by {attributionLabel(agent)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   </TableCell>
                   {platform ? (
                     <TableCell>{agent.ownerNamespace || "Platform"}</TableCell>

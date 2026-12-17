@@ -2,6 +2,7 @@ import "server-only"
 
 import { createClientFromEnv } from "@aws-amplifygen3/backend-client-js"
 import type { Database } from "@/lib/amplify/database.types"
+import { signProfileImageKey } from "@/lib/profile-images"
 import { z } from "zod"
 
 const listingSchema = z.object({
@@ -19,6 +20,7 @@ const listingSchema = z.object({
   publisher_name: z.string(),
   published_at: z.string(),
   updated_at: z.string(),
+  avatar_key: z.string().nullable(),
 })
 
 export type MarketplaceAgentListing = {
@@ -36,14 +38,16 @@ export type MarketplaceAgentListing = {
   publisherName: string
   publishedAt: string
   updatedAt: string
+  avatarUrl: string | null
 }
 
 const fields =
-  "slug,name,summary,description,tags,harness_ids,system_prompt,max_steps,timeout_seconds,version,release_notes,publisher_name,published_at,updated_at"
+  "slug,name,summary,description,tags,harness_ids,system_prompt,max_steps,timeout_seconds,version,release_notes,publisher_name,published_at,updated_at,avatar_key"
 
-function mapListing(
+async function mapListing(
   row: z.infer<typeof listingSchema>
-): MarketplaceAgentListing {
+): Promise<MarketplaceAgentListing> {
+  const avatarUrl = await signProfileImageKey(row.avatar_key).catch(() => null)
   return {
     slug: row.slug,
     name: row.name,
@@ -59,6 +63,7 @@ function mapListing(
     publisherName: row.publisher_name,
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
+    avatarUrl,
   }
 }
 
@@ -99,10 +104,12 @@ export async function listMarketplaceAgents(
   const { data, error } = await request
   if (error)
     throw new Error("Marketplace catalog request failed: " + error.message)
-  return z
-    .array(listingSchema)
-    .parse(data ?? [])
-    .map(mapListing)
+  return Promise.all(
+    z
+      .array(listingSchema)
+      .parse(data ?? [])
+      .map(mapListing)
+  )
 }
 
 export async function getMarketplaceAgent(

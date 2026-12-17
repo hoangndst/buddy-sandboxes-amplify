@@ -12,6 +12,7 @@ import {
 
 import { deleteAccount } from "@/app/actions/account"
 import { GitHubMark } from "@/components/github-mark"
+import { ProfileImageEditor } from "@/components/profile-image-editor"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +23,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -46,6 +46,7 @@ export type AccountIdentity = {
   roles?: string[]
   authMode?: string
   externalIdentities: LinkedAccount[]
+  imageUrl: string | null
 }
 
 export function AccountSettings({ identity }: { identity: AccountIdentity }) {
@@ -81,9 +82,12 @@ export function AccountSettings({ identity }: { identity: AccountIdentity }) {
     <div className="grid grid-cols-1 gap-5">
       <Card>
         <CardHeader className="flex items-center gap-3">
-          <Avatar size="lg">
-            <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
-          </Avatar>
+          <ProfileImageEditor
+            key={identity.imageUrl ?? "no-avatar"}
+            target={{ type: "user" }}
+            imageUrl={identity.imageUrl}
+            name={name}
+          />
           <div className="grid min-w-0 gap-0.5 wrap-anywhere">
             <CardTitle>{name}</CardTitle>
             {name !== identity.email ? (
@@ -91,7 +95,7 @@ export function AccountSettings({ identity }: { identity: AccountIdentity }) {
             ) : null}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="grid gap-4">
           <dl className="grid gap-3 border-t pt-3">
             {accountId ? (
               <div className="grid gap-1 sm:grid-cols-[9rem_1fr] sm:items-center">

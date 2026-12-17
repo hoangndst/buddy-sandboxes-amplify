@@ -11,6 +11,7 @@ import { buddyParsed } from "@/lib/buddy"
 import { whoamiSchema } from "@/lib/schemas"
 import { canManageMarketplaceNamespace } from "@/lib/marketplace/authorization"
 import { getMarketplaceDraft } from "@/lib/marketplace/admin"
+import { getProfileImageUrl } from "@/lib/profile-images"
 
 export default async function Preview({
   params,
@@ -43,6 +44,11 @@ export default async function Preview({
         harnessIds: draft.harness_ids,
         systemPrompt: draft.system_prompt,
         releaseNotes: draft.release_notes,
+        avatarUrl: await getProfileImageUrl(
+          "agent",
+          namespace,
+          draft.source_agent_id
+        ).catch(() => null),
       }}
       ownerAction={
         <Alert>

@@ -180,6 +180,7 @@ export const threadSchema = z.object({
   id: z.string(),
   title: z.string(),
   status: z.string(),
+  agentId: z.string().nullish(),
   workspaceName: z.string(),
   namespace: z.string(),
   agentName: text,

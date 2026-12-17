@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { ConsoleFrame } from "@/components/console-frame"
 import { buddyParsed, load } from "@/lib/buddy"
 import { namespaceListSchema, whoamiSchema } from "@/lib/schemas"
+import { getProfileImageUrl } from "@/lib/profile-images"
 import { getSession } from "@/lib/session"
 
 export default async function ConsoleLayout({
@@ -44,10 +45,16 @@ export default async function ConsoleLayout({
   )
   const namespaces = "data" in listed ? (listed.data.items ?? []) : []
   const namespace = identity.activeNamespace || identity.namespace
+  const userImageUrl = await getProfileImageUrl(
+    "user",
+    "",
+    identity.user
+  ).catch(() => null)
   const current = namespaces.find((item) => item.name === namespace)
   return (
     <ConsoleFrame
       user={identity.user}
+      userImageUrl={userImageUrl}
       namespace={namespace}
       namespaceLabel={
         identity.activeNamespaceDisplayName || current?.displayName || namespace
