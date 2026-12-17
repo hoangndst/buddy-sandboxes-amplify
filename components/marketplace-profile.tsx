@@ -3,6 +3,7 @@ import Link from "next/link"
 import { MarkdownContent } from "@/components/markdown-content"
 import { MarketplaceCompatibility } from "@/components/marketplace-compatibility"
 import { Badge } from "@/components/ui/badge"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Separator } from "@/components/ui/separator"
 import type { MarketplaceAgentListing } from "@/lib/marketplace/catalog"
 import { normalizeText } from "@/lib/marketplace/content"
@@ -18,7 +19,7 @@ type Profile = Pick<
   | "systemPrompt"
   | "harnessIds"
   | "releaseNotes"
-> & { publishedAt?: string }
+> & { publishedAt?: string; avatarUrl?: string | null }
 
 export function MarketplaceProfile({
   listing,
@@ -36,15 +37,23 @@ export function MarketplaceProfile({
     <main className="@container mx-auto grid w-full max-w-6xl min-w-0 gap-8 wrap-anywhere">
       <header className="grid min-w-0 gap-5">
         <div className="grid min-w-0 items-start gap-5 @min-[48rem]:grid-cols-[minmax(0,1fr)_auto] @min-[48rem]:items-center">
-          <div className="grid min-w-0 gap-3">
-            <h1 className="min-w-0 text-3xl font-medium tracking-tight text-balance @min-[48rem]:text-4xl">
-              {listing.name}
-            </h1>
-            <MarkdownContent
-              allowImages={false}
-              content={listing.summary}
-              className="mx-0 max-w-3xl text-muted-foreground"
-            />
+          <div className="flex min-w-0 items-center gap-4">
+            <Avatar size="lg" className="size-14 shrink-0 @min-[48rem]:size-16">
+              <AvatarImage src={listing.avatarUrl ?? undefined} alt="" />
+              <AvatarFallback>
+                {listing.name.trim().slice(0, 1).toUpperCase() || "?"}
+              </AvatarFallback>
+            </Avatar>
+            <div className="grid min-w-0 gap-3">
+              <h1 className="min-w-0 text-3xl font-medium tracking-tight text-balance @min-[48rem]:text-4xl">
+                {listing.name}
+              </h1>
+              <MarkdownContent
+                allowImages={false}
+                content={listing.summary}
+                className="mx-0 max-w-3xl text-muted-foreground"
+              />
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </div>

@@ -25,6 +25,8 @@ const findings = JSON.parse(output) as Array<{
 const privateTables = new Set([
   "marketplace_agent_drafts",
   "marketplace_audit_events",
+  "profile_image_uploads",
+  "profile_images",
 ])
 const unexpected = findings.filter(
   (finding) =>

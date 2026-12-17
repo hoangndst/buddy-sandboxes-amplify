@@ -94,6 +94,7 @@ export type Database = {
       }
       marketplace_agent_listings: {
         Row: {
+          avatar_key: string | null
           description: string
           harness_ids: string[]
           id: string
@@ -113,6 +114,7 @@ export type Database = {
           version: string
         }
         Insert: {
+          avatar_key?: string | null
           description?: string
           harness_ids: string[]
           id?: string
@@ -132,6 +134,7 @@ export type Database = {
           version?: string
         }
         Update: {
+          avatar_key?: string | null
           description?: string
           harness_ids?: string[]
           id?: string
@@ -265,6 +268,75 @@ export type Database = {
         }
         Relationships: []
       }
+      profile_image_uploads: {
+        Row: {
+          byte_size: number
+          created_at: string
+          expires_at: string
+          id: string
+          namespace: string
+          object_key: string
+          owner_subject: string
+          profile_type: string
+          resource_id: string
+        }
+        Insert: {
+          byte_size: number
+          created_at?: string
+          expires_at: string
+          id?: string
+          namespace?: string
+          object_key: string
+          owner_subject: string
+          profile_type: string
+          resource_id: string
+        }
+        Update: {
+          byte_size?: number
+          created_at?: string
+          expires_at?: string
+          id?: string
+          namespace?: string
+          object_key?: string
+          owner_subject?: string
+          profile_type?: string
+          resource_id?: string
+        }
+        Relationships: []
+      }
+      profile_images: {
+        Row: {
+          byte_size: number
+          id: string
+          namespace: string
+          object_key: string
+          owner_subject: string
+          profile_type: string
+          resource_id: string
+          updated_at: string
+        }
+        Insert: {
+          byte_size: number
+          id?: string
+          namespace?: string
+          object_key: string
+          owner_subject: string
+          profile_type: string
+          resource_id: string
+          updated_at?: string
+        }
+        Update: {
+          byte_size?: number
+          id?: string
+          namespace?: string
+          object_key?: string
+          owner_subject?: string
+          profile_type?: string
+          resource_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -328,6 +400,30 @@ export type Database = {
           revision: number
           slug: string
           withdrawn_at: string
+        }[]
+      }
+      profile_image_delete: {
+        Args: {
+          p_namespace: string
+          p_owner_subject: string
+          p_profile_type: string
+          p_resource_id: string
+        }
+        Returns: {
+          previous_key: string
+        }[]
+      }
+      profile_image_set: {
+        Args: {
+          p_byte_size: number
+          p_namespace: string
+          p_object_key: string
+          p_owner_subject: string
+          p_profile_type: string
+          p_resource_id: string
+        }
+        Returns: {
+          previous_key: string
         }[]
       }
     }

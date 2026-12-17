@@ -4,6 +4,7 @@ import Link from "next/link"
 
 import { ToastOnMount } from "@/components/toast-on-mount"
 import { Button } from "@/components/ui/button"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   Empty,
   EmptyDescription,
@@ -122,6 +123,7 @@ export default async function MarketplacePage({
             Search agent profiles
           </label>
           <Input
+            key={query}
             id="marketplace-search"
             name="q"
             defaultValue={query}
@@ -196,8 +198,14 @@ export default async function MarketplacePage({
           {listings.map((listing) => (
             <Card key={listing.slug} className="min-w-0 gap-3 wrap-anywhere">
               <CardHeader className="gap-x-3">
-                <CardTitle className="text-base">
-                  <h2>{listing.name}</h2>
+                <CardTitle className="flex items-center gap-3 text-base">
+                  <Avatar size="default" className="size-10 shrink-0">
+                    <AvatarImage src={listing.avatarUrl ?? undefined} alt="" />
+                    <AvatarFallback>
+                      {listing.name.trim().slice(0, 1).toUpperCase() || "?"}
+                    </AvatarFallback>
+                  </Avatar>
+                  <h2 className="min-w-0 wrap-anywhere">{listing.name}</h2>
                 </CardTitle>
                 <CardDescription>By {listing.publisherName}</CardDescription>
                 <CardAction className="max-w-24 text-muted-foreground tabular-nums">

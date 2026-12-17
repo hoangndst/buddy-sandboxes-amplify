@@ -27,6 +27,16 @@ begin
     raise exception 'marketplace tables must all have row-level security enabled';
   end if;
 
+  if not (
+    select count(*) = 2 and bool_and(relrowsecurity)
+    from pg_class as relation
+    join pg_namespace as namespace on namespace.oid = relation.relnamespace
+    where namespace.nspname = 'public'
+      and relation.relname in ('profile_images', 'profile_image_uploads')
+  ) then
+    raise exception 'profile image tables must have row-level security enabled';
+  end if;
+
   foreach api_role in array array['anon', 'authenticated'] loop
     foreach relation_id in array array[
       'public.marketplace_agent_drafts'::regclass,
@@ -58,6 +68,39 @@ begin
         and has_column_privilege(api_role, attrelid, attnum, 'select')
     ) then
       raise exception '% must not read private version metadata', api_role;
+    end if;
+    foreach relation_id in array array[
+      'public.profile_images'::regclass,
+      'public.profile_image_uploads'::regclass
+    ] loop
+      if has_any_column_privilege(api_role, relation_id, 'select, insert, update')
+        or has_table_privilege(api_role, relation_id, 'delete, truncate') then
+        raise exception '% must not access private profile image data in %', api_role, relation_id;
+      end if;
+    end loop;
+    if not has_column_privilege(api_role, 'public.marketplace_agent_listings', 'avatar_key', 'select')
+      or has_column_privilege(api_role, 'public.marketplace_agent_listings', 'avatar_key', 'update') then
+      raise exception 'profile image listing key grants are incorrect for %', api_role;
+    end if;
+  end loop;
+
+  if not has_any_column_privilege('service_role', 'public.profile_images', 'select, insert, update')
+    or not has_table_privilege('service_role', 'public.profile_images', 'delete')
+    or not has_any_column_privilege('service_role', 'public.profile_image_uploads', 'select, insert, update')
+    or not has_table_privilege('service_role', 'public.profile_image_uploads', 'delete')
+    or not has_column_privilege('service_role', 'public.marketplace_agent_listings', 'avatar_key', 'update') then
+    raise exception 'service role profile image grants are incomplete';
+  end if;
+
+  foreach lifecycle_rpc in array array[
+    'public.profile_image_set(text,text,text,text,text,integer)'::regprocedure,
+    'public.profile_image_delete(text,text,text,text)'::regprocedure
+  ] loop
+    if has_function_privilege('anon', lifecycle_rpc, 'execute')
+      or has_function_privilege('authenticated', lifecycle_rpc, 'execute')
+      or not has_function_privilege('service_role', lifecycle_rpc, 'execute')
+      or (select prosecdef from pg_proc where oid = lifecycle_rpc) then
+      raise exception 'unsafe profile image function privileges for %', lifecycle_rpc;
     end if;
   end loop;
 

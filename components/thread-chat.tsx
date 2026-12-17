@@ -171,13 +171,14 @@ function ThreadComposer({
           id="thread-prompt"
           name="prompt"
           required
-          rows={2}
+          rows={1}
+          maxLength={20000}
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
           placeholder="Next message"
           disabled={pending}
           aria-label="Next message"
-          className="min-h-16 p-3"
+          className="min-h-12 p-3"
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault()

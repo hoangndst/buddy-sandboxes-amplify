@@ -7,11 +7,14 @@ import { ThreadChat } from "@/components/thread-chat"
 import { ThreadComputePill } from "@/components/thread-compute-pill"
 import { ThreadControls, ThreadRenameButton } from "@/components/thread-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
+import { namespaceHeader } from "@/lib/namespace"
 import { resourceId } from "@/lib/names"
-import { threadDetailSchema } from "@/lib/schemas"
+import { getProfileImageUrl } from "@/lib/profile-images"
+import { agentSchema, threadDetailSchema } from "@/lib/schemas"
 
 function when(value?: string | null) {
   if (!value) return undefined
@@ -48,6 +51,23 @@ export default async function ThreadPage({
     )
   }
   const { thread, turns } = result.data
+  let agentImageUrl: string | null = null
+  if (thread.agentId) {
+    const agent = await load(() =>
+      buddyParsed(
+        `agents/${encodeURIComponent(thread.agentId!)}`,
+        agentSchema,
+        { namespace: namespaceHeader(thread.namespace) }
+      )
+    )
+    if ("data" in agent) {
+      agentImageUrl = await getProfileImageUrl(
+        "agent",
+        agent.data.ownerNamespace || "platform",
+        agent.data.id
+      ).catch(() => null)
+    }
+  }
   const items = turns ?? []
   const archived = thread.status === "archived"
   const displayTitle = threadLabel(thread.title)
@@ -75,6 +95,15 @@ export default async function ThreadPage({
         turns={items}
         header={
           <div className="flex min-w-0 items-center gap-2">
+            <Avatar size="default" className="size-8 shrink-0">
+              <AvatarImage src={agentImageUrl ?? undefined} alt="" />
+              <AvatarFallback>
+                {(thread.agentName || "Assistant")
+                  .trim()
+                  .slice(0, 1)
+                  .toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
             <span className="min-w-0 truncate text-sm font-medium">
               {displayTitle}
             </span>

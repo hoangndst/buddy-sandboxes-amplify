@@ -2,6 +2,7 @@ import { AccountSettings } from "@/app/(console)/account/settings/account-settin
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { buddyParsed, load } from "@/lib/buddy"
 import { accountIdentitySchema } from "@/lib/schemas"
+import { getProfileImageUrl } from "@/lib/profile-images"
 import { getSession } from "@/lib/session"
 
 export const metadata = { title: "Account settings" }
@@ -28,6 +29,9 @@ export default async function SettingsPage() {
         ? [{ provider: item.provider, login: item.login || undefined }]
         : []
     ),
+    imageUrl: data?.user
+      ? await getProfileImageUrl("user", "", data.user).catch(() => null)
+      : null,
   }
 
   return (

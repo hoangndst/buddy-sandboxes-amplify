@@ -6,14 +6,17 @@ import { AgentDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { HarnessIcon } from "@/components/harness-icon"
 import { loadError } from "@/components/load-error"
 import { MarkdownContent } from "@/components/markdown-content"
+import { ProfileImageEditor } from "@/components/profile-image-editor"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { canEditAgent, editorAccess } from "@/lib/agent-access"
 import { buddyParsed, load } from "@/lib/buddy"
 import { harnessNames } from "@/lib/harness-names"
 import { resourceId } from "@/lib/names"
+import { getProfileImageUrl } from "@/lib/profile-images"
 import { agentSchema } from "@/lib/schemas"
 
 export default async function AgentPage({
@@ -44,28 +47,46 @@ export default async function AgentPage({
     ownerKind: agent.ownerKind,
     ownerNamespace: agent.ownerNamespace,
   })
+  const avatarUrl = await getProfileImageUrl(
+    "agent",
+    agent.ownerNamespace || "platform",
+    agent.id
+  ).catch(() => null)
 
   return (
     <article className="mx-auto w-full max-w-7xl">
       <AgentDetailBreadcrumb id={agent.id} label={agent.name} />
-      <header className="mb-8 flex flex-wrap items-start justify-between gap-4 border-b pb-6">
-        <div className="min-w-0">
-          <div className="mb-3 flex items-center gap-2">
-            <HarnessIcon id={agent.harnessId} />
-            <span className="text-sm text-muted-foreground">
-              {harnessNames[agent.harnessId] || agent.harnessId}
-            </span>
-            <StatusBadge
-              status={agent.enabled ? "enabled" : "disabled"}
-              label={agent.enabled ? "Enabled" : "Disabled"}
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b pb-6">
+        <div className="flex min-w-0 items-center gap-4">
+          {canEdit ? (
+            <ProfileImageEditor
+              target={{ type: "agent", agentId: agent.id }}
+              imageUrl={avatarUrl}
+              name={agent.name}
+              className="shrink-0"
             />
+          ) : (
+            <Avatar size="lg" className="size-12 shrink-0 sm:size-14">
+              <AvatarImage src={avatarUrl ?? undefined} alt={agent.name} />
+              <AvatarFallback>
+                {agent.name.trim().slice(0, 1).toUpperCase() || "?"}
+              </AvatarFallback>
+            </Avatar>
+          )}
+          <div className="min-w-0">
+            <div className="mb-3 flex items-center gap-2">
+              <StatusBadge
+                status={agent.enabled ? "enabled" : "disabled"}
+                label={agent.enabled ? "Enabled" : "Disabled"}
+              />
+            </div>
+            <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">
+              {agent.name}
+            </h1>
+            <p className="mt-2 font-mono text-xs wrap-anywhere text-muted-foreground">
+              {agent.id}
+            </p>
           </div>
-          <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">
-            {agent.name}
-          </h1>
-          <p className="mt-2 font-mono text-xs wrap-anywhere text-muted-foreground">
-            {agent.id}
-          </p>
         </div>
         {canEdit ? (
           <Button
@@ -146,6 +167,16 @@ export default async function AgentPage({
                         : agent.ownerKind === "platform"
                           ? "Platform"
                           : "Personal",
+                    ],
+                    [
+                      "Runtime",
+                      <span
+                        key="runtime"
+                        className="inline-flex items-center justify-end gap-2"
+                      >
+                        <HarnessIcon id={agent.harnessId} />
+                        {harnessNames[agent.harnessId] || agent.harnessId}
+                      </span>,
                     ],
                     ["Namespace", agent.ownerNamespace || "-"],
                     [
