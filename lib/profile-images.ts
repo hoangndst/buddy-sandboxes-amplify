@@ -218,16 +218,25 @@ export async function finishProfileImageUpload(
     })
   )
 
-  const { data, error } = await client.rpc("profile_image_set", {
-    p_owner_subject: scope.ownerSubject,
-    p_profile_type: scope.profileType,
-    p_namespace: scope.namespace,
-    p_resource_id: scope.resourceId,
-    p_object_key: nextKey,
-    p_byte_size: optimized.byteLength,
+  const { data, error } = await Promise.resolve(
+    client.rpc("profile_image_set", {
+      p_owner_subject: scope.ownerSubject,
+      p_profile_type: scope.profileType,
+      p_namespace: scope.namespace,
+      p_resource_id: scope.resourceId,
+      p_object_key: nextKey,
+      p_byte_size: optimized.byteLength,
+    })
+  ).catch(async () => {
+    await s3
+      .send(new DeleteObjectCommand({ Bucket: bucket, Key: nextKey }))
+      .catch(() => undefined)
+    throw new Error("Could not save the profile image")
   })
   if (error) {
-    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: nextKey }))
+    await s3
+      .send(new DeleteObjectCommand({ Bucket: bucket, Key: nextKey }))
+      .catch(() => undefined)
     throw new Error("Could not save the profile image")
   }
 

@@ -36,7 +36,10 @@ export default function MarketplaceLoading() {
         {Array.from({ length: 6 }, (_, index) => (
           <Card key={index} className="min-w-0 gap-3">
             <CardHeader className="gap-2">
-              <Skeleton className="h-5 w-2/3" />
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-10 shrink-0 rounded-full" />
+                <Skeleton className="h-5 w-2/3" />
+              </div>
               <Skeleton className="h-4 w-1/3" />
             </CardHeader>
             <CardContent className="flex flex-1 flex-col gap-4">

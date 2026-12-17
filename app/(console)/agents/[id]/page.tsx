@@ -60,6 +60,7 @@ export default async function AgentPage({
         <div className="flex min-w-0 items-center gap-4">
           {canEdit ? (
             <ProfileImageEditor
+              key={avatarUrl ?? "no-avatar"}
               target={{ type: "agent", agentId: agent.id }}
               imageUrl={avatarUrl}
               name={agent.name}

@@ -83,6 +83,7 @@ export function AccountSettings({ identity }: { identity: AccountIdentity }) {
       <Card>
         <CardHeader className="flex items-center gap-3">
           <ProfileImageEditor
+            key={identity.imageUrl ?? "no-avatar"}
             target={{ type: "user" }}
             imageUrl={identity.imageUrl}
             name={name}
