@@ -228,7 +228,7 @@ export function ThreadsConsole({
                 aria-current={active ? "true" : undefined}
                 onClick={() => selectAgent(agent.id)}
                 className={cn(
-                  "flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted",
+                  "flex shrink-0 items-center gap-2.5 rounded-none px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted",
                   collapsed && "md:justify-center md:px-1.5",
                   active
                     ? "bg-muted font-medium text-foreground"

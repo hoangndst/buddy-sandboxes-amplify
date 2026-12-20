@@ -205,7 +205,7 @@ function ApprovalRequest({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border p-3">
+    <div className="flex flex-col gap-2 rounded-none border p-3">
       <p className="text-sm font-medium">
         {approval ? "Permission required" : "Input required"}
       </p>
