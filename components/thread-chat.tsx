@@ -21,6 +21,7 @@ import {
 } from "react"
 
 import { replyToThread } from "@/app/actions/resources"
+import { ExecutionActivity } from "@/components/execution-activity"
 import { MarkdownContent } from "@/components/markdown-content"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
@@ -70,10 +71,12 @@ const chatColumn = "mx-auto w-full max-w-3xl px-1 sm:px-0 lg:max-w-4xl"
 
 export type ThreadTurn = {
   taskId: string
+  executionId?: string | null
   prompt: string
   response?: string | null
   status: string
   createdAt?: string | null
+  completedAt?: string | null
 }
 
 const emptySuggestions = [
@@ -213,6 +216,7 @@ function turnTraceStatus(status: string) {
   const normalized = status.toLowerCase()
   if (
     normalized === "running" ||
+    normalized === "active" ||
     normalized === "pending" ||
     normalized === "queued" ||
     normalized === "starting"
@@ -427,7 +431,24 @@ export function ThreadChat({
                             </TraceLine>
                           </Trace>
 
-                          {turn.response ? (
+                          {turn.executionId ? (
+                            <>
+                              <ExecutionActivity
+                                key={turn.executionId}
+                                id={turn.executionId}
+                                live={
+                                  !turn.completedAt &&
+                                  turnTraceStatus(turn.status) === "running"
+                                }
+                                fallbackResponse={turn.response}
+                              />
+                              {turn.response ? (
+                                <MessageFooter className="px-0 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-focus-within/message:opacity-100 sm:group-hover/message:opacity-100">
+                                  <CopyMessageAction text={turn.response} />
+                                </MessageFooter>
+                              ) : null}
+                            </>
+                          ) : turn.response ? (
                             <>
                               <MarkdownContent
                                 content={turn.response}

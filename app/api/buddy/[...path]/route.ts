@@ -56,6 +56,7 @@ async function proxy(
     "content-disposition",
     "range",
     "idempotency-key",
+    "last-event-id",
   ]) {
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
