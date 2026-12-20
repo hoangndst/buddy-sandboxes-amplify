@@ -105,6 +105,7 @@ function active(pathname: string, href: string) {
 
 function isFullWidth(pathname: string) {
   return (
+    pathname === "/threads" ||
     /^\/executions\/[^/]+$/.test(pathname) ||
     /^\/sandboxes\/[^/]+\/terminal$/.test(pathname) ||
     /^\/sandboxes\/[^/]+\/sessions\/[^/]+$/.test(pathname) ||

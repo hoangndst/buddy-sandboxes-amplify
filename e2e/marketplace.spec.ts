@@ -25,7 +25,9 @@ test("public marketplace supports search and sign-in without horizontal overflow
       () => document.documentElement.scrollWidth <= window.innerWidth
     )
   ).toBe(true)
-  await page.getByText("Clear", { exact: true }).click()
+  const clear = page.getByRole("button", { name: "Clear", exact: true })
+  await expect(clear).toHaveCount(1)
+  await clear.click()
   await expect(page).toHaveURL("/marketplace")
   await expect(search).toHaveValue("")
 

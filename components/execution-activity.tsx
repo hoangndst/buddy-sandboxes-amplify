@@ -37,6 +37,7 @@ import {
   type Frame,
 } from "@/lib/execution-events"
 import { coerceElicitationAnswers, elicitationFields } from "@/lib/elicitation"
+import { Suggestion } from "@/components/ai-elements/suggestion"
 
 function useExecutionEvents(id: string, live: boolean) {
   const router = useRouter()
@@ -341,10 +342,12 @@ export function ExecutionActivity({
   id,
   live,
   fallbackResponse,
+  onSuggestion,
 }: {
   id: string
   live: boolean
   fallbackResponse?: string | null
+  onSuggestion?: (text: string) => void
 }) {
   const [resuming, setResuming] = useState(false)
   const { rows, status, retry } = useExecutionEvents(id, live || resuming)
@@ -359,6 +362,17 @@ export function ExecutionActivity({
     <div className="flex min-w-0 flex-col gap-3">
       {rows.map(([key, frame]) => {
         const { data, type } = frame
+        if (type === "suggestion" && data.text?.trim()) {
+          return (
+            <Suggestion
+              key={key}
+              className="self-start"
+              onClick={() => onSuggestion?.(data.text!.trim())}
+            >
+              {data.text.trim()}
+            </Suggestion>
+          )
+        }
         if (type === "message") {
           return (
             <MarkdownContent

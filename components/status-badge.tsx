@@ -10,9 +10,10 @@ import {
   XCircleIcon,
 } from "@phosphor-icons/react"
 
-const statusIcon = (status: string) => {
+export const StatusIcon = ({ status }: { status?: string | null }) => {
+  const normalized = status?.trim().toLowerCase() ?? ""
   const props = { "data-icon": "inline-start" as const, "aria-hidden": true }
-  switch (status.trim().toLowerCase()) {
+  switch (normalized) {
     case "succeeded":
     case "success":
     case "completed":
@@ -100,7 +101,7 @@ export function StatusBadge({
       title={title}
       render={href ? <Link href={href} /> : undefined}
     >
-      {statusIcon(value)}
+      <StatusIcon status={value} />
       {display}
     </Badge>
   )
