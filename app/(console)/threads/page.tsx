@@ -4,13 +4,19 @@ import { buddyParsed, load } from "@/lib/buddy"
 import { resourceId } from "@/lib/names"
 import { threadListSchema } from "@/lib/schemas"
 import { workspaceChoices } from "@/lib/workspace-choices"
+import { sortAgentsByRecentThread } from "@/lib/agent-order"
+import { getAgentProfileImageUrls } from "@/lib/profile-images"
 
 export default async function ThreadsPage({
   searchParams,
 }: {
   searchParams: Promise<{ agent?: string; page?: string }>
 }) {
-  const [query, choices] = await Promise.all([searchParams, workspaceChoices()])
+  const [query, choices, recentThreads] = await Promise.all([
+    searchParams,
+    workspaceChoices(),
+    load(() => buddyParsed("threads?limit=100", threadListSchema)),
+  ])
   if ("error" in choices) {
     return (
       <Alert variant="destructive">
@@ -19,11 +25,24 @@ export default async function ThreadsPage({
       </Alert>
     )
   }
+  const agents = sortAgentsByRecentThread(
+    choices.agentProfiles,
+    "error" in recentThreads ? [] : (recentThreads.data.threads ?? [])
+  )
+  const agentOrder = new Map(agents.map((agent, index) => [agent.id, index]))
+  const agentChoices = [...choices.agents].sort(
+    (a, b) =>
+      (agentOrder.get(a.value) ?? Number.MAX_SAFE_INTEGER) -
+      (agentOrder.get(b.value) ?? Number.MAX_SAFE_INTEGER)
+  )
+  const imageUrls = await getAgentProfileImageUrls(agents).catch(
+    () => new Map()
+  )
   const requestedAgent = resourceId.safeParse(query.agent ?? "")
   const activeAgent =
-    choices.agentProfiles.find(
+    agents.find(
       (agent) => requestedAgent.success && agent.id === requestedAgent.data
-    ) ?? choices.agentProfiles[0]
+    ) ?? agents[0]
   const page = Math.max(1, Number.parseInt(query.page ?? "", 10) || 1)
   const params = new URLSearchParams({
     agentId: activeAgent?.id ?? "",
@@ -47,8 +66,9 @@ export default async function ThreadsPage({
       total={result.data.total}
       page={page}
       selectedAgentId={activeAgent?.id ?? ""}
-      agents={choices.agentProfiles}
-      agentChoices={choices.agents}
+      agents={agents}
+      agentImageUrls={Object.fromEntries(imageUrls)}
+      agentChoices={agentChoices}
       sandboxes={choices.sandboxes}
     />
   )

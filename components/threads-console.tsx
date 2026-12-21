@@ -11,7 +11,7 @@ import {
 } from "@phosphor-icons/react"
 
 import { CreateThreadForm } from "@/components/forms"
-import { HarnessIcon } from "@/components/harness-icon"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { ThreadState } from "@/components/thread-state"
 import { buttonVariants } from "@/components/ui/button"
 import { Button } from "@/components/ui/button"
@@ -109,6 +109,7 @@ export function ThreadsConsole({
   page,
   selectedAgentId,
   agents,
+  agentImageUrls,
   agentChoices,
   sandboxes,
 }: {
@@ -117,6 +118,7 @@ export function ThreadsConsole({
   page: number
   selectedAgentId: string
   agents: WorkspaceAgent[]
+  agentImageUrls: Record<string, string>
   agentChoices: Choice[]
   sandboxes: Choice[]
 }) {
@@ -235,9 +237,12 @@ export function ThreadsConsole({
                     : "text-muted-foreground"
                 )}
               >
-                <span className="flex size-5 shrink-0 items-center justify-center">
-                  <HarnessIcon id={agent.harnessId} />
-                </span>
+                <Avatar size="sm" className="shrink-0">
+                  <AvatarImage src={agentImageUrls[agent.id]} alt="" />
+                  <AvatarFallback>
+                    {agent.name.trim().slice(0, 1).toUpperCase() || "?"}
+                  </AvatarFallback>
+                </Avatar>
                 {!collapsed ? (
                   <>
                     <span className="min-w-0 flex-1 truncate text-foreground">
@@ -260,9 +265,12 @@ export function ThreadsConsole({
         <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
           {displayedAgent ? (
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span className="flex size-5 shrink-0 items-center justify-center">
-                <HarnessIcon id={displayedAgent.harnessId} />
-              </span>
+              <Avatar size="sm" className="shrink-0">
+                <AvatarImage src={agentImageUrls[displayedAgent.id]} alt="" />
+                <AvatarFallback>
+                  {displayedAgent.name.trim().slice(0, 1).toUpperCase() || "?"}
+                </AvatarFallback>
+              </Avatar>
               <div className="min-w-0">
                 <h1 className="truncate text-sm leading-tight font-medium">
                   {displayedAgent.name}
