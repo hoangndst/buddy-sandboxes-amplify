@@ -38,6 +38,7 @@ import {
 } from "@/lib/execution-events"
 import { coerceElicitationAnswers, elicitationFields } from "@/lib/elicitation"
 import { Suggestion } from "@/components/ai-elements/suggestion"
+import { StatusBadge } from "@/components/status-badge"
 
 function useExecutionEvents(id: string, live: boolean) {
   const router = useRouter()
@@ -341,11 +342,15 @@ function ApprovalRequest({
 export function ExecutionActivity({
   id,
   live,
+  inline = false,
+  initialStatus,
   fallbackResponse,
   onSuggestion,
 }: {
   id: string
   live: boolean
+  inline?: boolean
+  initialStatus?: string
   fallbackResponse?: string | null
   onSuggestion?: (text: string) => void
 }) {
@@ -359,9 +364,35 @@ export function ExecutionActivity({
   )
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-2">
+      {!rows.length && initialStatus && !inline ? (
+        <StatusBadge status={initialStatus} />
+      ) : null}
+      {inline && live && !rows.length ? (
+        <TraceLine status="running">
+          <TraceTitle>
+            {initialStatus === "waking"
+              ? "Waking sandbox…"
+              : initialStatus === "starting"
+                ? "Starting session…"
+                : initialStatus === "verifying"
+                  ? "Verifying…"
+                  : "Thinking…"}
+          </TraceTitle>
+        </TraceLine>
+      ) : null}
       {rows.map(([key, frame]) => {
         const { data, type } = frame
+        if (type === "status") {
+          const phase = data.phase ?? data.status
+          if (
+            inline &&
+            ["running", "starting", "waking"].includes(String(phase))
+          ) {
+            return null
+          }
+          return <StatusBadge key={key} status={String(phase ?? "Unknown")} />
+        }
         if (type === "suggestion" && data.text?.trim()) {
           return (
             <Suggestion
@@ -481,6 +512,29 @@ export function ExecutionActivity({
                 </li>
               ))}
             </ul>
+          )
+        }
+        if (type === "file_change") {
+          const path = String(data.path ?? "Changed file")
+          return (
+            <Trace key={key}>
+              <TraceCollapsible>
+                <TraceCollapsibleTrigger>
+                  <TraceLine>
+                    <TraceTitle>{path}</TraceTitle>
+                  </TraceLine>
+                </TraceCollapsibleTrigger>
+                {typeof data.diff === "string" ? (
+                  <TraceCollapsibleContent>
+                    <CodeBlock size="sm">
+                      <CodeBlockContent wrap className="max-h-64">
+                        {data.diff}
+                      </CodeBlockContent>
+                    </CodeBlock>
+                  </TraceCollapsibleContent>
+                ) : null}
+              </TraceCollapsible>
+            </Trace>
           )
         }
         if (type === "error" || type === "warning") {

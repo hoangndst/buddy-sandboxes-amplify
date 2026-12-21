@@ -468,6 +468,8 @@ export function ThreadChat({
                                   !turn.completedAt &&
                                   turnTraceStatus(turn.status) === "running"
                                 }
+                                inline
+                                initialStatus={turn.status}
                                 fallbackResponse={turn.response}
                                 onSuggestion={setDraft}
                               />
@@ -516,22 +518,9 @@ export function ThreadChat({
           <div
             className={cn(
               chatColumn,
-              "flex shrink-0 flex-col gap-2 border-t pt-4"
+              "flex shrink-0 flex-col gap-2 border-t pt-3"
             )}
           >
-            {turns.length > 0 ? (
-              <div className="flex scroll-fade-x scrollbar-none gap-2 overflow-x-auto overscroll-x-contain">
-                {emptySuggestions.slice(0, 3).map((suggestion) => (
-                  <Suggestion
-                    key={suggestion}
-                    className="shrink-0"
-                    onClick={() => setDraft(suggestion)}
-                  >
-                    {suggestion}
-                  </Suggestion>
-                ))}
-              </div>
-            ) : null}
             <ThreadComposer
               threadId={threadId}
               draft={draft}
