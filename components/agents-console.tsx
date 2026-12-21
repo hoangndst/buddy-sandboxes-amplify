@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import type { z } from "zod"
+import { DotsThreeIcon } from "@phosphor-icons/react"
 
 import { deleteAgent } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
@@ -19,9 +20,15 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Empty,
   EmptyDescription,
@@ -113,24 +120,26 @@ export function AgentsConsole({
           Retry loading agents
         </Button>
       ) : filtered.length ? (
-        <div className="min-w-0 border">
-          <Table className="min-w-[720px]">
+        <div className="min-w-0 overflow-x-auto border">
+          <Table className="w-full">
             <TableHeader>
               <TableRow>
                 <TableHead>Agent</TableHead>
                 {platform ? <TableHead>Namespace</TableHead> : null}
                 <TableHead>Runtime</TableHead>
+                <TableHead>Model</TableHead>
                 <TableHead>Credential</TableHead>
-                <TableHead>Limits</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="text-right">Manage</TableHead>
+                <TableHead className="w-12 text-right">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.map((agent) => (
                 <TableRow key={agent.id}>
                   <TableCell>
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <Avatar size="default">
                         <AvatarImage
                           src={imageUrls[agent.id]}
@@ -162,15 +171,19 @@ export function AgentsConsole({
                     <TableCell>{agent.ownerNamespace || "Platform"}</TableCell>
                   ) : null}
                   <TableCell>
-                    <span className="inline-flex items-center gap-2">
+                    <span className="inline-flex items-center gap-2 whitespace-nowrap">
                       <HarnessIcon id={agent.harnessId} />
                       {harnessNames[agent.harnessId] || agent.harnessId}
                     </span>
+                  </TableCell>
+                  <TableCell>
                     {agent.modelName ? (
-                      <span className="mt-1 block text-xs text-muted-foreground">
+                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
                         {agent.modelName}
-                      </span>
-                    ) : null}
+                      </code>
+                    ) : (
+                      <span className="text-muted-foreground">-</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <CredentialName
@@ -180,76 +193,87 @@ export function AgentsConsole({
                       fallback="Not assigned"
                     />
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {agent.maxSteps ?? "-"} steps, {agent.timeoutSeconds ?? "-"}{" "}
-                    sec
-                  </TableCell>
                   <TableCell>
                     <StatusBadge
                       status={agent.enabled === false ? "disabled" : "enabled"}
                       label={agent.enabled === false ? "Disabled" : "Enabled"}
                     />
                   </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-2">
-                      {canManageAgent(agent) ? (
-                        <>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
                           <Button
-                            variant="outline"
-                            size="sm"
-                            nativeButton={false}
-                            render={
-                              <Link
-                                href={`/agents/${encodeURIComponent(agent.id)}/edit`}
-                              />
-                            }
-                          >
-                            Edit
-                          </Button>
-                          <AlertDialog
-                            open={deleteTarget?.id === agent.id}
-                            onOpenChange={(open) =>
-                              setDeleteTarget(open ? agent : null)
-                            }
-                          >
-                            <AlertDialogTrigger
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Actions for ${agent.name}`}
+                          />
+                        }
+                      >
+                        <DotsThreeIcon weight="bold" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {canManageAgent(agent) ? (
+                          <>
+                            <DropdownMenuItem
                               render={
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  disabled={busy}
+                                <Link
+                                  href={`/agents/${encodeURIComponent(agent.id)}/edit`}
                                 />
                               }
                             >
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              disabled={busy}
+                              onClick={() => setDeleteTarget(agent)}
+                            >
                               Remove
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>
-                                  Remove {agent.name}?
-                                </AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  Agents with task history are disabled so you
-                                  can still review past runs.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>
-                                  Keep agent
-                                </AlertDialogCancel>
-                                <AlertDialogAction
-                                  variant="destructive"
-                                  disabled={busy}
-                                  onClick={() => void remove()}
-                                >
-                                  Remove agent
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        </>
-                      ) : null}
-                    </div>
+                            </DropdownMenuItem>
+                          </>
+                        ) : (
+                          <DropdownMenuItem
+                            render={
+                              <Link
+                                href={`/agents/${encodeURIComponent(agent.id)}`}
+                              />
+                            }
+                          >
+                            View agent
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <AlertDialog
+                      open={deleteTarget?.id === agent.id}
+                      onOpenChange={(open) =>
+                        setDeleteTarget(open ? agent : null)
+                      }
+                    >
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Remove {agent.name}?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Agents with task history are disabled so you can
+                            still review past runs.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Keep agent</AlertDialogCancel>
+                          <AlertDialogAction
+                            variant="destructive"
+                            disabled={busy}
+                            onClick={() => void remove()}
+                          >
+                            Remove agent
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </TableCell>
                 </TableRow>
               ))}

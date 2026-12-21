@@ -56,8 +56,8 @@ export default async function AgentPage({
   return (
     <article className="mx-auto w-full max-w-7xl">
       <AgentDetailBreadcrumb id={agent.id} label={agent.name} />
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b pb-6">
-        <div className="flex min-w-0 items-center gap-4">
+      <header className="mb-8 flex flex-wrap items-start justify-between gap-4 border-b pb-6">
+        <div className="flex min-w-0 items-start gap-4">
           {canEdit ? (
             <ProfileImageEditor
               key={avatarUrl ?? "no-avatar"}
@@ -89,16 +89,27 @@ export default async function AgentPage({
             </p>
           </div>
         </div>
-        {canEdit ? (
+        <div className="flex flex-wrap gap-2">
           <Button
+            variant="outline"
             nativeButton={false}
             render={
-              <Link href={`/agents/${encodeURIComponent(agent.id)}/edit`} />
+              <Link href={`/threads?agent=${encodeURIComponent(agent.id)}`} />
             }
           >
-            Edit
+            Threads
           </Button>
-        ) : null}
+          {canEdit ? (
+            <Button
+              nativeButton={false}
+              render={
+                <Link href={`/agents/${encodeURIComponent(agent.id)}/edit`} />
+              }
+            >
+              Edit
+            </Button>
+          ) : null}
+        </div>
       </header>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <section className="grid min-w-0 gap-6" aria-label="Agent instructions">

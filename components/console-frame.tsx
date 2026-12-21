@@ -296,14 +296,14 @@ function ConsoleSidebar({
       icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
     },
     {
-      title: "Threads",
-      url: "/threads",
-      icon: <ChatsCircleIcon weight="regular" aria-hidden="true" />,
-    },
-    {
       title: "Credentials",
       url: "/credentials",
       icon: <KeyIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Threads",
+      url: "/threads",
+      icon: <ChatsCircleIcon weight="regular" aria-hidden="true" />,
     },
     {
       title: "Agents",

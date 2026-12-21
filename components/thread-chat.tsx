@@ -418,7 +418,7 @@ export function ThreadChat({
                       key={`${turn.taskId}-${index}`}
                       messageId={turn.taskId}
                       scrollAnchor={index === turns.length - 1}
-                      className="flex flex-col gap-4"
+                      className="flex flex-col gap-3"
                     >
                       <Message align="end">
                         <MessageContent className="max-w-[min(100%,36rem)] gap-2">
@@ -472,7 +472,7 @@ export function ThreadChat({
                                 onSuggestion={setDraft}
                               />
                               {turn.response ? (
-                                <MessageFooter className="px-0 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-focus-within/message:opacity-100 sm:group-hover/message:opacity-100">
+                                <MessageFooter className="px-0 opacity-70 transition-opacity hover:opacity-100">
                                   <CopyMessageAction text={turn.response} />
                                 </MessageFooter>
                               ) : null}
