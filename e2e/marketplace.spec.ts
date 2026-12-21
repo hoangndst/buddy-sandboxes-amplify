@@ -31,7 +31,7 @@ test("public marketplace supports search and sign-in without horizontal overflow
   await expect(page).toHaveURL("/marketplace")
   await expect(search).toHaveValue("")
 
-  await page.getByText("Sign in to publish", { exact: true }).click()
+  await page.getByRole("button", { name: "Sign in to publish" }).first().click()
   await expect(page).toHaveURL(
     (url) =>
       url.pathname === "/login" &&

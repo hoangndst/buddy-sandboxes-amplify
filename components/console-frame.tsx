@@ -306,6 +306,11 @@ function ConsoleSidebar({
       icon: <ChatsCircleIcon weight="regular" aria-hidden="true" />,
     },
     {
+      title: "Skills",
+      url: "/skills",
+      icon: <ScrollIcon aria-hidden="true" />,
+    },
+    {
       title: "Agents",
       url: "/agents",
       icon: <RobotIcon weight="regular" aria-hidden="true" />,
