@@ -7,7 +7,6 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3"
-import sharp from "sharp"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import { unstable_cache } from "next/cache"
 import { z } from "zod"
@@ -17,8 +16,10 @@ import { adminClient } from "@/lib/amplify/admin"
 import { canEditAgent } from "@/lib/agent-access"
 import { namespaceHeader } from "@/lib/namespace"
 import { resourceId } from "@/lib/names"
+import { normalizeProfileImage } from "@/lib/profile-image-processing"
 import {
-  maxProfileImageBytes,
+  maxProfileImageInputBytes,
+  type ProfileImageCropArea,
   type ProfileImageTarget,
 } from "@/lib/profile-image-shared"
 import { agentSchema, whoamiSchema } from "@/lib/schemas"
@@ -31,31 +32,6 @@ export type ProfileImageScope = {
   profileType: "user" | "agent"
   namespace: string
   resourceId: string
-}
-
-async function normalizeWebp(input: Buffer) {
-  for (const dimension of [512, 448, 384, 320]) {
-    for (const quality of [88, 84, 80, 76]) {
-      const output = await sharp(input, {
-        failOn: "error",
-        limitInputPixels: 40_000_000,
-      })
-        .rotate()
-        .resize(dimension, dimension, {
-          fit: "inside",
-          withoutEnlargement: true,
-        })
-        .webp({ quality })
-        .toBuffer({ resolveWithObject: true })
-      if (
-        output.info.format === "webp" &&
-        output.data.byteLength <= maxProfileImageBytes
-      ) {
-        return output.data
-      }
-    }
-  }
-  throw new Error("The optimized image exceeds the 300 KB limit")
 }
 
 function storage() {
@@ -117,11 +93,11 @@ export async function createProfileImageUpload(
     .number()
     .int()
     .positive()
-    .max(maxProfileImageBytes)
+    .max(maxProfileImageInputBytes)
     .parse(byteSize)
   const scope = await authorizeProfileImageTarget(target)
   const { bucket, client } = storage()
-  const key = `profile-images/pending/${crypto.randomUUID()}.webp`
+  const key = `profile-images/pending/${crypto.randomUUID()}.upload`
   const expiresAt = new Date(Date.now() + uploadLifetimeSeconds * 1000)
 
   const { error } = await adminClient().from("profile_image_uploads").insert({
@@ -140,7 +116,7 @@ export async function createProfileImageUpload(
     new PutObjectCommand({
       Bucket: bucket,
       Key: key,
-      ContentType: "image/webp",
+      ContentType: "application/octet-stream",
       ContentLength: size,
       CacheControl: "private, max-age=300",
     }),
@@ -151,12 +127,13 @@ export async function createProfileImageUpload(
 
 export async function finishProfileImageUpload(
   target: ProfileImageTarget,
-  uploadKey: string
+  uploadKey: string,
+  cropArea: ProfileImageCropArea
 ) {
   const scope = await authorizeProfileImageTarget(target)
   const key = z
     .string()
-    .regex(/^profile-images\/pending\/[0-9a-f-]{36}\.webp$/)
+    .regex(/^profile-images\/pending\/[0-9a-f-]{36}\.upload$/)
     .parse(uploadKey)
   const client = adminClient()
   const { data: pending, error: pendingError } = await client
@@ -181,9 +158,9 @@ export async function finishProfileImageUpload(
     new HeadObjectCommand({ Bucket: bucket, Key: key })
   )
   if (
-    head.ContentType !== "image/webp" ||
+    head.ContentType !== "application/octet-stream" ||
     head.ContentLength !== pending.byte_size ||
-    pending.byte_size > maxProfileImageBytes
+    pending.byte_size > maxProfileImageInputBytes
   ) {
     await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))
     await client.from("profile_image_uploads").delete().eq("object_key", key)
@@ -198,8 +175,9 @@ export async function finishProfileImageUpload(
   if (!source.Body) throw new Error("The uploaded image could not be read")
   let optimized: Buffer
   try {
-    optimized = await normalizeWebp(
-      Buffer.from(await source.Body.transformToByteArray())
+    optimized = await normalizeProfileImage(
+      Buffer.from(await source.Body.transformToByteArray()),
+      cropArea
     )
   } catch {
     await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))

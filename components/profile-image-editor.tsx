@@ -11,7 +11,6 @@ import {
   deleteProfileImage,
 } from "@/app/actions/profile-images"
 import {
-  maxProfileImageBytes,
   maxProfileImageInputBytes,
   type ProfileImageTarget,
 } from "@/lib/profile-image-shared"
@@ -29,47 +28,6 @@ import { Slider } from "@/components/ui/slider"
 import { toast } from "@/components/ui/toast"
 
 type SelectedImage = { file: File; url: string }
-
-async function cropToWebp(file: File, crop: Area): Promise<Blob> {
-  const bitmap = await createImageBitmap(file)
-  try {
-    if (bitmap.width * bitmap.height > 40_000_000) {
-      throw new Error("This image has too many pixels to edit safely.")
-    }
-    const canvas = document.createElement("canvas")
-    const context = canvas.getContext("2d")
-    if (!context) throw new Error("Your browser could not process this image.")
-
-    for (const dimension of [512, 448, 384, 320]) {
-      canvas.width = dimension
-      canvas.height = dimension
-      context.clearRect(0, 0, dimension, dimension)
-      context.drawImage(
-        bitmap,
-        crop.x,
-        crop.y,
-        crop.width,
-        crop.height,
-        0,
-        0,
-        dimension,
-        dimension
-      )
-      for (const quality of [0.88, 0.84, 0.8, 0.76]) {
-        const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, "image/webp", quality)
-        )
-        if (!blob || blob.type !== "image/webp") {
-          throw new Error("Your browser could not encode a WebP image.")
-        }
-        if (blob.size <= maxProfileImageBytes) return blob
-      }
-    }
-    throw new Error("This crop is too detailed to fit under 300 KB.")
-  } finally {
-    bitmap.close()
-  }
-}
 
 export function ProfileImageEditor({
   target,
@@ -110,10 +68,6 @@ export function ProfileImageEditor({
       if (inputRef.current) inputRef.current.value = ""
       return
     }
-    if (!file.type.startsWith("image/")) {
-      toast.add({ title: "Choose an image file", type: "error" })
-      return
-    }
     setCrop({ x: 0, y: 0 })
     setZoom(1)
     setCropPixels(null)
@@ -124,19 +78,25 @@ export function ProfileImageEditor({
     if (!selectedImage || !cropPixels) return
     setBusy(true)
     try {
-      const optimized = await cropToWebp(selectedImage.file, cropPixels)
-      const prepared = await beginProfileImageUpload(target, optimized.size)
+      const prepared = await beginProfileImageUpload(
+        target,
+        selectedImage.file.size
+      )
       if ("error" in prepared) throw new Error(prepared.error)
 
       const response = await fetch(prepared.uploadUrl, {
         method: "PUT",
-        headers: { "Content-Type": "image/webp" },
-        body: optimized,
+        headers: { "Content-Type": "application/octet-stream" },
+        body: selectedImage.file,
         credentials: "omit",
       })
       if (!response.ok) throw new Error("The image could not be uploaded.")
 
-      const saved = await completeProfileImageUpload(target, prepared.uploadKey)
+      const saved = await completeProfileImageUpload(
+        target,
+        prepared.uploadKey,
+        cropPixels
+      )
       if ("error" in saved) throw new Error(saved.error)
       setCurrentImage(saved.imageUrl || null)
       setSelectedImage(null)

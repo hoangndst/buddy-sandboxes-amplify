@@ -9,7 +9,11 @@ import {
   removeProfileImage,
 } from "@/lib/profile-images"
 import type { ProfileImageTarget } from "@/lib/profile-image-shared"
-import { maxProfileImageBytes } from "@/lib/profile-image-shared"
+import {
+  maxProfileImageInputBytes,
+  profileImageCropAreaSchema,
+  type ProfileImageCropArea,
+} from "@/lib/profile-image-shared"
 
 const targetSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("user") }),
@@ -23,6 +27,7 @@ const safeMessages = new Set([
   "The uploaded image did not match the expected format or size",
   "The uploaded image could not be read",
   "The image could not be processed. Choose another image.",
+  "Choose a supported image file.",
   "Could not save the profile image",
   "Could not remove the profile image",
 ])
@@ -53,7 +58,7 @@ export async function beginProfileImageUpload(
     .number()
     .int()
     .positive()
-    .max(maxProfileImageBytes)
+    .max(maxProfileImageInputBytes)
     .safeParse(byteSize)
   if (!target.success || !size.success) {
     return { error: "Choose a supported image and try again." }
@@ -71,17 +76,20 @@ export async function beginProfileImageUpload(
 
 export async function completeProfileImageUpload(
   rawTarget: unknown,
-  uploadKey: unknown
+  uploadKey: unknown,
+  rawCropArea: unknown
 ): Promise<{ imageUrl: string } | { error: string }> {
   const target = targetSchema.safeParse(rawTarget)
   const key = z.string().safeParse(uploadKey)
-  if (!target.success || !key.success) {
+  const cropArea = profileImageCropAreaSchema.safeParse(rawCropArea)
+  if (!target.success || !key.success || !cropArea.success) {
     return { error: "This image upload is invalid. Please try again." }
   }
   try {
     const imageUrl = await finishProfileImageUpload(
       target.data as ProfileImageTarget,
-      key.data
+      key.data,
+      cropArea.data as ProfileImageCropArea
     )
     refreshTarget(target.data as ProfileImageTarget)
     return { imageUrl: imageUrl ?? "" }
