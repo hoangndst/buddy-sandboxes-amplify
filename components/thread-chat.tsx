@@ -75,6 +75,7 @@ const chatColumn = "mx-auto w-full max-w-3xl px-1 sm:px-0 lg:max-w-4xl"
 export type ThreadTurn = {
   taskId: string
   executionId?: string | null
+  executionStatus?: string | null
   prompt: string
   response?: string | null
   status: string
@@ -299,7 +300,9 @@ export function ThreadChat({
   const [draft, setDraft] = useState("")
   const assistant = agentName?.trim() || "Assistant"
   const busyTurn = turns.find((turn) => {
-    return !turn.completedAt && isActiveStatus(turn.status)
+    return (
+      !turn.completedAt && isActiveStatus(turn.executionStatus || turn.status)
+    )
   })
 
   return (
@@ -410,7 +413,9 @@ export function ThreadChat({
                             <span className="font-medium text-foreground">
                               {assistant}
                             </span>
-                            <StatusIcon status={turn.status} />
+                            <StatusIcon
+                              status={turn.executionStatus || turn.status}
+                            />
                             <Button
                               nativeButton={false}
                               variant="ghost"
@@ -434,7 +439,9 @@ export function ThreadChat({
                                 id={turn.executionId}
                                 live={turn === busyTurn}
                                 inline
-                                initialStatus={turn.status}
+                                initialStatus={
+                                  turn.executionStatus || turn.status
+                                }
                                 fallbackResponse={turn.response ?? undefined}
                                 onSuggestion={setDraft}
                               />
@@ -457,7 +464,9 @@ export function ThreadChat({
                           ) : (
                             <Marker role="status">
                               <MarkerContent className="inline-flex items-center gap-2">
-                                {turnTraceStatus(turn.status) === "running" ? (
+                                {turnTraceStatus(
+                                  turn.executionStatus || turn.status
+                                ) === "running" ? (
                                   <>
                                     <Spinner />
                                     {assistant} is working…
