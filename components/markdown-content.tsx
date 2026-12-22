@@ -1,6 +1,11 @@
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { createMathPlugin } from "@streamdown/math"
 import { cn } from "cn"
+import { normalizeLatexDelimiters } from "@/lib/latex"
+import "katex/dist/katex.min.css"
+
+const mathPlugin = createMathPlugin({ singleDollarTextMath: true })
 
 export function MarkdownContent({
   content,
@@ -23,7 +28,8 @@ export function MarkdownContent({
       )}
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, mathPlugin.remarkPlugin]}
+        rehypePlugins={[mathPlugin.rehypePlugin]}
         components={{
           ...(!allowImages && {
             img: ({ alt }: { alt?: string }) => alt ?? null,
@@ -35,7 +41,7 @@ export function MarkdownContent({
           ),
         }}
       >
-        {content}
+        {normalizeLatexDelimiters(content)}
       </ReactMarkdown>
     </div>
   )

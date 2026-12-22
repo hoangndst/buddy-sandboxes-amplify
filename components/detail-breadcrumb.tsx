@@ -32,7 +32,41 @@ export function TaskDetailBreadcrumb({ label }: { label: string }) {
   )
 }
 
-export function ThreadDetailBreadcrumb({ label }: { label: string }) {
+export function ThreadListBreadcrumb({ agentName }: { agentName?: string }) {
+  return (
+    <BreadcrumbOverride>
+      <Breadcrumb className="min-w-0">
+        <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+          <BreadcrumbItem>
+            <BreadcrumbLink render={<Link href="/threads" />}>
+              Threads
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          {agentName ? (
+            <>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem className="min-w-0 flex-1">
+                <BreadcrumbPage className="truncate">
+                  {agentName}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </>
+          ) : null}
+        </BreadcrumbList>
+      </Breadcrumb>
+    </BreadcrumbOverride>
+  )
+}
+
+export function ThreadDetailBreadcrumb({
+  agentId,
+  agentName,
+  label,
+}: {
+  agentId?: string | null
+  agentName?: string | null
+  label: string
+}) {
   return (
     <BreadcrumbOverride>
       <Breadcrumb className="min-w-0">
@@ -43,6 +77,27 @@ export function ThreadDetailBreadcrumb({ label }: { label: string }) {
             </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
+          {agentName ? (
+            <>
+              <BreadcrumbItem className="min-w-0">
+                <BreadcrumbLink
+                  className="max-w-48 truncate"
+                  render={
+                    <Link
+                      href={
+                        agentId
+                          ? `/threads?agent=${encodeURIComponent(agentId)}`
+                          : "/threads"
+                      }
+                    />
+                  }
+                >
+                  {agentName}
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+            </>
+          ) : null}
           <BreadcrumbItem className="min-w-0 flex-1">
             <BreadcrumbPage className="truncate">{label}</BreadcrumbPage>
           </BreadcrumbItem>

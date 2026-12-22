@@ -25,6 +25,10 @@ test("a root image and a console page stay behind the session", async ({
   expect(sandboxes.status()).toBe(307)
   expect(sandboxes.headers().location).toContain("/login?next=%2Fsandboxes")
 
+  const skills = await request.get("/skills", { maxRedirects: 0 })
+  expect(skills.status()).toBe(307)
+  expect(skills.headers().location).toContain("/login?next=%2Fskills")
+
   const callback = await request.get("/auth/github/callback", {
     maxRedirects: 0,
   })

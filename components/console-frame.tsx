@@ -105,6 +105,7 @@ function active(pathname: string, href: string) {
 
 function isFullWidth(pathname: string) {
   return (
+    pathname === "/threads" ||
     /^\/executions\/[^/]+$/.test(pathname) ||
     /^\/sandboxes\/[^/]+\/terminal$/.test(pathname) ||
     /^\/sandboxes\/[^/]+\/sessions\/[^/]+$/.test(pathname) ||
@@ -295,14 +296,19 @@ function ConsoleSidebar({
       icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
     },
     {
+      title: "Credentials",
+      url: "/credentials",
+      icon: <KeyIcon weight="regular" aria-hidden="true" />,
+    },
+    {
       title: "Threads",
       url: "/threads",
       icon: <ChatsCircleIcon weight="regular" aria-hidden="true" />,
     },
     {
-      title: "Credentials",
-      url: "/credentials",
-      icon: <KeyIcon weight="regular" aria-hidden="true" />,
+      title: "Skills",
+      url: "/skills",
+      icon: <ScrollIcon aria-hidden="true" />,
     },
     {
       title: "Agents",

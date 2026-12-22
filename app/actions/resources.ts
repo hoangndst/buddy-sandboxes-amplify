@@ -476,9 +476,14 @@ export async function replyToThread(
       .min(1)
       .max(20000)
       .parse(formData.get("prompt"))
+    const idempotencyKey = z
+      .string()
+      .uuid()
+      .optional()
+      .parse(formData.get("idempotencyKey") || undefined)
     await buddy("tasks", {
       method: "POST",
-      headers: { "idempotency-key": crypto.randomUUID() },
+      headers: { "idempotency-key": idempotencyKey ?? crypto.randomUUID() },
       body: JSON.stringify({ prompt, threadId: threadId.data }),
     })
   } catch (error) {

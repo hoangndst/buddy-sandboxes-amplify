@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
 import { overviewSchema } from "@/lib/schemas"
+import { sandboxDisplayStatus } from "@/lib/sandbox-status"
 
 export const metadata = { title: "Overview" }
 
@@ -151,7 +152,7 @@ async function OverviewContent({
                       {sandbox.image || "-"}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={sandbox.phase} />
+                      <StatusBadge status={sandboxDisplayStatus(sandbox)} />
                     </TableCell>
                     <TableCell className="text-right text-muted-foreground">
                       {sandbox.namespace || "-"}

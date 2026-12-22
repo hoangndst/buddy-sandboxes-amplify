@@ -5,6 +5,7 @@ import { ExecutionWorkspace } from "@/app/(console)/executions/execution-workspa
 import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { ExecutionDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { ExecutionActivity } from "@/components/execution-activity"
 import { loadError } from "@/components/load-error"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
@@ -120,8 +121,15 @@ export default async function ExecutionPage({
       </header>
       <ExecutionWorkspace
         details={details}
-        defaultTab={hasResponse ? "response" : "logs"}
+        defaultTab={isActive ? "activity" : hasResponse ? "response" : "logs"}
         hasVerificationOutput={hasVerificationOutput}
+        activity={
+          <ExecutionActivity
+            id={execution.id}
+            live={isActive}
+            initialStatus={execution.status}
+          />
+        }
         response={
           <Card className="flex min-h-[18rem] min-w-0 flex-1 flex-col">
             {hasResponse ? (

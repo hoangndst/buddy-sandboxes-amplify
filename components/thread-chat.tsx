@@ -5,11 +5,10 @@ import {
   ArrowSquareOutIcon,
   ArrowUpIcon,
   ChatCircleDotsIcon,
-  CheckCircleIcon,
   CheckIcon,
   CopyIcon,
   InfoIcon,
-  XCircleIcon,
+  StopIcon,
 } from "@phosphor-icons/react"
 import {
   useActionState,
@@ -19,8 +18,18 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react"
+import { useRouter } from "next/navigation"
 
 import { replyToThread } from "@/app/actions/resources"
+import { ExecutionActivity } from "@/components/execution-activity"
+import {
+  PromptInput,
+  PromptInputActions,
+  PromptInputButton,
+  PromptInputBody,
+  PromptInputTextarea,
+} from "@/components/ai-elements/prompt-input"
+import { Suggestion } from "@/components/ai-elements/suggestion"
 import { MarkdownContent } from "@/components/markdown-content"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
@@ -32,12 +41,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from "@/components/ui/input-group"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message"
 import {
@@ -63,17 +66,19 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { Trace, TraceLine, TraceTitle } from "@/components/ui/trace"
+import { StatusIcon } from "@/components/status-badge"
 import { cn } from "cn"
 
 const chatColumn = "mx-auto w-full max-w-3xl px-1 sm:px-0 lg:max-w-4xl"
 
 export type ThreadTurn = {
   taskId: string
+  executionId?: string | null
   prompt: string
   response?: string | null
   status: string
   createdAt?: string | null
+  completedAt?: string | null
 }
 
 const emptySuggestions = [
@@ -139,15 +144,39 @@ function ThreadComposer({
   threadId,
   draft,
   onDraftChange,
+  disabled,
+  busyTaskId,
 }: {
   threadId: string
   draft: string
   onDraftChange: (value: string) => void
+  disabled?: boolean
+  busyTaskId?: string
 }) {
+  const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
   const wasPending = useRef(false)
-  const [state, action, pending] = useActionState(replyToThread, null)
-  const canSend = draft.trim().length > 0 && !pending
+  const submission = useRef<{ payload: string; key: string } | null>(null)
+  const [stopping, setStopping] = useState(false)
+  const [state, action, pending] = useActionState(
+    async (_previous: { error: string } | null, formData: FormData) => {
+      const payload = JSON.stringify({
+        threadId,
+        prompt: String(formData.get("prompt") ?? "").trim(),
+      })
+      const key =
+        submission.current?.payload === payload
+          ? submission.current.key
+          : crypto.randomUUID()
+      submission.current = { payload, key }
+      formData.set("idempotencyKey", key)
+      const result = await replyToThread(_previous, formData)
+      if (!result) submission.current = null
+      return result
+    },
+    null
+  )
+  const canSend = draft.trim().length > 0 && !pending && !disabled
 
   useEffect(() => {
     if (pending) {
@@ -164,10 +193,10 @@ function ThreadComposer({
   }, [pending, state, onDraftChange])
 
   return (
-    <form ref={formRef} action={action} className="w-full" id="thread-composer">
+    <PromptInput ref={formRef} action={action} id="thread-composer">
       <input type="hidden" name="threadId" value={threadId} />
-      <InputGroup>
-        <InputGroupTextarea
+      <PromptInputBody>
+        <PromptInputTextarea
           id="thread-prompt"
           name="prompt"
           required
@@ -180,32 +209,69 @@ function ThreadComposer({
           aria-label="Next message"
           className="min-h-12 p-3"
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing
+            ) {
               event.preventDefault()
               if (canSend) formRef.current?.requestSubmit()
             }
           }}
         />
-        <InputGroupAddon align="block-end" className="p-2">
+        <PromptInputActions align="block-end" className="p-2">
           {state?.error ? (
             <Alert variant="destructive" className="mr-auto max-w-sm">
               <AlertDescription>{state.error}</AlertDescription>
             </Alert>
           ) : null}
-          <InputGroupButton
-            type="submit"
-            variant="default"
-            size="icon-sm"
-            disabled={!canSend}
-            className="ml-auto"
-            aria-label={pending ? "Sending" : "Send"}
-          >
-            {pending ? <Spinner /> : <ArrowUpIcon />}
-            <span className="sr-only">{pending ? "Sending" : "Send"}</span>
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-    </form>
+          {busyTaskId ? (
+            <PromptInputButton
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled={stopping}
+              className="ml-auto"
+              aria-label={stopping ? "Stopping" : "Stop"}
+              onClick={async () => {
+                setStopping(true)
+                try {
+                  const response = await fetch(
+                    `/api/buddy/tasks/${encodeURIComponent(busyTaskId)}`,
+                    { method: "DELETE" }
+                  )
+                  if (!response.ok) throw new Error("Could not stop turn")
+                  router.refresh()
+                } catch (error) {
+                  toast.add({
+                    title: "Could not stop turn",
+                    description: String(error),
+                    type: "error",
+                  })
+                } finally {
+                  setStopping(false)
+                }
+              }}
+            >
+              {stopping ? <Spinner /> : <StopIcon weight="fill" />}
+              <span className="sr-only">{stopping ? "Stopping" : "Stop"}</span>
+            </PromptInputButton>
+          ) : (
+            <PromptInputButton
+              type="submit"
+              variant="default"
+              size="icon-sm"
+              disabled={!canSend}
+              className="ml-auto"
+              aria-label={pending ? "Sending" : "Send"}
+            >
+              {pending ? <Spinner /> : <ArrowUpIcon />}
+              <span className="sr-only">{pending ? "Sending" : "Send"}</span>
+            </PromptInputButton>
+          )}
+        </PromptInputActions>
+      </PromptInputBody>
+    </PromptInput>
   )
 }
 
@@ -213,6 +279,7 @@ function turnTraceStatus(status: string) {
   const normalized = status.toLowerCase()
   if (
     normalized === "running" ||
+    normalized === "active" ||
     normalized === "pending" ||
     normalized === "queued" ||
     normalized === "starting"
@@ -228,33 +295,6 @@ function turnTraceStatus(status: string) {
     return "error" as const
   }
   return undefined
-}
-
-function TurnTraceStatusIcon({ status }: { status: string }) {
-  const line = turnTraceStatus(status)
-  if (line === "running") return null
-  if (line === "error") {
-    return (
-      <XCircleIcon
-        className="size-3.5 shrink-0 text-destructive"
-        aria-label="Failed"
-      />
-    )
-  }
-  const normalized = status.toLowerCase()
-  if (
-    normalized === "succeeded" ||
-    normalized === "success" ||
-    normalized === "completed"
-  ) {
-    return (
-      <CheckCircleIcon
-        className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-        aria-label="Succeeded"
-      />
-    )
-  }
-  return null
 }
 
 export function ThreadChat({
@@ -273,20 +313,29 @@ export function ThreadChat({
   header: ReactNode
 }) {
   const [draft, setDraft] = useState("")
+  const router = useRouter()
   const assistant = agentName?.trim() || "Assistant"
   const busyTurn = turns.find((turn) => {
     const status = turn.status.toLowerCase()
     return (
-      !turn.response &&
+      !turn.completedAt &&
       (status === "running" ||
+        status === "active" ||
         status === "pending" ||
         status === "queued" ||
         status === "starting")
     )
   })
+  const busyTaskId = busyTurn?.taskId
+
+  useEffect(() => {
+    if (!busyTaskId) return
+    const interval = window.setInterval(() => router.refresh(), 3000)
+    return () => window.clearInterval(interval)
+  }, [busyTaskId, router])
 
   return (
-    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+    <MessageScrollerProvider autoScroll>
       <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
         <div
           className={cn(
@@ -346,16 +395,13 @@ export function ThreadChat({
                   )}
                 >
                   {emptySuggestions.map((suggestion) => (
-                    <Button
+                    <Suggestion
                       key={suggestion}
-                      type="button"
-                      variant="outline"
-                      size="sm"
                       className="shrink-0"
                       onClick={() => setDraft(suggestion)}
                     >
                       {suggestion}
-                    </Button>
+                    </Suggestion>
                   ))}
                 </div>
               )}
@@ -365,28 +411,22 @@ export function ThreadChat({
               <MessageScrollerViewport className="h-full">
                 <MessageScrollerContent
                   aria-busy={Boolean(busyTurn)}
-                  className={cn(chatColumn, "gap-6 py-4")}
+                  className={cn(chatColumn, "gap-5 py-3")}
                 >
                   {turns.map((turn, index) => (
                     <MessageScrollerItem
                       key={`${turn.taskId}-${index}`}
                       messageId={turn.taskId}
                       scrollAnchor={index === turns.length - 1}
-                      className="flex flex-col gap-4"
+                      className="flex flex-col gap-3"
                     >
-                      {index > 0 ? (
-                        <Marker variant="separator">
-                          <MarkerContent>Turn {index + 1}</MarkerContent>
-                        </Marker>
-                      ) : null}
-
                       <Message align="end">
                         <MessageContent className="max-w-[min(100%,36rem)] gap-2">
                           <Bubble align="end" variant="muted">
                             <BubbleContent>
                               <MarkdownContent
                                 content={turn.prompt}
-                                className="mx-0 max-w-none"
+                                className="mx-0 max-w-none text-sm leading-relaxed"
                               />
                             </BubbleContent>
                           </Bubble>
@@ -398,36 +438,48 @@ export function ThreadChat({
 
                       <Message>
                         <MessageContent className="gap-3">
-                          <Trace>
-                            <TraceLine status={turnTraceStatus(turn.status)}>
-                              <TraceTitle>
-                                Turn {index + 1}
-                                <span className="font-normal text-muted-foreground">
-                                  {" "}
-                                  {assistant}
-                                </span>
-                              </TraceTitle>
-                              <TurnTraceStatusIcon status={turn.status} />
-                            </TraceLine>
-                            <TraceLine>
-                              <Button
-                                nativeButton={false}
-                                variant="ghost"
-                                size="xs"
-                                className="h-auto px-0 text-muted-foreground hover:text-foreground"
-                                render={
-                                  <Link
-                                    href={`/tasks/${encodeURIComponent(turn.taskId)}`}
-                                  />
-                                }
-                              >
-                                <ArrowSquareOutIcon data-icon="inline-start" />
-                                Open task
-                              </Button>
-                            </TraceLine>
-                          </Trace>
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <span className="font-medium text-foreground">
+                              {assistant}
+                            </span>
+                            <StatusIcon status={turn.status} />
+                            <Button
+                              nativeButton={false}
+                              variant="ghost"
+                              size="xs"
+                              className="ml-auto h-auto px-0 text-muted-foreground"
+                              render={
+                                <Link
+                                  href={`/tasks/${encodeURIComponent(turn.taskId)}`}
+                                />
+                              }
+                            >
+                              <ArrowSquareOutIcon data-icon="inline-start" />
+                              Open task
+                            </Button>
+                          </div>
 
-                          {turn.response ? (
+                          {turn.executionId ? (
+                            <>
+                              <ExecutionActivity
+                                key={turn.executionId}
+                                id={turn.executionId}
+                                live={
+                                  !turn.completedAt &&
+                                  turnTraceStatus(turn.status) === "running"
+                                }
+                                inline
+                                initialStatus={turn.status}
+                                fallbackResponse={turn.response}
+                                onSuggestion={setDraft}
+                              />
+                              {turn.response ? (
+                                <MessageFooter className="px-0 opacity-70 transition-opacity hover:opacity-100">
+                                  <CopyMessageAction text={turn.response} />
+                                </MessageFooter>
+                              ) : null}
+                            </>
+                          ) : turn.response ? (
                             <>
                               <MarkdownContent
                                 content={turn.response}
@@ -466,28 +518,14 @@ export function ThreadChat({
           <div
             className={cn(
               chatColumn,
-              "flex shrink-0 flex-col gap-2 border-t pt-4"
+              "flex shrink-0 flex-col gap-2 border-t pt-3"
             )}
           >
-            {turns.length > 0 ? (
-              <div className="flex scroll-fade-x scrollbar-none gap-2 overflow-x-auto overscroll-x-contain">
-                {emptySuggestions.slice(0, 3).map((suggestion) => (
-                  <Button
-                    key={suggestion}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => setDraft(suggestion)}
-                  >
-                    {suggestion}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
             <ThreadComposer
               threadId={threadId}
               draft={draft}
+              disabled={Boolean(busyTurn)}
+              busyTaskId={busyTurn?.taskId}
               onDraftChange={setDraft}
             />
           </div>

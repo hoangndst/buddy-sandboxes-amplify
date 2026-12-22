@@ -142,17 +142,23 @@ export default async function TaskPage({
             </div>
             {rows.length ? (
               <div className="overflow-x-auto border-y">
-                <Table className="min-w-[960px]">
+                <Table className="w-full">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Attempt</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Usage</TableHead>
-                      <TableHead>Credential</TableHead>
-                      <TableHead>Sandbox</TableHead>
-                      <TableHead>Created</TableHead>
-                      <TableHead>Started</TableHead>
-                      <TableHead>Completed</TableHead>
+                      <TableHead className="hidden sm:table-cell">
+                        Usage
+                      </TableHead>
+                      <TableHead className="hidden xl:table-cell">
+                        Credential
+                      </TableHead>
+                      <TableHead className="hidden md:table-cell">
+                        Sandbox
+                      </TableHead>
+                      <TableHead className="hidden lg:table-cell">
+                        Created
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -178,14 +184,14 @@ export default async function TaskPage({
                           <TableCell>
                             <StatusBadge status={execution.status} />
                           </TableCell>
-                          <TableCell className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+                          <TableCell className="hidden font-mono text-xs whitespace-nowrap text-muted-foreground sm:table-cell">
                             {execTokens.toLocaleString()} tok, {execCost},{" "}
                             {execution.usedTurns ?? 0} turns
                           </TableCell>
-                          <TableCell className="max-w-36 font-mono text-xs break-all text-muted-foreground">
+                          <TableCell className="hidden max-w-36 truncate font-mono text-xs text-muted-foreground xl:table-cell">
                             <CredentialName binding={execution} fallback="-" />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="hidden max-w-44 truncate md:table-cell">
                             {execution.sandboxName ? (
                               <Link
                                 className="hover:underline"
@@ -197,14 +203,15 @@ export default async function TaskPage({
                               "-"
                             )}
                           </TableCell>
-                          <TableCell className="text-muted-foreground">
+                          <TableCell
+                            className="hidden whitespace-nowrap text-muted-foreground lg:table-cell"
+                            title={
+                              execution.completedAt
+                                ? `Completed ${date(execution.completedAt)}`
+                                : undefined
+                            }
+                          >
                             {date(execution.createdAt)}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-muted-foreground">
-                            {date(execution.startedAt)}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-muted-foreground">
-                            {date(execution.completedAt)}
                           </TableCell>
                         </TableRow>
                       )

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxListSchema } from "@/lib/schemas"
+import { sandboxDisplayStatus } from "@/lib/sandbox-status"
 
 function formatSandboxCredential(sandbox: {
   credentialName?: string
@@ -50,7 +51,7 @@ export default async function SandboxesPage() {
   }
   const items = result.data.items ?? []
   const running = items.filter(
-    (item) => item.phase?.toLowerCase() === "running"
+    (item) => sandboxDisplayStatus(item).toLowerCase() === "running"
   ).length
   return (
     <div className="mx-auto w-full max-w-7xl">
@@ -67,44 +68,73 @@ export default async function SandboxesPage() {
         {running} of {items.length} running
       </p>
       {items.length ? (
-        <Card className="overflow-x-auto">
-          <CardContent className="p-0">
-            <Table className="min-w-[780px]">
+        <Card>
+          <CardContent className="overflow-x-auto p-0">
+            <Table className="w-full">
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead>Container image</TableHead>
-                  <TableHead>Credential</TableHead>
-                  <TableHead>Phase</TableHead>
-                  <TableHead>Namespace</TableHead>
-                  <TableHead className="text-right">Created</TableHead>
+                  <TableHead className="hidden md:table-cell">
+                    Container image
+                  </TableHead>
+                  <TableHead className="hidden lg:table-cell">
+                    Credential
+                  </TableHead>
+                  <TableHead className="whitespace-nowrap">Phase</TableHead>
+                  <TableHead className="hidden text-right whitespace-nowrap sm:table-cell">
+                    Created
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {items.map((item) => {
                   return (
                     <TableRow key={item.name}>
-                      <TableCell>
+                      <TableCell className="max-w-56 min-w-0 sm:max-w-none">
                         <Link
-                          className="font-medium hover:text-primary hover:underline"
+                          className="block truncate font-medium hover:text-primary hover:underline"
                           href={`/sandboxes/${encodeURIComponent(item.name)}`}
+                          title={item.name}
                         >
                           {item.name}
                         </Link>
+                        {item.namespace ? (
+                          <span
+                            className="block truncate text-xs text-muted-foreground"
+                            title={item.namespace}
+                          >
+                            {item.namespace}
+                          </span>
+                        ) : null}
+                        {item.createdAt ? (
+                          <span className="block text-xs text-muted-foreground sm:hidden">
+                            {new Date(item.createdAt).toLocaleDateString()}
+                          </span>
+                        ) : null}
                       </TableCell>
-                      <TableCell className="max-w-80 truncate text-muted-foreground">
+                      <TableCell
+                        className="hidden max-w-52 truncate text-muted-foreground md:table-cell"
+                        title={item.image || undefined}
+                      >
                         {item.image || "-"}
                       </TableCell>
-                      <TableCell className="max-w-52 truncate text-muted-foreground">
+                      <TableCell
+                        className="hidden max-w-36 truncate text-muted-foreground lg:table-cell"
+                        title={formatSandboxCredential(item)}
+                      >
                         {formatSandboxCredential(item)}
                       </TableCell>
-                      <TableCell>
-                        <StatusBadge status={item.phase} />
+                      <TableCell className="whitespace-nowrap">
+                        <StatusBadge status={sandboxDisplayStatus(item)} />
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {item.namespace || "-"}
-                      </TableCell>
-                      <TableCell className="text-right text-muted-foreground">
+                      <TableCell
+                        className="hidden text-right whitespace-nowrap text-muted-foreground sm:table-cell"
+                        title={
+                          item.createdAt
+                            ? new Date(item.createdAt).toISOString()
+                            : undefined
+                        }
+                      >
                         {item.createdAt
                           ? new Date(item.createdAt).toLocaleDateString()
                           : "-"}
