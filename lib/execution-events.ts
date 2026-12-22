@@ -56,7 +56,7 @@ export function eventText(value: unknown): string {
   const item = record(value)
   if (typeof item.text === "string") return item.text
   if (item.content !== undefined) return eventText(item.content)
-  return value == null ? "" : JSON.stringify(value, null, 2)
+  return value === undefined ? "" : (JSON.stringify(value, null, 2) ?? "")
 }
 
 function normalize(frame: Frame): Frame {
@@ -163,7 +163,7 @@ export function foldEvent(rows: Map<string, Frame>, raw: Frame) {
         ...previous,
         ...data,
         text: data.final
-          ? data.text
+          ? data.text || previous.text
           : (previous.text ?? "") + (data.text ?? ""),
       },
     })

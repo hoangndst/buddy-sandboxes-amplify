@@ -54,20 +54,20 @@ export function ThreadDetailBreadcrumb({
           {agentName ? (
             <>
               <BreadcrumbItem className="min-w-0">
-                {agentId ? (
-                  <BreadcrumbLink
-                    className="max-w-48 truncate"
-                    render={
-                      <Link href={`/agents/${encodeURIComponent(agentId)}`} />
-                    }
-                  >
-                    {agentName}
-                  </BreadcrumbLink>
-                ) : (
-                  <BreadcrumbPage className="max-w-48 truncate">
-                    {agentName}
-                  </BreadcrumbPage>
-                )}
+                <BreadcrumbLink
+                  className="max-w-48 truncate"
+                  render={
+                    <Link
+                      href={
+                        agentId
+                          ? `/threads?agent=${encodeURIComponent(agentId)}`
+                          : "/threads"
+                      }
+                    />
+                  }
+                >
+                  {agentName}
+                </BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator />
             </>

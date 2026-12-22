@@ -537,13 +537,35 @@ export function ExecutionActivity({
             </Trace>
           )
         }
+        if (type === "stack_trace") {
+          return (
+            <Trace key={key}>
+              <TraceCollapsible defaultOpen>
+                <TraceCollapsibleTrigger>
+                  <TraceLine>
+                    <TraceTitle>Stack trace</TraceTitle>
+                  </TraceLine>
+                </TraceCollapsibleTrigger>
+                <TraceCollapsibleContent>
+                  <CodeBlock size="sm">
+                    <CodeBlockContent wrap className="max-h-64">
+                      {eventText(data.text ?? data.stack ?? data.error ?? "")}
+                    </CodeBlockContent>
+                  </CodeBlock>
+                </TraceCollapsibleContent>
+              </TraceCollapsible>
+            </Trace>
+          )
+        }
         if (type === "error" || type === "warning") {
           return (
             <Alert
               key={key}
               variant={type === "error" ? "destructive" : "default"}
             >
-              <AlertTitle>{eventText(data.message ?? data.text)}</AlertTitle>
+              <AlertTitle>
+                {eventText(data.message ?? data.error ?? data.text ?? type)}
+              </AlertTitle>
             </Alert>
           )
         }

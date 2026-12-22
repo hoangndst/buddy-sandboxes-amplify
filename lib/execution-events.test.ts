@@ -72,5 +72,78 @@ describe("execution event stream", () => {
       },
     ])
     expect(eventText({ type: "text", text: "\n" })).toBe("\n")
+    expect(eventText({ content: { type: "text", text: " " } })).toBe(" ")
+    expect(eventText(null)).toBe("null")
+    expect(eventText(undefined)).toBe("")
+  })
+
+  test("folds streamed Markdown whitespace without leaking event objects", () => {
+    const chunks = [
+      "Showcase run complete",
+      "\n\n",
+      "| Component | File | Status |",
+      "\n",
+      "| --- | --- | --- |",
+      "\n",
+      "| Calc |",
+      " ",
+      "`ops.py`",
+      " ",
+      "| Pass |",
+      "\n\n",
+      "```python",
+      "\n",
+      "from calc import add, div, mean",
+      "\n\n",
+      "print(add(1, 2))",
+      "\n",
+      "```",
+    ]
+    const rows = new Map()
+    chunks.forEach((text, index) => {
+      foldEvent(rows, {
+        seq: index + 1,
+        type: "message",
+        data: { content: { type: "text", text } },
+      })
+    })
+
+    expect([...rows.values()]).toMatchObject([
+      { type: "message", data: { text: chunks.join("") } },
+    ])
+    expect(eventText([...rows.values()][0].data.text)).not.toContain(
+      '"type": "text"'
+    )
+
+    const reasoning = new Map()
+    for (const [seq, text] of [
+      [1, "Checking "],
+      [2, " "],
+      [3, "files"],
+    ] as const) {
+      foldEvent(reasoning, {
+        seq,
+        type: "reasoning",
+        data: { content: { type: "text", text } },
+      })
+    }
+    expect([...reasoning.values()]).toMatchObject([
+      { type: "reasoning", data: { text: "Checking  files" } },
+    ])
+  })
+
+  test("keeps streamed text when the final snapshot is empty", () => {
+    const rows = new Map()
+    foldEvent(rows, { seq: 1, type: "message", data: { text: "Hello " } })
+    foldEvent(rows, { seq: 2, type: "message", data: { text: "world" } })
+    foldEvent(rows, {
+      seq: 3,
+      type: "message",
+      data: { final: true, text: "" },
+    })
+
+    expect([...rows.values()]).toMatchObject([
+      { type: "message", data: { text: "Hello world" } },
+    ])
   })
 })
