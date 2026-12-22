@@ -9,6 +9,7 @@ import {
 } from "@aws-sdk/client-s3"
 import sharp from "sharp"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
+import { unstable_cache } from "next/cache"
 import { z } from "zod"
 
 import { buddyParsed } from "@/lib/buddy"
@@ -287,16 +288,21 @@ export async function signProfileImageKey(key: string | null | undefined) {
   if (!key) return null
   const safeKey = z.string().startsWith("profile-images/").parse(key)
   const { bucket, client } = storage()
-  return getSignedUrl(
-    client,
-    new GetObjectCommand({
-      Bucket: bucket,
-      Key: safeKey,
-      ResponseContentType: "image/webp",
-      ResponseCacheControl: "private, max-age=300",
-    }),
-    { expiresIn: downloadLifetimeSeconds }
-  )
+  return unstable_cache(
+    () =>
+      getSignedUrl(
+        client,
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: safeKey,
+          ResponseContentType: "image/webp",
+          ResponseCacheControl: "private, max-age=300",
+        }),
+        { expiresIn: downloadLifetimeSeconds }
+      ),
+    ["profile-image-url", bucket, safeKey],
+    { revalidate: 600 }
+  )()
 }
 
 export async function getProfileImageUrl(
