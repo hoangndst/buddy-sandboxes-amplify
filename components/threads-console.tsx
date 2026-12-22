@@ -11,6 +11,7 @@ import {
 } from "@phosphor-icons/react"
 
 import { CreateThreadForm } from "@/components/forms"
+import { ThreadListBreadcrumb } from "@/components/detail-breadcrumb"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { ThreadState } from "@/components/thread-state"
 import { buttonVariants } from "@/components/ui/button"
@@ -171,6 +172,7 @@ export function ThreadsConsole({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <ThreadListBreadcrumb agentName={displayedAgent?.name} />
       <aside
         aria-label="Agents"
         className={cn(
