@@ -191,7 +191,8 @@ function ThreadComposer({
       return
     }
     onDraftChange("")
-  }, [pending, state, onDraftChange])
+    router.refresh()
+  }, [pending, state, onDraftChange, router])
 
   return (
     <PromptInput ref={formRef} action={action} id="thread-composer">
@@ -431,16 +432,13 @@ export function ThreadChat({
                               <ExecutionActivity
                                 key={turn.executionId}
                                 id={turn.executionId}
-                                live={
-                                  !turn.completedAt &&
-                                  turnTraceStatus(turn.status) === "running"
-                                }
+                                live={turn === busyTurn}
                                 inline
                                 initialStatus={turn.status}
                                 fallbackResponse={turn.response ?? undefined}
                                 onSuggestion={setDraft}
                               />
-                              {turn.response ? (
+                              {turn !== busyTurn && turn.response ? (
                                 <MessageFooter className="px-0 opacity-70 transition-opacity hover:opacity-100">
                                   <CopyMessageAction text={turn.response} />
                                 </MessageFooter>
