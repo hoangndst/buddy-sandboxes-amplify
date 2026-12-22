@@ -1,48 +1,46 @@
 "use client"
 
 import Link from "next/link"
+import type { ComponentProps } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import {
   CheckCircleIcon,
   ClockIcon,
+  PauseCircleIcon,
   SpinnerIcon,
   XCircleIcon,
 } from "@phosphor-icons/react"
+import { statusPresentation } from "@/lib/status"
 
-export const StatusIcon = ({ status }: { status?: string | null }) => {
-  const normalized = status?.trim().toLowerCase() ?? ""
-  const props = { "data-icon": "inline-start" as const, "aria-hidden": true }
-  switch (normalized) {
-    case "succeeded":
-    case "success":
-    case "completed":
-    case "connected":
-    case "ready":
-    case "enabled":
-      return <CheckCircleIcon {...props} />
-    case "failed":
-    case "error":
-    case "canceled":
-    case "cancelled":
-    case "terminated":
-    case "disconnected":
-    case "budgetexceeded":
-    case "testtamperingdetected":
-      return <XCircleIcon {...props} />
-    case "running":
-    case "verifying":
-      return <SpinnerIcon {...props} className="animate-spin" />
-    case "pending":
-    case "queued":
-    case "starting":
-    case "scheduled":
-    case "creating":
-    case "connecting":
-      return <ClockIcon {...props} />
-    default:
-      return null
-  }
+export function StatusIcon({
+  status,
+  ...props
+}: { status?: string | null } & ComponentProps<typeof CheckCircleIcon>) {
+  const kind = statusPresentation(status).kind
+  const Icon =
+    kind === "running"
+      ? SpinnerIcon
+      : kind === "success"
+        ? CheckCircleIcon
+        : kind === "waiting"
+          ? ClockIcon
+          : kind === "error"
+            ? XCircleIcon
+            : kind === "paused"
+              ? PauseCircleIcon
+              : null
+  return Icon ? (
+    <Icon
+      aria-hidden="true"
+      {...props}
+      className={
+        kind === "running"
+          ? "animate-spin motion-reduce:animate-none"
+          : undefined
+      }
+    />
+  ) : null
 }
 
 const tone = (status: string) => {
@@ -101,7 +99,7 @@ export function StatusBadge({
       title={title}
       render={href ? <Link href={href} /> : undefined}
     >
-      <StatusIcon status={value} />
+      <StatusIcon status={value} data-icon="inline-start" />
       {display}
     </Badge>
   )
