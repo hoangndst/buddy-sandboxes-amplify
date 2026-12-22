@@ -87,7 +87,11 @@ export default async function ThreadPage({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <h1 className="sr-only">{displayTitle}</h1>
-      <ThreadDetailBreadcrumb label={displayTitle} />
+      <ThreadDetailBreadcrumb
+        agentId={thread.agentId}
+        agentName={thread.agentName}
+        label={displayTitle}
+      />
       <ThreadChat
         threadId={thread.id}
         agentName={thread.agentName}

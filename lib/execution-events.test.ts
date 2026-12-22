@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { foldEvent, parseFrame } from "@/lib/execution-events"
+import { eventText, foldEvent, parseFrame } from "@/lib/execution-events"
 
 describe("execution event stream", () => {
   test("rejects malformed frames", () => {
@@ -47,5 +47,30 @@ describe("execution event stream", () => {
     expect([...rows.values()]).toMatchObject([
       { type: "message", data: { text: "Hello", final: true } },
     ])
+  })
+
+  test("preserves whitespace-only message chunks", () => {
+    const rows = new Map()
+    for (const [seq, text] of [
+      [1, "Checks run"],
+      [2, "\n\n"],
+      [3, "passed for"],
+      [4, " "],
+      [5, "18 posts"],
+    ] as const) {
+      foldEvent(rows, {
+        seq,
+        type: "message",
+        data: { content: { type: "text", text } },
+      })
+    }
+
+    expect([...rows.values()]).toMatchObject([
+      {
+        type: "message",
+        data: { text: "Checks run\n\npassed for 18 posts" },
+      },
+    ])
+    expect(eventText({ type: "text", text: "\n" })).toBe("\n")
   })
 })
