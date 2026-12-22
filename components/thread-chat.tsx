@@ -67,6 +67,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { StatusIcon } from "@/components/status-badge"
+import { isActiveStatus, traceStatus } from "@/lib/status"
 import { cn } from "cn"
 
 const chatColumn = "mx-auto w-full max-w-3xl px-1 sm:px-0 lg:max-w-4xl"
@@ -74,6 +75,7 @@ const chatColumn = "mx-auto w-full max-w-3xl px-1 sm:px-0 lg:max-w-4xl"
 export type ThreadTurn = {
   taskId: string
   executionId?: string | null
+  executionStatus?: string | null
   prompt: string
   response?: string | null
   status: string
@@ -190,7 +192,8 @@ function ThreadComposer({
       return
     }
     onDraftChange("")
-  }, [pending, state, onDraftChange])
+    router.refresh()
+  }, [pending, state, onDraftChange, router])
 
   return (
     <PromptInput ref={formRef} action={action} id="thread-composer">
@@ -276,25 +279,7 @@ function ThreadComposer({
 }
 
 function turnTraceStatus(status: string) {
-  const normalized = status.toLowerCase()
-  if (
-    normalized === "running" ||
-    normalized === "active" ||
-    normalized === "pending" ||
-    normalized === "queued" ||
-    normalized === "starting"
-  ) {
-    return "running" as const
-  }
-  if (
-    normalized === "failed" ||
-    normalized === "error" ||
-    normalized === "cancelled" ||
-    normalized === "canceled"
-  ) {
-    return "error" as const
-  }
-  return undefined
+  return traceStatus(status)
 }
 
 export function ThreadChat({
@@ -313,26 +298,12 @@ export function ThreadChat({
   header: ReactNode
 }) {
   const [draft, setDraft] = useState("")
-  const router = useRouter()
   const assistant = agentName?.trim() || "Assistant"
   const busyTurn = turns.find((turn) => {
-    const status = turn.status.toLowerCase()
     return (
-      !turn.completedAt &&
-      (status === "running" ||
-        status === "active" ||
-        status === "pending" ||
-        status === "queued" ||
-        status === "starting")
+      !turn.completedAt && isActiveStatus(turn.executionStatus || turn.status)
     )
   })
-  const busyTaskId = busyTurn?.taskId
-
-  useEffect(() => {
-    if (!busyTaskId) return
-    const interval = window.setInterval(() => router.refresh(), 3000)
-    return () => window.clearInterval(interval)
-  }, [busyTaskId, router])
 
   return (
     <MessageScrollerProvider autoScroll>
@@ -442,7 +413,9 @@ export function ThreadChat({
                             <span className="font-medium text-foreground">
                               {assistant}
                             </span>
-                            <StatusIcon status={turn.status} />
+                            <StatusIcon
+                              status={turn.executionStatus || turn.status}
+                            />
                             <Button
                               nativeButton={false}
                               variant="ghost"
@@ -464,16 +437,15 @@ export function ThreadChat({
                               <ExecutionActivity
                                 key={turn.executionId}
                                 id={turn.executionId}
-                                live={
-                                  !turn.completedAt &&
-                                  turnTraceStatus(turn.status) === "running"
-                                }
+                                live={turn === busyTurn}
                                 inline
-                                initialStatus={turn.status}
-                                fallbackResponse={turn.response}
+                                initialStatus={
+                                  turn.executionStatus || turn.status
+                                }
+                                fallbackResponse={turn.response ?? undefined}
                                 onSuggestion={setDraft}
                               />
-                              {turn.response ? (
+                              {turn !== busyTurn && turn.response ? (
                                 <MessageFooter className="px-0 opacity-70 transition-opacity hover:opacity-100">
                                   <CopyMessageAction text={turn.response} />
                                 </MessageFooter>
@@ -492,7 +464,9 @@ export function ThreadChat({
                           ) : (
                             <Marker role="status">
                               <MarkerContent className="inline-flex items-center gap-2">
-                                {turnTraceStatus(turn.status) === "running" ? (
+                                {turnTraceStatus(
+                                  turn.executionStatus || turn.status
+                                ) === "running" ? (
                                   <>
                                     <Spinner />
                                     {assistant} is working…

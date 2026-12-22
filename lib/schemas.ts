@@ -197,6 +197,7 @@ export const threadListSchema = z.object({
 export const threadTurnSchema = z.object({
   taskId: z.string(),
   executionId: text,
+  executionStatus: text,
   prompt: z.string(),
   response: text,
   status: z.string(),

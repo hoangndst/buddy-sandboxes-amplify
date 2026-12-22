@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useMemo, useState, useTransition } from "react"
 import type { z } from "zod"
 import { DotsThreeIcon } from "@phosphor-icons/react"
 
@@ -72,9 +72,15 @@ export function AgentsConsole({
   const [busy, startTransition] = useTransition()
   const [deleteTarget, setDeleteTarget] = useState<AgentRow | null>(null)
 
-  const filtered = platform
-    ? agents.filter((agent) => !namespace || agent.ownerNamespace === namespace)
-    : agents.filter((agent) => inWorkspace(agent, namespace))
+  const filtered = useMemo(
+    () =>
+      platform
+        ? agents.filter(
+            (agent) => !namespace || agent.ownerNamespace === namespace
+          )
+        : agents.filter((agent) => inWorkspace(agent, namespace)),
+    [agents, namespace, platform]
+  )
 
   const canCreateAgent = !platform && (canManage || canManageNamespace)
   const canManageAgent = (agent: AgentRow) =>
@@ -116,7 +122,7 @@ export function AgentsConsole({
         </header>
       ) : null}
       {loadFailed ? (
-        <Button variant="outline" onClick={() => window.location.reload()}>
+        <Button variant="outline" onClick={() => router.refresh()}>
           Retry loading agents
         </Button>
       ) : filtered.length ? (

@@ -15,6 +15,7 @@ import { namespaceHeader } from "@/lib/namespace"
 import { resourceId } from "@/lib/names"
 import { getProfileImageUrl } from "@/lib/profile-images"
 import { agentSchema, threadDetailSchema } from "@/lib/schemas"
+import { isActiveStatus } from "@/lib/status"
 
 function when(value?: string | null) {
   if (!value) return undefined
@@ -69,6 +70,10 @@ export default async function ThreadPage({
     }
   }
   const items = turns ?? []
+  const activeTurn = items.some(
+    (turn) =>
+      !turn.completedAt && isActiveStatus(turn.executionStatus || turn.status)
+  )
   const archived = thread.status === "archived"
   const displayTitle = threadLabel(thread.title)
   const info: Array<[string, ReactNode]> = [
@@ -112,7 +117,7 @@ export default async function ThreadPage({
               {displayTitle}
             </span>
             <ThreadComputePill
-              warmState={thread.warmState}
+              warmState={activeTurn ? "running_turn" : thread.warmState}
               idleExpiresAt={thread.idleExpiresAt}
               workspaceName={thread.workspaceName}
             />
