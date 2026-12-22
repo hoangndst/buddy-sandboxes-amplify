@@ -1,57 +1,85 @@
-import type { EventData } from "@/lib/execution-events"
+import type { EventData } from "./execution-events.ts"
+
+export type ElicitationFieldType = "string" | "number" | "integer" | "boolean"
+
+export type ElicitationChoice = {
+  value: string
+  label: string
+  rawValue: unknown
+  kind?: string
+}
 
 export type ElicitationField = {
   key: string
   label: string
   description?: string
-  type: "string" | "number" | "integer" | "boolean"
-  options: Array<{ value: string; label: string; rawValue: unknown }>
+  type: ElicitationFieldType
+  options: ElicitationChoice[]
   required: boolean
 }
 
-function choices(values: unknown[]) {
-  return values.map((value, index) => {
-    const item =
-      typeof value === "object" && value !== null
-        ? (value as Record<string, unknown>)
+type RawSchemaProperty = {
+  type?: string
+  title?: string
+  description?: string
+  enum?: unknown[]
+}
+
+type RawSchema = {
+  properties?: Record<string, RawSchemaProperty>
+  required?: string[]
+}
+
+function normalizeFieldType(raw?: string): ElicitationFieldType {
+  switch (raw) {
+    case "number":
+    case "integer":
+    case "boolean":
+      return raw
+    default:
+      return "string"
+  }
+}
+
+export function elicitationChoices(values: unknown[]): ElicitationChoice[] {
+  return values.map((v, i) => {
+    const o =
+      typeof v === "object" && v !== null
+        ? (v as Record<string, unknown>)
         : undefined
-    const rawValue = item
-      ? (item.value ?? item.optionId ?? item.id ?? value)
-      : value
-    const optionValue =
+    const rawValue = o ? (o.value ?? o.optionId ?? o.id ?? v) : v
+    const value =
       typeof rawValue === "string" ||
       typeof rawValue === "number" ||
       typeof rawValue === "boolean"
         ? String(rawValue)
-        : String(index)
-    const label = item
-      ? String(item.label ?? item.name ?? optionValue)
-      : typeof value === "string" ||
-          typeof value === "number" ||
-          typeof value === "boolean"
-        ? String(value)
-        : String(index + 1)
-    return { value: optionValue, label, rawValue }
+        : String(i)
+    const label = o
+      ? String(o.label ?? o.name ?? value)
+      : typeof v === "string" || typeof v === "number" || typeof v === "boolean"
+        ? String(v)
+        : String(i + 1)
+    const kind =
+      o && typeof o.kind === "string" && o.kind.trim()
+        ? o.kind.trim()
+        : undefined
+    return kind !== undefined
+      ? { value, label, rawValue, kind }
+      : { value, label, rawValue }
   })
 }
 
 export function elicitationFields(request: EventData): ElicitationField[] {
   const schema = (request.requestedSchema ??
     request.requested_schema ??
-    {}) as {
-    properties?: Record<
-      string,
-      { type?: string; title?: string; description?: string; enum?: unknown[] }
-    >
-    required?: string[]
-  }
+    {}) as RawSchema
   if (!schema.properties || typeof schema.properties !== "object") {
     return [
       {
         key: "answer",
         label: "Answer",
         type: "string",
-        options: choices(Array.isArray(request.options) ? request.options : []),
+        options: elicitationChoices(request.options ?? []),
         required: true,
       },
     ]
@@ -59,25 +87,25 @@ export function elicitationFields(request: EventData): ElicitationField[] {
   const required = new Set(
     Array.isArray(schema.required) ? schema.required : []
   )
-  return Object.entries(schema.properties).map(([key, property]) => {
-    const type = ["number", "integer", "boolean"].includes(property?.type ?? "")
-      ? (property.type as ElicitationField["type"])
-      : "string"
-    const rawOptions = Array.isArray(property?.enum) ? property.enum : []
+  return Object.entries(schema.properties).map(([key, prop]) => {
+    const type = normalizeFieldType(prop?.type)
+    const rawOptions = Array.isArray(prop?.enum) ? prop.enum : []
+    const options =
+      rawOptions.length > 0
+        ? elicitationChoices(rawOptions)
+        : type === "boolean"
+          ? [
+              { value: "true", label: "Yes", rawValue: true },
+              { value: "false", label: "No", rawValue: false },
+            ]
+          : []
     return {
       key,
-      label: property?.title ?? key,
-      description: property?.description,
+      label: prop?.title ?? key,
+      description:
+        typeof prop?.description === "string" ? prop.description : undefined,
       type,
-      options:
-        rawOptions.length > 0
-          ? choices(rawOptions)
-          : type === "boolean"
-            ? [
-                { value: "true", label: "Yes", rawValue: true },
-                { value: "false", label: "No", rawValue: false },
-              ]
-            : [],
+      options,
       required: required.has(key),
     }
   })
@@ -92,34 +120,56 @@ export function coerceElicitationAnswers(
     const value = raw[field.key] ?? ""
     const trimmed = value.trim()
     if (!trimmed) {
-      if (field.required)
+      if (field.required) {
         return { answers, error: `${field.label} is required.` }
+      }
       continue
     }
-    const option = field.options.find((item) => item.value === value)
-    if (option) {
-      answers[field.key] = option.rawValue
-      continue
+    if (field.options.length > 0) {
+      const match = field.options.find((o) => o.value === value)
+      if (match) {
+        answers[field.key] = match.rawValue
+        continue
+      }
     }
-    if (field.type === "integer") {
-      const number = Number(trimmed)
-      if (!Number.isInteger(number)) {
-        return { answers, error: `${field.label} must be an integer.` }
+    switch (field.type) {
+      case "boolean": {
+        if (trimmed === "true") {
+          answers[field.key] = true
+        } else if (trimmed === "false") {
+          answers[field.key] = false
+        } else {
+          return {
+            answers,
+            error: `${field.label} must be true or false.`,
+          }
+        }
+        break
       }
-      answers[field.key] = number
-    } else if (field.type === "number") {
-      const number = Number(trimmed)
-      if (!Number.isFinite(number)) {
-        return { answers, error: `${field.label} must be a valid number.` }
+      case "integer": {
+        const num = Number(trimmed)
+        if (!Number.isInteger(num)) {
+          return {
+            answers,
+            error: `${field.label} must be an integer.`,
+          }
+        }
+        answers[field.key] = num
+        break
       }
-      answers[field.key] = number
-    } else if (field.type === "boolean") {
-      if (trimmed !== "true" && trimmed !== "false") {
-        return { answers, error: `${field.label} must be true or false.` }
+      case "number": {
+        const num = Number(trimmed)
+        if (!Number.isFinite(num)) {
+          return {
+            answers,
+            error: `${field.label} must be a valid number.`,
+          }
+        }
+        answers[field.key] = num
+        break
       }
-      answers[field.key] = trimmed === "true"
-    } else {
-      answers[field.key] = value
+      default:
+        answers[field.key] = value
     }
   }
   return { answers }

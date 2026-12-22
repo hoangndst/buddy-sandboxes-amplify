@@ -1,10 +1,7 @@
 "use client"
-
 import type { ComponentProps } from "react"
-
 import { Button } from "@/components/ui/button"
-import { cn } from "cn"
-
+import { cn } from "@/lib/utils"
 export function Suggestion({
   className,
   ...props
@@ -19,7 +16,6 @@ export function Suggestion({
     />
   )
 }
-
 export function Suggestions({ className, ...props }: ComponentProps<"div">) {
   return (
     <div

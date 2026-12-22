@@ -1,77 +1,113 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createParser } from "eventsource-parser"
-import { BrainIcon, WrenchIcon } from "@phosphor-icons/react"
-
-import { MarkdownContent } from "@/components/markdown-content"
+import {
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation"
+import {
+  Message,
+  MessageContent,
+  MessageResponse,
+} from "@/components/ai-elements/message"
+import {
+  Reasoning,
+  ReasoningTrigger,
+  ReasoningContent,
+} from "@/components/ai-elements/reasoning"
+import { Tool, ToolContent, ToolHeader } from "@/components/ai-elements/tool"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@/components/ui/trace"
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
+
 import {
   eventText,
   foldEvent,
-  parseFrame,
-  type EventData,
+  inputTargetLabel,
+  isInputAnswered,
+  isTerminalPhase,
+  isWaitingPhase,
+  lastInputResponseSeqs,
+  normalizeRequestID,
   type Frame,
 } from "@/lib/execution-events"
-import { coerceElicitationAnswers, elicitationFields } from "@/lib/elicitation"
-import { Suggestion } from "@/components/ai-elements/suggestion"
+import {
+  ApprovalCard,
+  inputDecisionLabel,
+} from "@/components/ai-elements/approval-card"
+import { Plan } from "@/components/ai-elements/plan"
 import { StatusBadge } from "@/components/status-badge"
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block"
+import { Trace, TraceLine, TraceTitle } from "@/components/ui/trace"
+import { Context } from "@/components/ai-elements/context"
+import { FileTree } from "@/components/ai-elements/file-tree"
+import { Terminal } from "@/components/ai-elements/terminal"
+import { StackTrace } from "@/components/ai-elements/stack-trace"
+import { TestResults } from "@/components/ai-elements/test-results"
+import { Sources } from "@/components/ai-elements/sources"
+import { InlineCitation } from "@/components/ai-elements/inline-citation"
+import { Subagent } from "@/components/ai-elements/subagent"
+import { Queue } from "@/components/ai-elements/queue"
+import { Task } from "@/components/ai-elements/task"
+import { ChainOfThought } from "@/components/ai-elements/chain-of-thought"
+import { Checkpoint } from "@/components/ai-elements/checkpoint"
+import { Suggestion } from "@/components/ai-elements/suggestion"
+import {
+  activitySteps,
+  eventSources,
+  eventSuites,
+  records,
+} from "@/lib/ai-elements"
 
 function useExecutionEvents(id: string, live: boolean) {
   const router = useRouter()
   const [rows, setRows] = useState<[string, Frame][]>([])
   const [status, setStatus] = useState("Loading activity…")
   const [attempt, setAttempt] = useState(0)
-
+  const streamRef = useRef<{
+    id: string
+    cursor: number
+    entries: Map<string, Frame>
+  }>({ id, cursor: 0, entries: new Map() })
   useEffect(() => {
     const controller = new AbortController()
-    let cursor = 0
-    let failures = 0
+    const { signal } = controller
+    if (streamRef.current.id !== id) {
+      streamRef.current = { id, cursor: 0, entries: new Map() }
+    }
+    const stream = streamRef.current
     let timer: number | undefined
     let paint: number | undefined
-    const entries = new Map<string, Frame>()
-
+    let failures = 0
     async function read() {
       let ended = false
       try {
         const response = await fetch(
-          `/api/buddy/executions/${encodeURIComponent(id)}/events?follow=${live}`,
+          "/api/buddy/executions/" +
+            encodeURIComponent(id) +
+            "/events?follow=" +
+            live,
           {
-            signal: controller.signal,
+            signal,
             cache: "no-store",
             headers: {
               Accept: "text/event-stream",
-              ...(cursor ? { "Last-Event-ID": String(cursor) } : {}),
+              ...(stream.cursor
+                ? { "Last-Event-ID": String(stream.cursor) }
+                : {}),
             },
           }
         )
         if (!response.ok || !response.body) {
-          if (response.status >= 500 || response.status === 429) {
-            throw new Error("Activity unavailable")
-          }
+          if (response.status >= 500 || response.status === 429)
+            throw new Error()
           setStatus("Activity unavailable")
           return
         }
@@ -80,19 +116,36 @@ function useExecutionEvents(id: string, live: boolean) {
           onEvent(event) {
             if (event.event === "end") {
               ended = true
+              if (paint !== undefined) {
+                cancelAnimationFrame(paint)
+                paint = undefined
+              }
+              setRows([...stream.entries])
               return
             }
-            const frame = parseFrame(event.data)
-            if (!frame || frame.seq <= cursor) return
-            cursor = frame.seq
+            let frame: Frame
+            try {
+              frame = JSON.parse(event.data) as Frame
+            } catch {
+              return
+            }
+            if (
+              !frame ||
+              !Number.isSafeInteger(frame.seq) ||
+              typeof frame.data !== "object" ||
+              frame.seq <= stream.cursor ||
+              !frame.data
+            )
+              return
+            stream.cursor = frame.seq
             failures = 0
-            foldEvent(entries, frame)
-            if (paint === undefined) {
+            setStatus("")
+            foldEvent(stream.entries, frame)
+            if (paint === undefined)
               paint = requestAnimationFrame(() => {
                 paint = undefined
-                setRows([...entries])
+                setRows([...stream.entries])
               })
-            }
           },
         })
         const reader = response.body
@@ -107,14 +160,14 @@ function useExecutionEvents(id: string, live: boolean) {
         } finally {
           await reader.cancel().catch(() => undefined)
         }
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         if (ended || !live) {
-          setStatus(entries.size ? "" : "No recorded activity")
+          setStatus(stream.entries.size ? "" : "No recorded activity")
           if (live) router.refresh()
           return
         }
       } catch {
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
       }
       if (++failures > 5) {
         setStatus("Activity unavailable")
@@ -126,217 +179,14 @@ function useExecutionEvents(id: string, live: boolean) {
         Math.min(1000 * 2 ** failures, 15000)
       )
     }
-
     void read()
     return () => {
       controller.abort()
-      window.clearTimeout(timer)
+      clearTimeout(timer)
       if (paint !== undefined) cancelAnimationFrame(paint)
     }
   }, [id, live, router, attempt])
-
-  return { rows, status, retry: () => setAttempt((value) => value + 1) }
-}
-
-function codeValue(value: unknown) {
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2)
-}
-
-function ApprovalRequest({
-  executionId,
-  request,
-  onResolved,
-}: {
-  executionId: string
-  request: EventData
-  onResolved: () => void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const [message, setMessage] = useState("")
-  const [answers, setAnswers] = useState<Record<string, string>>({})
-  const fields = elicitationFields(request)
-  const hasRequestId = Boolean(request.request_id?.trim())
-  const approval = [
-    "approval",
-    "permission",
-    "command",
-    "command_execution",
-    "file",
-    "file_change",
-  ].includes(request.kind ?? "")
-
-  async function submit(decision?: "approve" | "deny") {
-    if (!hasRequestId || busy) return
-    const coerced = decision
-      ? undefined
-      : coerceElicitationAnswers(fields, answers)
-    if (coerced?.error) {
-      setError(coerced.error)
-      return
-    }
-    setBusy(true)
-    setError("")
-    try {
-      const response = await fetch(
-        `/api/buddy/executions/${encodeURIComponent(executionId)}/input`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            request_id: request.request_id,
-            ...(decision ? { decision } : { answers: coerced?.answers }),
-            ...(message ? { message } : {}),
-          }),
-        }
-      )
-      if (response.status === 409) {
-        setError("This request was already resolved or has expired.")
-        return
-      }
-      if (response.status !== 202) throw new Error("Could not submit decision")
-      onResolved()
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not submit decision"
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-2 rounded-none border p-3">
-      <p className="text-sm font-medium">
-        {approval ? "Permission required" : "Input required"}
-      </p>
-      {typeof request.prompt === "string" ? (
-        <p className="text-sm whitespace-pre-wrap text-muted-foreground">
-          {request.prompt}
-        </p>
-      ) : null}
-      {!approval && request.input !== undefined ? (
-        <CodeBlock size="sm">
-          <CodeBlockContent wrap>{codeValue(request.input)}</CodeBlockContent>
-        </CodeBlock>
-      ) : null}
-      {!approval ? (
-        <FieldGroup>
-          {fields.map((field) => {
-            const fieldId = `${request.request_id}-${field.key}`
-            return (
-              <Field key={field.key}>
-                <FieldLabel htmlFor={fieldId}>
-                  {field.label}
-                  {field.required ? " *" : ""}
-                </FieldLabel>
-                {field.options.length ? (
-                  <Select
-                    value={answers[field.key] ?? ""}
-                    onValueChange={(value) =>
-                      setAnswers((current) => ({
-                        ...current,
-                        [field.key]: value ?? "",
-                      }))
-                    }
-                    items={field.options.map(({ value, label }) => ({
-                      value,
-                      label,
-                    }))}
-                  >
-                    <SelectTrigger id={fieldId} aria-label={field.label}>
-                      <SelectValue placeholder="Choose an answer" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {field.options.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                ) : field.type === "number" || field.type === "integer" ? (
-                  <Input
-                    id={fieldId}
-                    type="number"
-                    step={field.type === "integer" ? "1" : "any"}
-                    value={answers[field.key] ?? ""}
-                    onChange={(event) =>
-                      setAnswers((current) => ({
-                        ...current,
-                        [field.key]: event.target.value,
-                      }))
-                    }
-                  />
-                ) : (
-                  <Textarea
-                    id={fieldId}
-                    value={answers[field.key] ?? ""}
-                    onChange={(event) =>
-                      setAnswers((current) => ({
-                        ...current,
-                        [field.key]: event.target.value,
-                      }))
-                    }
-                  />
-                )}
-                {field.description ? (
-                  <p className="text-xs text-muted-foreground">
-                    {field.description}
-                  </p>
-                ) : null}
-              </Field>
-            )
-          })}
-          <Field>
-            <FieldLabel htmlFor={`${request.request_id}-message`}>
-              Note (optional)
-            </FieldLabel>
-            <Input
-              id={`${request.request_id}-message`}
-              value={message}
-              maxLength={1000}
-              onChange={(event) => setMessage(event.target.value)}
-            />
-          </Field>
-        </FieldGroup>
-      ) : null}
-      {approval ? (
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || !hasRequestId}
-            onClick={() => void submit("deny")}
-          >
-            Deny
-          </Button>
-          <Button
-            size="sm"
-            disabled={busy || !hasRequestId}
-            onClick={() => void submit("approve")}
-          >
-            Approve
-          </Button>
-        </div>
-      ) : (
-        <Button
-          size="sm"
-          disabled={busy || !hasRequestId}
-          onClick={() => void submit()}
-        >
-          Submit
-        </Button>
-      )}
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  )
+  return { rows, status, retry: () => setAttempt((n) => n + 1) }
 }
 
 export function ExecutionActivity({
@@ -346,250 +196,567 @@ export function ExecutionActivity({
   initialStatus,
   fallbackResponse,
   onSuggestion,
+  debugDetails = false,
 }: {
   id: string
   live: boolean
   inline?: boolean
   initialStatus?: string
-  fallbackResponse?: string | null
+  fallbackResponse?: string
   onSuggestion?: (text: string) => void
+  debugDetails?: boolean
 }) {
-  const [resuming, setResuming] = useState(false)
+  const [resume, setResume] = useState<{ mode: string; after: number }>()
+  const resuming = !!resume && resume.mode !== "conflict"
   const { rows, status, retry } = useExecutionEvents(id, live || resuming)
-  const hasMessages = rows.some(([, frame]) => frame.type === "message")
-  const answered = new Set(
-    rows
-      .filter(([, frame]) => frame.type === "input_response")
-      .map(([, frame]) => frame.data.request_id)
-  )
+  const {
+    responseSeqs,
+    inputLabels,
+    hasVisibleContent,
+    hasMessage,
+    latestPhase,
+    lastFinalMessageSeq,
+    firstFileChangeKey,
+    groupedFileChanges,
+    pendingInputs,
+  } = useMemo(() => {
+    const respSeqs = lastInputResponseSeqs(rows)
+    const labels = new Map<string, string>()
+    const pending: [string, Frame][] = []
+    const fileChanges: { path: string; operation?: string; diff?: string }[] =
+      []
+    let firstFileKey: string | undefined
+    let visible = false
+    let sawMessage = false
+    let phase: string | undefined
+    let finalMsgSeq = -1
 
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      {!rows.length && initialStatus && !inline ? (
-        <StatusBadge status={initialStatus} />
-      ) : null}
-      {inline && live && !rows.length ? (
+    for (const entry of rows) {
+      const [key, f] = entry
+      const t = f.type
+      if (
+        !visible &&
+        (t === "message" ||
+          t === "reasoning" ||
+          t === "tool_call" ||
+          t === "input_required" ||
+          t === "plan" ||
+          t === "subagent" ||
+          t === "error" ||
+          t === "warning")
+      ) {
+        visible = true
+      }
+      if (t === "message") {
+        sawMessage = true
+        if ((f.data.final || f.data.done) && f.seq > finalMsgSeq) {
+          finalMsgSeq = f.seq
+        }
+      } else if (t === "status") {
+        phase = f.data.phase
+      } else if (t === "file_change") {
+        if (!firstFileKey) firstFileKey = key
+        fileChanges.push({
+          path: f.data.path || "Changed file",
+          operation: f.data.op,
+          diff: f.data.diff,
+        })
+      } else if (t === "input_required") {
+        const reqID = normalizeRequestID(f.data.request_id ?? f.data.requestId)
+        if (reqID) {
+          const label = inputTargetLabel(f.data)
+          if (label) labels.set(reqID, label)
+          if (!isInputAnswered(f, respSeqs)) pending.push(entry)
+        }
+      }
+    }
+
+    return {
+      responseSeqs: respSeqs,
+      inputLabels: labels,
+      hasVisibleContent: visible,
+      hasMessage: sawMessage,
+      latestPhase: phase,
+      lastFinalMessageSeq: finalMsgSeq,
+      firstFileChangeKey: firstFileKey,
+      groupedFileChanges: fileChanges,
+      pendingInputs: pending,
+    }
+  }, [rows])
+
+  const onResolved = (mode: string) => {
+    setResume({ mode, after: Math.max(0, ...rows.map(([, f]) => f.seq)) })
+    if (mode === "cold_resume" || !live) retry()
+  }
+  const waking =
+    resume?.mode === "cold_resume" &&
+    !rows.some(
+      ([, f]) =>
+        f.seq > resume.after &&
+        f.type === "status" &&
+        !["waking", "waiting_for_input_detached"].includes(f.data.phase ?? "")
+    )
+  const isFinished = isWaitingPhase(initialStatus)
+    ? isTerminalPhase(latestPhase)
+    : !live || isTerminalPhase(latestPhase)
+  const terminalOutcome = (latestPhase ?? initialStatus ?? "").toLowerCase()
+  const isTerminalFailure = ["failed", "cancelled"].includes(terminalOutcome)
+  const workingLabel =
+    latestPhase === "waking"
+      ? "Waking sandbox…"
+      : latestPhase === "starting"
+        ? "Starting session…"
+        : latestPhase === "verifying"
+          ? "Verifying…"
+          : "Thinking…"
+  const content = (
+    <Trace>
+      {waking && (
+        <StatusBadge
+          status="waking"
+          label="Waking sandbox & resuming session..."
+        />
+      )}
+      {inline && (live || resuming) && !hasVisibleContent && !waking && (
         <TraceLine status="running">
-          <TraceTitle>
-            {initialStatus === "waking"
-              ? "Waking sandbox…"
-              : initialStatus === "starting"
-                ? "Starting session…"
-                : initialStatus === "verifying"
-                  ? "Verifying…"
-                  : "Thinking…"}
-          </TraceTitle>
+          <TraceTitle>{workingLabel}</TraceTitle>
         </TraceLine>
-      ) : null}
-      {rows.map(([key, frame]) => {
-        const { data, type } = frame
-        if (type === "status") {
-          const phase = data.phase ?? data.status
-          if (
-            inline &&
-            ["running", "starting", "waking"].includes(String(phase))
-          ) {
-            return null
+      )}
+      {!rows.length && initialStatus && !inline && (
+        <StatusBadge status={initialStatus} />
+      )}
+      {debugDetails && rows.length > 0 && (
+        <Collapsible className="my-2">
+          <CollapsibleTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+              />
+            }
+          >
+            Structured event data ({rows.length})
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-2 space-y-2">
+            {rows.map(([key, frame]) => (
+              <div key={key} className="space-y-1">
+                <p className="text-xs text-muted-foreground">
+                  Event #{frame.seq} · {frame.type}
+                </p>
+                <CodeBlock size="sm">
+                  <CodeBlockContent wrap className="max-h-48">
+                    {JSON.stringify(frame.data, null, 2)}
+                  </CodeBlockContent>
+                </CodeBlock>
+              </div>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+      {rows.map(([key, { data: d, type, seq }]) => {
+        const finalMessage = lastFinalMessageSeq > seq
+        switch (type) {
+          case "status": {
+            const phase = d.phase ?? d.status
+            if (
+              inline &&
+              phase &&
+              [
+                "finished",
+                "completed",
+                "succeeded",
+                "running",
+                "starting",
+                "waking",
+              ].includes(phase)
+            )
+              return null
+            return <StatusBadge key={key} status={phase} />
           }
-          return <StatusBadge key={key} status={String(phase ?? "Unknown")} />
+          case "message":
+            return (
+              <Message key={key} from="assistant">
+                <MessageContent>
+                  <MessageResponse>{d.text}</MessageResponse>
+                </MessageContent>
+              </Message>
+            )
+          case "reasoning":
+            return (
+              <Reasoning
+                key={key + String(finalMessage)}
+                defaultOpen={(live || resuming) && !finalMessage}
+                isStreaming={(live || resuming) && !d.done && !finalMessage}
+              >
+                <ReasoningTrigger />
+                <ReasoningContent>{d.text ?? ""}</ReasoningContent>
+              </Reasoning>
+            )
+          case "tool_call": {
+            const input =
+              d.input && typeof d.input === "object"
+                ? (d.input as Record<string, unknown>)
+                : {}
+            const command =
+              typeof d.command === "string"
+                ? d.command
+                : typeof d.input === "string"
+                  ? d.input
+                  : typeof input.command === "string"
+                    ? input.command
+                    : undefined
+            const rawToolStatus =
+              d.is_error || d.error ? "failed" : d.status || "running"
+            const toolStatus =
+              isFinished &&
+              !resuming &&
+              [
+                "running",
+                "pending",
+                "inProgress",
+                "in_progress",
+                "awaiting_approval",
+              ].includes(rawToolStatus)
+                ? ["failed", "cancelled"].includes(
+                    (latestPhase ?? initialStatus ?? "").toLowerCase()
+                  )
+                  ? "cancelled"
+                  : "completed"
+                : rawToolStatus
+            const isSubagent =
+              d.kind === "subagent" ||
+              typeof input.subagent_type === "string" ||
+              (typeof input.prompt === "string" &&
+                typeof input.description === "string")
+            if (isSubagent) {
+              const out = [d.output, d.error]
+                .filter((v) => v != null && eventText(v).trim() !== "")
+                .map(eventText)
+                .join("\n")
+              return (
+                <Subagent
+                  key={key}
+                  name={
+                    typeof input.description === "string"
+                      ? input.description
+                      : (d.name ?? "Subagent")
+                  }
+                  status={toolStatus}
+                  task={
+                    typeof input.subagent_type === "string"
+                      ? `Agent: ${input.subagent_type}`
+                      : undefined
+                  }
+                  response={out || undefined}
+                />
+              )
+            }
+            if (d.kind === "execute" || (!d.kind && command))
+              return (
+                <Terminal
+                  key={key}
+                  command={command ?? d.name ?? "command"}
+                  status={toolStatus}
+                  output={
+                    [d.output, d.error]
+                      .filter((v) => v != null && eventText(v).trim() !== "")
+                      .map(eventText)
+                      .join("\n") || undefined
+                  }
+                />
+              )
+            const toolBlocks = [d.input, d.output, d.error]
+              .map((v, i) => ({ v, i }))
+              .filter(
+                ({ v }) =>
+                  v != null &&
+                  (typeof v !== "string" || v.trim() !== "") &&
+                  eventText(v).trim() !== ""
+              )
+            const lowerName = (d.name ?? "").trim().toLowerCase()
+            if (
+              inline &&
+              toolBlocks.length === 0 &&
+              (["todowrite", "todoread", "apply_patch"].includes(lowerName) ||
+                /^\d+\s+todos?$/.test(lowerName) ||
+                lowerName.startsWith("success. updated the following files"))
+            )
+              return null
+            return (
+              <Tool key={key}>
+                <ToolHeader
+                  title={d.name}
+                  type="tool-command"
+                  state={
+                    toolStatus === "failed"
+                      ? "output-error"
+                      : toolStatus === "completed"
+                        ? "output-available"
+                        : toolStatus === "pending"
+                          ? "input-streaming"
+                          : toolStatus === "awaiting_approval"
+                            ? "approval-requested"
+                            : "input-available"
+                  }
+                />
+                {toolBlocks.length > 0 && (
+                  <ToolContent className="flex flex-col gap-2">
+                    {toolBlocks.map(({ v, i }) => (
+                      <CodeBlock
+                        key={i}
+                        size="sm"
+                        variant={i === 2 ? "destructive" : "default"}
+                      >
+                        <CodeBlockContent wrap className="max-h-64">
+                          {i === 0 && typeof v !== "string"
+                            ? JSON.stringify(v, null, 2)
+                            : eventText(v)}
+                        </CodeBlockContent>
+                      </CodeBlock>
+                    ))}
+                    {d.truncated && "Output truncated"}
+                  </ToolContent>
+                )}
+              </Tool>
+            )
+          }
+          case "input_required": {
+            const reqID = normalizeRequestID(d.request_id ?? d.requestId)
+            if (!reqID || isInputAnswered({ seq, type, data: d }, responseSeqs))
+              return null
+            // Active approvals/questions render in the pinned slot below so parallel
+            // tool outputs never bury them mid-timeline.
+            if (!isFinished) return null
+            if (inline) return null
+            const target = inputLabels.get(reqID)
+            const shortTarget =
+              target && target.length > 64 ? target.slice(0, 61) + "…" : target
+            return (
+              <StatusBadge
+                key={key}
+                status="cancelled"
+                label={shortTarget ? `Expired (${shortTarget})` : "Expired"}
+              />
+            )
+          }
+          case "input_response": {
+            if (inline && d.decision === "approve") return null
+            const target =
+              d.request_id != null
+                ? inputLabels.get(String(d.request_id))
+                : undefined
+            const shortTarget =
+              target && target.length > 64 ? target.slice(0, 61) + "…" : target
+            const decision = inputDecisionLabel(d.decision)
+            return (
+              <StatusBadge
+                key={key}
+                status={d.decision || "submitted"}
+                label={shortTarget ? `${decision} · ${shortTarget}` : decision}
+              />
+            )
+          }
+          case "plan": {
+            const entries = (d.entries ?? []).map((entry) => {
+              const status =
+                isFinished &&
+                !resuming &&
+                ["in_progress", "inProgress", "running"].includes(entry.status)
+                  ? isTerminalFailure
+                    ? terminalOutcome
+                    : "pending"
+                  : entry.status
+              return { ...entry, status }
+            })
+            return <Plan key={key} entries={entries} />
+          }
+          case "file_change":
+            if (key !== firstFileChangeKey) return null
+            return (
+              <FileTree key="file-tree-grouped" files={groupedFileChanges} />
+            )
+          case "file_tree":
+            return (
+              <FileTree
+                key={key}
+                files={records(d.files)
+                  .filter((v) => typeof v.path === "string")
+                  .map((v) => ({
+                    path: String(v.path),
+                    diff: typeof v.diff === "string" ? v.diff : undefined,
+                  }))}
+              />
+            )
+          case "usage":
+          case "context":
+            return <Context key={key} {...d} />
+          case "checkpoint":
+            return (
+              <Checkpoint
+                key={key}
+                label={d.text ?? d.message ?? String(d.label ?? "Checkpoint")}
+              />
+            )
+          case "chain_of_thought":
+            return (
+              <ChainOfThought
+                key={key}
+                title={String(d.title ?? "Activity")}
+                status={d.status}
+              >
+                {activitySteps(d.steps).map((step, i) => (
+                  <Task key={i} {...step} />
+                ))}
+              </ChainOfThought>
+            )
+          case "queue":
+            return <Queue key={key} items={activitySteps(d.items)} />
+          case "task":
+            return (
+              <Task
+                key={key}
+                title={String(d.title ?? d.name ?? "Task")}
+                status={d.status}
+                steps={activitySteps(d.steps)}
+              />
+            )
+          case "subagent": {
+            const rawStatus = d.status ?? "running"
+            const status =
+              isFinished &&
+              !resuming &&
+              [
+                "running",
+                "pending",
+                "inProgress",
+                "in_progress",
+                "awaiting_approval",
+              ].includes(rawStatus)
+                ? isTerminalFailure
+                  ? terminalOutcome
+                  : "completed"
+                : rawStatus
+            return (
+              <Subagent
+                key={key}
+                name={d.name ?? "Agent"}
+                status={status}
+                task={typeof d.task === "string" ? d.task : undefined}
+                response={typeof d.response === "string" ? d.response : d.text}
+                steps={activitySteps(d.steps)}
+              />
+            )
+          }
+          case "sources":
+            return <Sources key={key} sources={eventSources(d.sources)} />
+          case "inline_citation": {
+            const source = eventSources([d])[0]
+            return source ? <InlineCitation key={key} source={source} /> : null
+          }
+          case "stack_trace":
+            return (
+              <StackTrace
+                key={key}
+                stack={
+                  d.text ??
+                  (d.stack != null
+                    ? eventText(d.stack)
+                    : d.error != null
+                      ? eventText(d.error)
+                      : "")
+                }
+              />
+            )
+          case "test_results":
+            return <TestResults key={key} suites={eventSuites(d.suites)} />
+          case "terminal":
+            return (
+              <Terminal
+                key={key}
+                command={String(d.command ?? "Terminal")}
+                status={d.status}
+                output={d.text ?? eventText(d.output)}
+              />
+            )
+          case "suggestion":
+            return (
+              <Suggestion
+                key={key}
+                disabled={!onSuggestion}
+                onClick={() => onSuggestion?.(d.text ?? "")}
+              >
+                {d.text}
+              </Suggestion>
+            )
+          case "warning":
+          case "error":
+            return (
+              <Alert
+                key={key}
+                variant={type === "error" ? "destructive" : "warning"}
+              >
+                <AlertTitle>
+                  {eventText(d.message ?? d.error ?? d.text ?? type)}
+                </AlertTitle>
+              </Alert>
+            )
+          default:
+            // Plain stdout/stderr and unknown event payloads remain available
+            // from the task detail page, keeping the chat timeline focused.
+            return null
         }
-        if (type === "suggestion" && data.text?.trim()) {
-          return (
-            <Suggestion
-              key={key}
-              className="self-start"
-              onClick={() => onSuggestion?.(data.text!.trim())}
-            >
-              {data.text.trim()}
-            </Suggestion>
-          )
-        }
-        if (type === "message") {
-          return (
-            <MarkdownContent
-              key={key}
-              content={data.text ?? ""}
-              className="mx-0 max-w-none"
-            />
-          )
-        }
-        if (type === "reasoning") {
-          return (
-            <Trace key={key}>
-              <TraceCollapsible defaultOpen={live && !data.done}>
-                <TraceCollapsibleTrigger>
-                  <TraceLine
-                    status={live && !data.done ? "running" : undefined}
-                  >
-                    <TraceIcon>
-                      <BrainIcon />
-                    </TraceIcon>
-                    <TraceTitle>
-                      {live && !data.done ? "Thinking…" : "Reasoning"}
-                    </TraceTitle>
-                  </TraceLine>
-                </TraceCollapsibleTrigger>
-                <TraceCollapsibleContent className="text-xs whitespace-pre-wrap text-muted-foreground">
-                  {data.text ?? ""}
-                </TraceCollapsibleContent>
-              </TraceCollapsible>
-            </Trace>
-          )
-        }
-        if (type === "tool_call") {
-          const toolStatus =
-            data.is_error || data.error ? "Failed" : (data.status ?? "Running")
-          return (
-            <Trace key={key}>
-              <TraceCollapsible defaultOpen={toolStatus === "running"}>
-                <TraceCollapsibleTrigger>
-                  <TraceLine
-                    status={
-                      toolStatus === "running"
-                        ? "running"
-                        : data.is_error
-                          ? "error"
-                          : undefined
-                    }
-                  >
-                    <TraceIcon>
-                      <WrenchIcon />
-                    </TraceIcon>
-                    <TraceTitle>{data.name ?? "Tool call"}</TraceTitle>
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {toolStatus}
-                    </span>
-                  </TraceLine>
-                </TraceCollapsibleTrigger>
-                <TraceCollapsibleContent className="flex flex-col gap-2">
-                  {data.input !== undefined ? (
-                    <CodeBlock size="sm">
-                      <CodeBlockContent wrap className="max-h-64">
-                        {codeValue(data.input)}
-                      </CodeBlockContent>
-                    </CodeBlock>
-                  ) : null}
-                  {data.output !== undefined ? (
-                    <CodeBlock size="sm">
-                      <CodeBlockContent wrap className="max-h-64">
-                        {eventText(data.output)}
-                      </CodeBlockContent>
-                    </CodeBlock>
-                  ) : null}
-                  {data.error ? (
-                    <Alert variant="destructive">
-                      <AlertTitle>{eventText(data.error)}</AlertTitle>
-                    </Alert>
-                  ) : null}
-                </TraceCollapsibleContent>
-              </TraceCollapsible>
-            </Trace>
-          )
-        }
-        if (type === "input_required") {
-          if (answered.has(data.request_id)) return null
-          return (
-            <ApprovalRequest
-              key={key}
-              executionId={id}
-              request={data}
-              onResolved={() => setResuming(true)}
-            />
-          )
-        }
-        if (type === "plan" && data.entries?.length) {
-          return (
-            <ul
-              key={key}
-              className="space-y-1 border-l pl-3 text-sm text-muted-foreground"
-            >
-              {data.entries.map((entry, index) => (
-                <li key={`${entry.content}-${index}`} className="flex gap-2">
-                  <span aria-hidden="true">
-                    {entry.status === "completed" ? "✓" : "·"}
-                  </span>
-                  {entry.content}
-                </li>
-              ))}
-            </ul>
-          )
-        }
-        if (type === "file_change") {
-          const path = String(data.path ?? "Changed file")
-          return (
-            <Trace key={key}>
-              <TraceCollapsible>
-                <TraceCollapsibleTrigger>
-                  <TraceLine>
-                    <TraceTitle>{path}</TraceTitle>
-                  </TraceLine>
-                </TraceCollapsibleTrigger>
-                {typeof data.diff === "string" ? (
-                  <TraceCollapsibleContent>
-                    <CodeBlock size="sm">
-                      <CodeBlockContent wrap className="max-h-64">
-                        {data.diff}
-                      </CodeBlockContent>
-                    </CodeBlock>
-                  </TraceCollapsibleContent>
-                ) : null}
-              </TraceCollapsible>
-            </Trace>
-          )
-        }
-        if (type === "stack_trace") {
-          return (
-            <Trace key={key}>
-              <TraceCollapsible defaultOpen>
-                <TraceCollapsibleTrigger>
-                  <TraceLine>
-                    <TraceTitle>Stack trace</TraceTitle>
-                  </TraceLine>
-                </TraceCollapsibleTrigger>
-                <TraceCollapsibleContent>
-                  <CodeBlock size="sm">
-                    <CodeBlockContent wrap className="max-h-64">
-                      {eventText(data.text ?? data.stack ?? data.error ?? "")}
-                    </CodeBlockContent>
-                  </CodeBlock>
-                </TraceCollapsibleContent>
-              </TraceCollapsible>
-            </Trace>
-          )
-        }
-        if (type === "error" || type === "warning") {
-          return (
-            <Alert
-              key={key}
-              variant={type === "error" ? "destructive" : "default"}
-            >
+      })}
+      {!isFinished && pendingInputs.length > 0 && (
+        <div className="grid gap-2">
+          {latestPhase === "waiting_for_input_detached" && (
+            <Alert>
               <AlertTitle>
-                {eventText(data.message ?? data.error ?? data.text ?? type)}
+                Sandbox is parked while waiting for your response. Choose an
+                option below to resume.
               </AlertTitle>
             </Alert>
-          )
-        }
-        return null
-      })}
-      {!hasMessages && fallbackResponse ? (
-        <MarkdownContent
-          content={fallbackResponse}
-          className="mx-0 max-w-none"
-        />
-      ) : null}
-      {status ? (
+          )}
+          {pendingInputs.map(([key, frame]) => (
+            <ApprovalCard
+              key={`pending-${key}`}
+              executionId={id}
+              request={frame.data}
+              onResolved={onResolved}
+            />
+          ))}
+        </div>
+      )}
+      {!live && fallbackResponse && !hasMessage && (
+        <Message from="assistant">
+          <MessageContent>
+            <MessageResponse>{fallbackResponse}</MessageResponse>
+          </MessageContent>
+        </Message>
+      )}
+      {status && (
         <div
-          className="flex items-center gap-2 text-xs text-muted-foreground"
           role="status"
+          className="flex items-center gap-2 text-sm text-muted-foreground"
         >
-          <span>{status}</span>
-          {status === "Activity unavailable" ? (
-            <Button variant="ghost" size="xs" onClick={retry}>
+          {status}
+          {status === "Activity unavailable" && (
+            <Button variant="outline" onClick={retry}>
               Retry
             </Button>
-          ) : null}
+          )}
         </div>
-      ) : null}
-    </div>
+      )}
+    </Trace>
+  )
+  return inline ? (
+    <div className="grid min-w-0 gap-2 wrap-anywhere">{content}</div>
+  ) : (
+    <Conversation className="min-h-0 border">
+      <ConversationContent className="gap-2 wrap-anywhere">
+        {content}
+      </ConversationContent>
+      <ConversationScrollButton />
+    </Conversation>
   )
 }

@@ -67,6 +67,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { StatusIcon } from "@/components/status-badge"
+import { isActiveStatus, traceStatus } from "@/lib/status"
 import { cn } from "cn"
 
 const chatColumn = "mx-auto w-full max-w-3xl px-1 sm:px-0 lg:max-w-4xl"
@@ -276,25 +277,7 @@ function ThreadComposer({
 }
 
 function turnTraceStatus(status: string) {
-  const normalized = status.toLowerCase()
-  if (
-    normalized === "running" ||
-    normalized === "active" ||
-    normalized === "pending" ||
-    normalized === "queued" ||
-    normalized === "starting"
-  ) {
-    return "running" as const
-  }
-  if (
-    normalized === "failed" ||
-    normalized === "error" ||
-    normalized === "cancelled" ||
-    normalized === "canceled"
-  ) {
-    return "error" as const
-  }
-  return undefined
+  return traceStatus(status)
 }
 
 export function ThreadChat({
@@ -313,26 +296,10 @@ export function ThreadChat({
   header: ReactNode
 }) {
   const [draft, setDraft] = useState("")
-  const router = useRouter()
   const assistant = agentName?.trim() || "Assistant"
   const busyTurn = turns.find((turn) => {
-    const status = turn.status.toLowerCase()
-    return (
-      !turn.completedAt &&
-      (status === "running" ||
-        status === "active" ||
-        status === "pending" ||
-        status === "queued" ||
-        status === "starting")
-    )
+    return !turn.completedAt && isActiveStatus(turn.status)
   })
-  const busyTaskId = busyTurn?.taskId
-
-  useEffect(() => {
-    if (!busyTaskId) return
-    const interval = window.setInterval(() => router.refresh(), 3000)
-    return () => window.clearInterval(interval)
-  }, [busyTaskId, router])
 
   return (
     <MessageScrollerProvider autoScroll>
@@ -470,7 +437,7 @@ export function ThreadChat({
                                 }
                                 inline
                                 initialStatus={turn.status}
-                                fallbackResponse={turn.response}
+                                fallbackResponse={turn.response ?? undefined}
                                 onSuggestion={setDraft}
                               />
                               {turn.response ? (
