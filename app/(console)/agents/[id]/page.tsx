@@ -19,6 +19,20 @@ import { resourceId } from "@/lib/names"
 import { getProfileImageUrl } from "@/lib/profile-images"
 import { agentSchema } from "@/lib/schemas"
 
+function formatDuration(seconds: number) {
+  if (seconds < 60) return `${seconds}s`
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const rest = seconds % 60
+  return [
+    hours ? `${hours}h` : "",
+    minutes ? `${minutes}m` : "",
+    rest ? `${rest}s` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+}
+
 export default async function AgentPage({
   params,
 }: {
@@ -205,13 +219,13 @@ export default async function AgentPage({
                     [
                       "Timeout",
                       agent.timeoutSeconds
-                        ? `${agent.timeoutSeconds} sec`
+                        ? formatDuration(agent.timeoutSeconds)
                         : "-",
                     ],
                     [
                       "Verification timeout",
                       agent.verificationTimeoutSeconds
-                        ? `${agent.verificationTimeoutSeconds} sec`
+                        ? formatDuration(agent.verificationTimeoutSeconds)
                         : "-",
                     ],
                   ].map(([label, value]) => (

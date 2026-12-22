@@ -1093,7 +1093,7 @@ export function CredentialsConsole({
         </div>
       )}
       {loadFailed ? (
-        <Button variant="outline" onClick={() => window.location.reload()}>
+        <Button variant="outline" onClick={() => router.refresh()}>
           Retry loading credentials
         </Button>
       ) : items.length ? (

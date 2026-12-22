@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useActionState, useRef, useState } from "react"
+import { useActionState, useMemo, useRef, useState } from "react"
 
 import { cancelTask, createTask, loadTasks } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
@@ -626,11 +626,14 @@ export function TasksConsole({
     setPagination({ pageIndex: 0, pageSize })
   }
 
-  const activeTasks = tasks.filter((task) =>
-    activeStatuses.has(task.status.toLowerCase())
+  const activeTasks = useMemo(
+    () => tasks.filter((task) => activeStatuses.has(task.status.toLowerCase())),
+    [tasks]
   )
-  const finishedTasks = tasks.filter(
-    (task) => !activeStatuses.has(task.status.toLowerCase())
+  const finishedTasks = useMemo(
+    () =>
+      tasks.filter((task) => !activeStatuses.has(task.status.toLowerCase())),
+    [tasks]
   )
   const pageCount = Math.max(1, Math.ceil(finishedTasks.length / pageSize))
   const canCancelTask = (task: TaskRow) =>
@@ -775,7 +778,7 @@ export function TasksConsole({
 
       <section className="min-w-0">
         {initialLoadFailed ? (
-          <Button variant="outline" onClick={() => window.location.reload()}>
+          <Button variant="outline" onClick={() => router.refresh()}>
             Retry loading tasks
           </Button>
         ) : tasks.length ? (

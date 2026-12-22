@@ -204,7 +204,7 @@ export function TokensConsole({
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => window.location.reload()}
+                  onClick={() => router.refresh()}
                 >
                   Reload
                 </Button>

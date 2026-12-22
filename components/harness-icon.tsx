@@ -23,7 +23,11 @@ export function HarnessIcon({ id }: { id: string }) {
       width={18}
       height={18}
       unoptimized
-      className={id === "claude-code" ? "" : "dark:invert"}
+      className={
+        id === "claude-code"
+          ? "size-[18px] shrink-0 object-contain"
+          : "size-[18px] shrink-0 object-contain dark:invert"
+      }
     />
   )
 }

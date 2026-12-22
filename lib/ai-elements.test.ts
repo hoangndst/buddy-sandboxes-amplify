@@ -8,6 +8,7 @@ import {
   fileTree,
   safeSourceUrl,
 } from "./ai-elements.ts"
+import { statusPresentation, traceStatus } from "./status.ts"
 
 test("citations reject executable and non-web URLs", () => {
   for (const url of [
@@ -60,6 +61,11 @@ test("activitySteps normalizes title, content, step and ignores invalid entries"
     ]
   )
   assert.deepEqual(activitySteps(undefined), [])
+})
+
+test("running plan steps keep their spinner status", () => {
+  assert.equal(statusPresentation("in_progress").kind, "running")
+  assert.equal(traceStatus("in_progress"), "running")
 })
 
 test("eventSuites parses suites and test statuses and ignores malformed shapes", () => {

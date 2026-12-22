@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   flexRender,
   getCoreRowModel,
@@ -189,23 +189,26 @@ export function AuditLog({
   const items = page?.items
   const [search, setSearch] = useState("")
   const term = search.trim().toLowerCase()
-  const matches =
-    items?.filter((event) =>
-      [
-        event.actorDisplayName,
-        event.actorEmail,
-        event.actorUserId,
-        event.actorType,
-        event.action,
-        event.resourceType,
-        event.resourceName,
-        event.resourceId,
-        event.outcome,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(term)
-    ) ?? []
+  const matches = useMemo(
+    () =>
+      items?.filter((event) =>
+        [
+          event.actorDisplayName,
+          event.actorEmail,
+          event.actorUserId,
+          event.actorType,
+          event.action,
+          event.resourceType,
+          event.resourceName,
+          event.resourceId,
+          event.outcome,
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(term)
+      ) ?? [],
+    [items, term]
+  )
 
   const table = useReactTable({
     data: matches,
@@ -382,7 +385,7 @@ export function AuditLog({
               </Card>
             ))}
           </div>
-          <div className="hidden min-w-0 border md:block">
+          <div className="hidden min-w-0 overflow-x-auto border md:block">
             <Table aria-label="Audit log">
               <TableHeader>
                 {table.getHeaderGroups().map((group) => (
