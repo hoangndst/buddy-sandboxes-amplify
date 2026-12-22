@@ -37,6 +37,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Choice } from "@/lib/form-choices"
 import { harnessNames } from "@/lib/harness-names"
+import {
+  reuseSignedProfileImageUrl,
+  type CachedProfileImageUrl,
+} from "@/lib/profile-image-url-cache"
 import type { WorkspaceAgent } from "@/lib/workspace-choices"
 import { cn } from "cn"
 
@@ -63,6 +67,15 @@ function relativeTime(value?: string | null) {
   if (hours < 24) return `${hours}h`
   const days = Math.floor(hours / 24)
   return days < 7 ? `${days}d` : new Date(value).toLocaleDateString()
+}
+
+const profileImageUrlCache = new Map<string, CachedProfileImageUrl>()
+
+function agentImageUrl(agentId: string, imageUrls: Record<string, string>) {
+  const url = imageUrls[agentId]
+  return url
+    ? reuseSignedProfileImageUrl(profileImageUrlCache.get(agentId), url).url
+    : undefined
 }
 
 function CreateThreadDialog({
@@ -166,6 +179,14 @@ export function ThreadsConsole({
     })}`
   const selectAgent = (id: string) => {
     if (id === selectedAgentId && !isPending) return
+    for (const [agentId, url] of Object.entries(agentImageUrls)) {
+      if (url) {
+        profileImageUrlCache.set(
+          agentId,
+          reuseSignedProfileImageUrl(profileImageUrlCache.get(agentId), url)
+        )
+      }
+    }
     setPendingAgentId(id)
     startTransition(() => router.push(agentHref(id)))
   }
@@ -240,7 +261,10 @@ export function ThreadsConsole({
                 )}
               >
                 <Avatar size="sm" className="shrink-0">
-                  <AvatarImage src={agentImageUrls[agent.id]} alt="" />
+                  <AvatarImage
+                    src={agentImageUrl(agent.id, agentImageUrls)}
+                    alt=""
+                  />
                   <AvatarFallback>
                     {agent.name.trim().slice(0, 1).toUpperCase() || "?"}
                   </AvatarFallback>
@@ -268,7 +292,10 @@ export function ThreadsConsole({
           {displayedAgent ? (
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <Avatar size="sm" className="shrink-0">
-                <AvatarImage src={agentImageUrls[displayedAgent.id]} alt="" />
+                <AvatarImage
+                  src={agentImageUrl(displayedAgent.id, agentImageUrls)}
+                  alt=""
+                />
                 <AvatarFallback>
                   {displayedAgent.name.trim().slice(0, 1).toUpperCase() || "?"}
                 </AvatarFallback>

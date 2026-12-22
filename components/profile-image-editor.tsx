@@ -26,6 +26,16 @@ import {
 import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
 import { toast } from "@/components/ui/toast"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 type SelectedImage = { file: File; url: string }
 
@@ -48,6 +58,7 @@ export function ProfileImageEditor({
   const [zoom, setZoom] = useState(1)
   const [cropPixels, setCropPixels] = useState<Area | null>(null)
   const [busy, setBusy] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const fallback = name.trim().slice(0, 1).toUpperCase() || "?"
 
   useEffect(
@@ -121,6 +132,7 @@ export function ProfileImageEditor({
       const result = await deleteProfileImage(target)
       if ("error" in result) throw new Error(result.error)
       setCurrentImage(null)
+      setDeleteOpen(false)
       router.refresh()
       toast.add({ title: "Profile image removed", type: "success" })
     } catch (error) {
@@ -165,7 +177,7 @@ export function ProfileImageEditor({
             <AvatarImage src={currentImage ?? undefined} alt={name} />
             <AvatarFallback>{fallback}</AvatarFallback>
           </Avatar>
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-foreground/45 text-background opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within/profile:opacity-100 sm:group-hover/profile:opacity-100">
+          <span className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-full bg-foreground/45 text-background opacity-0 transition-opacity sm:flex sm:group-focus-within/profile:opacity-100 sm:group-hover/profile:opacity-100">
             {busy ? (
               <Spinner aria-hidden="true" />
             ) : (
@@ -181,13 +193,60 @@ export function ProfileImageEditor({
             aria-label={`Remove profile photo for ${name}`}
             title="Remove profile photo"
             disabled={busy}
-            onClick={() => void remove()}
-            className="absolute -right-1 -bottom-1 rounded-full opacity-100 sm:opacity-0 sm:group-focus-within/profile:opacity-100 sm:group-hover/profile:opacity-100"
+            onClick={() => setDeleteOpen(true)}
+            className="absolute -right-1 -bottom-1 hidden rounded-full opacity-0 sm:inline-flex sm:group-focus-within/profile:opacity-100 sm:group-hover/profile:opacity-100"
           >
             <TrashIcon aria-hidden="true" />
           </Button>
         ) : null}
       </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => inputRef.current?.click()}
+        >
+          <CameraIcon data-icon="inline-start" aria-hidden="true" />
+          {currentImage ? "Change photo" : "Add photo"}
+        </Button>
+        {currentImage ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => setDeleteOpen(true)}
+          >
+            Remove
+          </Button>
+        ) : null}
+      </div>
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove profile photo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your profile will return to its default avatar.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
+              {busy ? (
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+              ) : null}
+              Remove photo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog
         open={Boolean(selectedImage)}
