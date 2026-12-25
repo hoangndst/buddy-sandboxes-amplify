@@ -7,6 +7,7 @@ import { AgentsConsole } from "@/components/agents-console"
 import { TasksConsole } from "@/components/tasks-console"
 import { StatusBadge } from "@/components/status-badge"
 import { formatRelativeTime } from "@/lib/relative-time"
+import { sandboxDisplayStatus } from "@/lib/sandbox-status"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -33,6 +34,8 @@ export type ResourceSandbox = {
   name: string
   image?: string | null
   phase?: string | null
+  suspensionPhase?: string | null
+  suspend?: boolean | null
   createdAt?: string | null
 }
 
@@ -196,7 +199,7 @@ export function Resources({
                         : "-"}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={item.phase} />
+                      <StatusBadge status={sandboxDisplayStatus(item)} />
                     </TableCell>
                     <TableCell
                       className="hidden whitespace-nowrap text-muted-foreground md:table-cell"

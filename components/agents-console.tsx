@@ -522,7 +522,7 @@ export function AgentsConsole({
                   Cards
                 </ToggleGroupItem>
               </ToggleGroup>
-              {platform && total !== null ? (
+              {total !== null ? (
                 <span className="font-mono text-xs text-muted-foreground tabular-nums">
                   {total.toLocaleString()} total
                 </span>

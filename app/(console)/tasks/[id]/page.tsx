@@ -146,10 +146,12 @@ export default async function TaskPage({
           {latest || (rows.length > 0 && terminalTask) ? (
             <section className="min-w-0" aria-label="Response">
               <Card className="flex min-w-0 flex-col">
-                <CardHeader className="border-b">
+                <CardHeader className="border-b max-sm:has-data-[slot=card-action]:grid-cols-1">
                   <CardTitle>Response</CardTitle>
-                  <CardAction className="flex items-center gap-2">
-                    <Badge variant="outline">{agentLabel}</Badge>
+                  <CardAction className="flex max-w-full min-w-0 flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-2 max-sm:w-full max-sm:justify-self-stretch">
+                    <Badge variant="outline" className="max-w-full truncate">
+                      {agentLabel}
+                    </Badge>
                     {hasTaskResponse ? (
                       <CopyResponseButton content={taskResponse!} />
                     ) : null}

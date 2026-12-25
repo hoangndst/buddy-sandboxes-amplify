@@ -1381,7 +1381,7 @@ export function TasksConsole({
               Clear
             </Button>
           ) : null}
-          {platform && total !== null ? (
+          {total !== null ? (
             <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
               {total.toLocaleString()} total
             </span>
