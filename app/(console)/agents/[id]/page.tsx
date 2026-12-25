@@ -184,8 +184,8 @@ export default async function AgentPage({
                 {harnessNames[agent.harnessId] || agent.harnessId}
               </span>
               <StatusBadge
-                status={agent.enabled ? "enabled" : "disabled"}
-                label={agent.enabled ? "Enabled" : "Disabled"}
+                status={agent.enabled === false ? "disabled" : "enabled"}
+                label={agent.enabled === false ? "Disabled" : "Enabled"}
               />
             </div>
             <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">

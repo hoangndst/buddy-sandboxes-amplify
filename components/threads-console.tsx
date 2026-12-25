@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import {
   ChatCircleDotsIcon,
@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -85,10 +84,10 @@ function agentImageUrl(agentId: string, imageUrls: Record<string, string>) {
 
 function CreateThreadDialog({
   agents,
-  sandboxes,
+  defaultAgentId,
 }: {
   agents: Choice[]
-  sandboxes: Choice[]
+  defaultAgentId: string
 }) {
   const [open, setOpen] = useState(false)
 
@@ -107,16 +106,18 @@ function CreateThreadDialog({
         <PlusIcon data-icon="inline-start" />
         New thread
       </DialogTrigger>
-      <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:max-w-2xl">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>New thread</DialogTitle>
-          <DialogDescription>
-            Name the conversation and choose the agent and workspace.
-          </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto pr-2">
-          <CreateThreadForm agents={agents} sandboxes={sandboxes} />
-        </div>
+        {open ? (
+          <CreateThreadForm
+            key={defaultAgentId}
+            agents={agents}
+            defaultAgentId={defaultAgentId}
+            onCancel={() => setOpen(false)}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   )
@@ -130,7 +131,6 @@ export function ThreadsConsole({
   agents,
   agentImageUrls,
   agentChoices,
-  sandboxes,
 }: {
   threads: ThreadRow[]
   total: number
@@ -139,12 +139,25 @@ export function ThreadsConsole({
   agents: WorkspaceAgent[]
   agentImageUrls: Record<string, string>
   agentChoices: Choice[]
-  sandboxes: Choice[]
 }) {
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<"all" | "active" | "archived">("active")
   const [collapsed, setCollapsed] = useState(false)
+  const collapsedPreference = useRef<boolean | null>(null)
   const [pendingAgentId, setPendingAgentId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const media = window.matchMedia(
+      "(min-width: 768px) and (max-width: 1023px)"
+    )
+    const apply = () => {
+      if (collapsedPreference.current !== null) return
+      setCollapsed(media.matches)
+    }
+    apply()
+    media.addEventListener("change", apply)
+    return () => media.removeEventListener("change", apply)
+  }, [])
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const activeAgent = agents.find((agent) => agent.id === selectedAgentId)
@@ -159,7 +172,7 @@ export function ThreadsConsole({
       if (filter === "active" && thread.status === "archived") return false
       if (filter === "archived" && thread.status !== "archived") return false
       if (!query) return true
-      return [thread.title, thread.id, thread.agentName, thread.workspaceName]
+      return [thread.title, thread.id, thread.agentName]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query))
     })
@@ -197,7 +210,7 @@ export function ThreadsConsole({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col md:flex-row">
       <ThreadListBreadcrumb agentName={displayedAgent?.name} />
       <aside
         aria-label="Agents"
@@ -238,7 +251,13 @@ export function ThreadsConsole({
                 collapsed ? "Expand agents panel" : "Collapse agents panel"
               }
               className="hidden text-muted-foreground md:inline-flex"
-              onClick={() => setCollapsed((value) => !value)}
+              onClick={() =>
+                setCollapsed((value) => {
+                  const next = !value
+                  collapsedPreference.current = next
+                  return next
+                })
+              }
             >
               <SidebarSimpleIcon />
             </Button>
@@ -252,18 +271,17 @@ export function ThreadsConsole({
             const count =
               agent.id === selectedAgentId ? total : countsByAgent.get(agent.id)
             return (
-              <button
+              <Button
                 key={agent.id}
                 type="button"
+                size="sm"
+                variant={active ? "secondary" : "ghost"}
                 title={collapsed ? agent.name : undefined}
                 aria-current={active ? "true" : undefined}
                 onClick={() => selectAgent(agent.id)}
                 className={cn(
-                  "flex shrink-0 items-center gap-2.5 rounded-none px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted",
-                  collapsed && "md:justify-center md:px-1.5",
-                  active
-                    ? "bg-muted font-medium text-foreground"
-                    : "text-muted-foreground"
+                  "shrink-0 justify-start text-left",
+                  collapsed && "md:justify-center"
                 )}
               >
                 <Avatar size="sm" className="shrink-0">
@@ -287,7 +305,7 @@ export function ThreadsConsole({
                     ) : null}
                   </>
                 ) : null}
-              </button>
+              </Button>
             )
           })}
         </nav>
@@ -342,7 +360,10 @@ export function ThreadsConsole({
                 Agent details
               </Link>
             ) : null}
-            <CreateThreadDialog agents={agentChoices} sandboxes={sandboxes} />
+            <CreateThreadDialog
+              agents={agentChoices}
+              defaultAgentId={displayedAgentId}
+            />
           </div>
         </header>
         <Separator />
@@ -457,7 +478,7 @@ export function ThreadsConsole({
                 <EmptyContent>
                   <CreateThreadDialog
                     agents={agentChoices}
-                    sandboxes={sandboxes}
+                    defaultAgentId={displayedAgentId}
                   />
                 </EmptyContent>
               ) : null}

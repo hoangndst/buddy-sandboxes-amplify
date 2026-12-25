@@ -66,6 +66,7 @@ export default async function EditAgentPage({
       id: item.value,
       name: harnessNames[item.value] || item.label,
       provider: resolveHarnessProvider(item.value),
+      builtin: true,
     }))
   if (access.platformRole === "admin") {
     const listed = await load(() =>
@@ -82,6 +83,9 @@ export default async function EditAgentPage({
           provider: resolveHarnessProvider(item.id, [
             { id: item.id, provider: item.provider },
           ]),
+          builtin: Boolean(item.builtin),
+          supportedApiModes: item.supportedApiModes ?? undefined,
+          preferredApiMode: item.preferredApiMode ?? undefined,
         }))
       }
     }
@@ -96,6 +100,7 @@ export default async function EditAgentPage({
         id: agent.harnessId,
         name: harnessNames[agent.harnessId] || agent.harnessId,
         provider: resolveHarnessProvider(agent.harnessId),
+        builtin: false,
       },
     ]
   }
@@ -106,6 +111,9 @@ export default async function EditAgentPage({
     name?: string
     scope: string
     defaultModel?: string
+    baseUrl?: string
+    apiMode?: string
+    discoveredCapabilities?: { supportedApiModes?: string[] }
   }[] = []
   if (agent.ownerKind !== "platform") {
     const listed = await load(() =>
@@ -121,6 +129,15 @@ export default async function EditAgentPage({
                 name: item.name ?? undefined,
                 scope: item.scope,
                 defaultModel: item.defaultModel ?? undefined,
+                baseUrl: item.baseUrl ?? undefined,
+                apiMode: item.apiMode ?? undefined,
+                discoveredCapabilities: item.discoveredCapabilities
+                  ? {
+                      supportedApiModes:
+                        item.discoveredCapabilities.supportedApiModes ??
+                        undefined,
+                    }
+                  : undefined,
               },
             ]
           : []

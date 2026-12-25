@@ -17,6 +17,8 @@ export default async function AdminResourcesPage({
   searchParams: Promise<{
     tab?: string | string[]
     namespace?: string | string[]
+    user?: string | string[]
+    limit?: string | string[]
   }>
 }) {
   const query = await searchParams
@@ -24,6 +26,16 @@ export default async function AdminResourcesPage({
     query.tab === "agents" || query.tab === "tasks" ? query.tab : "sandboxes"
   const requested =
     typeof query.namespace === "string" ? query.namespace.trim() : ""
+  const userFilter = typeof query.user === "string" ? query.user.trim() : ""
+  const limit = String(
+    Math.min(
+      99,
+      Math.max(
+        1,
+        Number(typeof query.limit === "string" ? query.limit : "") || 25
+      )
+    )
+  )
   if (requested && requested !== "*" && !namespaceName.test(requested)) {
     redirect("/admin/resources")
   }
@@ -89,6 +101,8 @@ export default async function AdminResourcesPage({
         agents={agents === null ? null : "error" in agents ? null : agents.data}
         agentsError={agents !== null && "error" in agents ? agents : null}
         tasks={tasks === null ? null : "error" in tasks ? null : tasks.data}
+        userFilter={userFilter}
+        limit={limit}
       />
     </div>
   )

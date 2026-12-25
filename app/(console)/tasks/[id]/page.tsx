@@ -301,7 +301,7 @@ export default async function TaskPage({
               <dl className="flex flex-col gap-3 text-sm">
                 {(
                   [
-                    ["Namespace", task.namespace || "-"],
+                    ["Namespace", task.namespace],
                     ["Agent", agentLabel],
                     [
                       "Provider credential",
@@ -313,7 +313,7 @@ export default async function TaskPage({
                       />,
                     ],
                     ["Target branch", task.targetBranch || "-"],
-                    ["Max attempts", String(task.maxAttempts ?? "-")],
+                    ["Max attempts", String(task.maxAttempts)],
                     ["Total tokens", tokensLabel],
                     [
                       "Cached tokens",

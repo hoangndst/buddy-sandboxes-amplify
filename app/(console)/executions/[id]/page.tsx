@@ -60,7 +60,7 @@ export default async function ExecutionPage({
 
   const details = [
     { label: "Execution", value: execution.id },
-    { label: "Task", value: execution.taskId ?? "-" },
+    { label: "Task", value: execution.taskId },
     { label: "Sandbox", value: execution.sandboxName ?? "-" },
     {
       label: "Resolved credential",
@@ -71,6 +71,7 @@ export default async function ExecutionPage({
           fallback="-"
         />
       ),
+      wide: true,
     },
     { label: "Exit code", value: String(execution.exitCode ?? "-") },
     {
@@ -116,13 +117,11 @@ export default async function ExecutionPage({
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-4">
-      {execution.taskId ? (
-        <ExecutionDetailBreadcrumb
-          taskId={execution.taskId}
-          workspaceLabel={execution.workspaceName || "Scratch workspace"}
-          attemptNumber={execution.attemptNumber}
-        />
-      ) : null}
+      <ExecutionDetailBreadcrumb
+        taskId={execution.taskId ?? ""}
+        workspaceLabel={execution.workspaceName || "Scratch workspace"}
+        attemptNumber={execution.attemptNumber}
+      />
       <header className="flex shrink-0 flex-wrap items-center gap-3">
         <h1 className="text-3xl font-medium tracking-tight">
           Execution {execution.attemptNumber}

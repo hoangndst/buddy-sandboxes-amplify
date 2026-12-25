@@ -17,6 +17,8 @@ import {
   CrownIcon,
   SignOutIcon,
 } from "@phosphor-icons/react"
+import { CopyButton } from "@/components/copy-button"
+import { formatRelativeTime } from "@/lib/relative-time"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,11 +42,12 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SettingsSkeleton } from "@/components/loading-content"
-import { Empty, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -53,7 +56,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Spinner } from "@/components/ui/spinner"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -74,6 +78,7 @@ import {
 import { toast } from "@/components/ui/toast"
 
 const memberRoles = { member: "Member", admin: "Admin" }
+const roleLabels = { ...memberRoles, owner: "Owner" }
 
 type Member = {
   userId: string
@@ -396,7 +401,10 @@ export function NamespaceSettings({
   if (status === "loading") return <SettingsSkeleton />
   if (status === "failed")
     return (
-      <Empty>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>Could not load namespace settings</EmptyTitle>
+        </EmptyHeader>
         <Button
           variant="outline"
           onClick={() => {
@@ -419,43 +427,53 @@ export function NamespaceSettings({
       (role === "admin" && member.role === "member"))
   const showActions = members.some(canRemove)
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-5">
+    <div className="flex min-w-0 flex-col gap-6">
       <Card>
-        <CardContent className="grid gap-3">
+        <CardHeader>
+          <CardTitle>General</CardTitle>
+          <CardDescription>Display name and namespace ID.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
           {canManage ? (
-            <form
-              onSubmit={rename}
-              className="flex flex-col gap-2 sm:flex-row sm:items-end"
-            >
-              <Field className="min-w-0">
-                <FieldLabel htmlFor="namespace-name">Display name</FieldLabel>
-                <Input
-                  id="namespace-name"
-                  value={displayName}
-                  placeholder={namespace}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  maxLength={80}
-                  disabled={busy !== ""}
-                />
-              </Field>
-              <Button
-                type="submit"
-                disabled={
-                  busy !== "" ||
-                  !displayName.trim() ||
-                  displayName.trim() === savedName
-                }
-              >
-                {busy === "rename" ? "Saving…" : "Save changes"}
-              </Button>
+            <form onSubmit={rename} className="flex flex-col gap-4">
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="namespace-name">Display name</FieldLabel>
+                  <Input
+                    id="namespace-name"
+                    value={displayName}
+                    placeholder={namespace}
+                    onChange={(event) => setDisplayName(event.target.value)}
+                    maxLength={80}
+                    disabled={busy !== ""}
+                  />
+                </Field>
+              </FieldGroup>
+              <div>
+                <Button
+                  type="submit"
+                  disabled={
+                    busy !== "" ||
+                    !displayName.trim() ||
+                    displayName.trim() === savedName
+                  }
+                >
+                  {busy === "rename" ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : null}
+                  Save changes
+                </Button>
+              </div>
             </form>
           ) : (
-            <h2 className="text-sm font-medium wrap-anywhere">
+            <p className="text-sm font-medium wrap-anywhere">
               {savedName || namespace}
-            </h2>
+            </p>
           )}
-          <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
-            Namespace ID <code className="wrap-anywhere">{namespace}</code>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-sm text-muted-foreground">Namespace ID</span>
+            <code className="min-w-0 text-xs wrap-anywhere">{namespace}</code>
+            <CopyButton value={namespace} label="Namespace ID" />
           </div>
         </CardContent>
       </Card>
@@ -463,7 +481,9 @@ export function NamespaceSettings({
         <CardHeader className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>
             Members{" "}
-            <span className="text-muted-foreground">({members.length})</span>
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              {members.length}
+            </span>
           </CardTitle>
           {canManage && (
             <Dialog
@@ -483,7 +503,7 @@ export function NamespaceSettings({
                 Invite member
               </DialogTrigger>
               <DialogContent
-                className="sm:max-w-md"
+                className="max-h-[min(90dvh,40rem)] overflow-y-auto sm:max-w-md"
                 showCloseButton={busy !== "invite"}
               >
                 <DialogHeader>
@@ -530,50 +550,54 @@ export function NamespaceSettings({
                     </DialogFooter>
                   </>
                 ) : (
-                  <form onSubmit={invite} className="grid gap-4">
-                    <Field>
-                      <FieldLabel htmlFor="invite-email">
-                        Email address
-                      </FieldLabel>
-                      <Input
-                        id="invite-email"
-                        type="email"
-                        autoComplete="off"
-                        required
-                        disabled={!!busy}
-                        value={inviteEmail}
-                        onChange={(event) => setInviteEmail(event.target.value)}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="invite-role">Role</FieldLabel>
-                      {isOwner ? (
-                        <Select
-                          items={memberRoles}
-                          value={inviteRole}
+                  <form onSubmit={invite}>
+                    <FieldGroup>
+                      <Field>
+                        <FieldLabel htmlFor="invite-email">
+                          Email address
+                        </FieldLabel>
+                        <Input
+                          id="invite-email"
+                          type="email"
+                          autoComplete="off"
+                          required
                           disabled={!!busy}
-                          onValueChange={(value) =>
-                            value && setInviteRole(value)
+                          value={inviteEmail}
+                          onChange={(event) =>
+                            setInviteEmail(event.target.value)
                           }
-                        >
-                          <SelectTrigger id="invite-role" className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectGroup>
-                              <SelectItem value="member">
-                                {memberRoles.member}
-                              </SelectItem>
-                              <SelectItem value="admin">
-                                {memberRoles.admin}
-                              </SelectItem>
-                            </SelectGroup>
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <Input id="invite-role" readOnly value="Member" />
-                      )}
-                    </Field>
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="invite-role">Role</FieldLabel>
+                        {isOwner ? (
+                          <Select
+                            items={memberRoles}
+                            value={inviteRole}
+                            disabled={!!busy}
+                            onValueChange={(value) =>
+                              value && setInviteRole(value)
+                            }
+                          >
+                            <SelectTrigger id="invite-role" className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectGroup>
+                                <SelectItem value="member">
+                                  {memberRoles.member}
+                                </SelectItem>
+                                <SelectItem value="admin">
+                                  {memberRoles.admin}
+                                </SelectItem>
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Input id="invite-role" readOnly value="Member" />
+                        )}
+                      </Field>
+                    </FieldGroup>
                     <DialogFooter>
                       <DialogClose
                         render={
@@ -590,7 +614,10 @@ export function NamespaceSettings({
                         type="submit"
                         disabled={!!busy || !inviteEmail.trim()}
                       >
-                        {busy ? "Creating…" : "Create invite link"}
+                        {busy === "invite" ? (
+                          <Spinner data-icon="inline-start" />
+                        ) : null}
+                        Create invite link
                       </Button>
                     </DialogFooter>
                   </form>
@@ -599,167 +626,227 @@ export function NamespaceSettings({
             </Dialog>
           )}
         </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-5">
+        <CardContent className="flex flex-col gap-5">
           {members.length ? (
-            <Table aria-label="Members">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Member</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead className="hidden sm:table-cell">Joined</TableHead>
-                  {showActions && (
-                    <TableHead className="w-10">
-                      <span className="sr-only">Actions</span>
+            <div className="min-w-0 overflow-x-auto border">
+              <Table aria-label="Members" className="table-fixed">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-full min-w-0">Member</TableHead>
+                    <TableHead className="w-24 sm:w-32">Role</TableHead>
+                    <TableHead className="hidden w-24 md:table-cell">
+                      Joined
                     </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {members.map((member) => {
-                  const self = member.userId === userId
-                  return (
-                    <TableRow key={member.userId}>
-                      <TableCell className="wrap-anywhere whitespace-normal">
-                        <span className="font-medium">
-                          {member.displayName || member.email}
-                        </span>
-                        {self && (
-                          <span className="text-muted-foreground"> (you)</span>
-                        )}
-                        {member.displayName && (
-                          <span className="block text-muted-foreground">
-                            {member.email}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="capitalize">
-                        {isOwner && !self && member.role !== "owner" ? (
-                          <Select
-                            items={memberRoles}
-                            value={member.role}
-                            disabled={!!busy}
-                            onValueChange={(role) => {
-                              if (
-                                (role === "admin" || role === "member") &&
-                                role !== member.role
-                              ) {
-                                setRoleChange({ member, role })
-                              }
-                            }}
+                    {showActions && (
+                      <TableHead className="w-10">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {members.map((member) => {
+                    const self = member.userId === userId
+                    return (
+                      <TableRow key={member.userId}>
+                        <TableCell className="min-w-0 whitespace-normal">
+                          <span
+                            className="block font-medium break-words"
+                            title={member.displayName || member.email}
                           >
-                            <SelectTrigger
-                              size="sm"
-                              aria-label={`Role for ${member.email}`}
+                            {member.displayName || member.email}
+                            {self ? " (you)" : ""}
+                          </span>
+                          {member.displayName && (
+                            <span
+                              className="block min-w-0 text-muted-foreground"
+                              title={member.email}
                             >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectGroup>
-                                <SelectItem value="member">
-                                  {memberRoles.member}
-                                </SelectItem>
-                                <SelectItem value="admin">
-                                  {memberRoles.admin}
-                                </SelectItem>
-                              </SelectGroup>
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          member.role
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden text-muted-foreground sm:table-cell">
-                        {new Date(member.createdAt).toLocaleDateString(
-                          undefined,
-                          { dateStyle: "medium" }
-                        )}
-                      </TableCell>
-                      {showActions && (
-                        <TableCell>
-                          {canRemove(member) && (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger
-                                render={
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    disabled={!!busy}
-                                    aria-label={`Actions for ${member.email}`}
-                                  />
-                                }
-                              >
-                                <DotsThreeIcon aria-hidden="true" />
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                {isOwner && !self && (
-                                  <DropdownMenuItem
-                                    onClick={() => setTransferTarget(member)}
-                                  >
-                                    <CrownIcon aria-hidden="true" />
-                                    Transfer ownership
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuItem
-                                  variant="destructive"
-                                  onClick={() => setRemoveTarget(member)}
-                                >
-                                  {self ? (
-                                    <>
-                                      <SignOutIcon aria-hidden="true" />
-                                      Leave namespace
-                                    </>
-                                  ) : (
-                                    <>
-                                      <UserMinusIcon aria-hidden="true" />
-                                      Remove member
-                                    </>
+                              {member.email.includes("@") ? (
+                                <>
+                                  {member.email.slice(
+                                    0,
+                                    member.email.lastIndexOf("@")
                                   )}
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                                  <wbr />@
+                                  {member.email.slice(
+                                    member.email.lastIndexOf("@") + 1
+                                  )}
+                                </>
+                              ) : (
+                                member.email
+                              )}
+                            </span>
                           )}
                         </TableCell>
-                      )}
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+                        <TableCell>
+                          {isOwner && !self && member.role !== "owner" ? (
+                            <Select
+                              items={memberRoles}
+                              value={member.role}
+                              disabled={!!busy}
+                              onValueChange={(role) => {
+                                if (
+                                  (role === "admin" || role === "member") &&
+                                  role !== member.role
+                                ) {
+                                  setRoleChange({ member, role })
+                                }
+                              }}
+                            >
+                              <SelectTrigger
+                                size="sm"
+                                aria-label={`Role for ${member.email}`}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectGroup>
+                                  <SelectItem value="member">
+                                    {memberRoles.member}
+                                  </SelectItem>
+                                  <SelectItem value="admin">
+                                    {memberRoles.admin}
+                                  </SelectItem>
+                                </SelectGroup>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            (roleLabels[
+                              member.role as keyof typeof roleLabels
+                            ] ?? member.role)
+                          )}
+                        </TableCell>
+                        <TableCell
+                          className="hidden text-muted-foreground md:table-cell"
+                          title={new Date(member.createdAt).toLocaleString()}
+                        >
+                          {formatRelativeTime(member.createdAt) || "-"}
+                        </TableCell>
+                        {showActions && (
+                          <TableCell>
+                            {canRemove(member) && (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger
+                                  render={
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      disabled={!!busy}
+                                      aria-label={`Actions for ${member.email}`}
+                                    />
+                                  }
+                                >
+                                  <DotsThreeIcon aria-hidden="true" />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                  align="end"
+                                  className="w-max min-w-44"
+                                >
+                                  <DropdownMenuGroup>
+                                    {isOwner && !self && (
+                                      <DropdownMenuItem
+                                        onClick={() =>
+                                          setTransferTarget(member)
+                                        }
+                                      >
+                                        <CrownIcon aria-hidden="true" />
+                                        Transfer ownership
+                                      </DropdownMenuItem>
+                                    )}
+                                    <DropdownMenuItem
+                                      variant="destructive"
+                                      onClick={() => setRemoveTarget(member)}
+                                    >
+                                      {self ? (
+                                        <>
+                                          <SignOutIcon aria-hidden="true" />
+                                          Leave namespace
+                                        </>
+                                      ) : (
+                                        <>
+                                          <UserMinusIcon aria-hidden="true" />
+                                          Remove member
+                                        </>
+                                      )}
+                                    </DropdownMenuItem>
+                                  </DropdownMenuGroup>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           ) : (
-            <Empty>
-              <EmptyTitle>No members</EmptyTitle>
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyTitle>No members</EmptyTitle>
+              </EmptyHeader>
             </Empty>
           )}
           {canManage && pendingInvitations.length > 0 && (
-            <section className="grid min-w-0 gap-2">
+            <section className="flex min-w-0 flex-col gap-2">
               <h2 className="text-sm font-medium">Pending invitations</h2>
-              <Table aria-label="Pending invitations">
-                <TableBody>
-                  {pendingInvitations.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="wrap-anywhere whitespace-normal">
-                        {item.invitedEmail}
-                        <span className="block text-muted-foreground">
-                          Expires {new Date(item.expiresAt).toLocaleString()}
-                        </span>
-                      </TableCell>
-                      <TableCell className="capitalize">{item.role}</TableCell>
-                      <TableCell className="text-right">
-                        {(isOwner || item.role === "member") && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={!!busy}
-                            onClick={() => setInviteToRevoke(item)}
+              <div className="min-w-0 overflow-x-auto border">
+                <Table aria-label="Pending invitations" className="table-fixed">
+                  <TableBody>
+                    {pendingInvitations.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell className="w-full min-w-0 whitespace-normal">
+                          <span
+                            className="block min-w-0"
+                            title={item.invitedEmail}
                           >
-                            Revoke
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                            {item.invitedEmail.includes("@") ? (
+                              <>
+                                {item.invitedEmail.slice(
+                                  0,
+                                  item.invitedEmail.lastIndexOf("@")
+                                )}
+                                <wbr />@
+                                {item.invitedEmail.slice(
+                                  item.invitedEmail.lastIndexOf("@") + 1
+                                )}
+                              </>
+                            ) : (
+                              item.invitedEmail
+                            )}
+                          </span>
+                          <span
+                            className="block text-muted-foreground"
+                            title={new Date(item.expiresAt).toLocaleString()}
+                          >
+                            Expires{" "}
+                            {formatRelativeTime(item.expiresAt) ||
+                              new Date(item.expiresAt).toLocaleString()}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          {roleLabels[item.role as keyof typeof roleLabels] ??
+                            item.role}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {(isOwner || item.role === "member") && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={!!busy}
+                              onClick={() => setInviteToRevoke(item)}
+                            >
+                              Revoke
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </section>
           )}
         </CardContent>
@@ -767,14 +854,14 @@ export function NamespaceSettings({
       {isOwner && (
         <>
           <Card>
-            <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="grid gap-1">
-                <CardTitle>Delete namespace</CardTitle>
-                <CardDescription>
-                  Permanently remove all resources and memberships in this
-                  namespace.
-                </CardDescription>
-              </div>
+            <CardHeader>
+              <CardTitle>Delete namespace</CardTitle>
+              <CardDescription>
+                Permanently remove all resources and memberships in this
+                namespace.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
               <Button
                 variant="destructive"
                 disabled={!!busy}

@@ -13,6 +13,8 @@ import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import {
   DotsThreeIcon,
+  EyeIcon,
+  EyeSlashIcon,
   MagnifyingGlassIcon,
   PlusIcon,
 } from "@phosphor-icons/react"
@@ -75,6 +77,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
 import {
   Table,
   TableBody,
@@ -84,7 +87,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
-import { buddyClient } from "@/lib/buddy-client"
+import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 
 type Credential = z.infer<typeof credentialSchema>
 export type CredentialItem = Credential
@@ -238,6 +241,63 @@ function validateLimit(value: string) {
   return ""
 }
 
+function isCustomOpenAIBaseURL(baseUrl?: string | null) {
+  if (!baseUrl?.trim()) return false
+  try {
+    return new URL(baseUrl.trim()).hostname.toLowerCase() !== "api.openai.com"
+  } catch {
+    return true
+  }
+}
+
+function credentialTypeLabel(item: Credential) {
+  if (item.service === "openai")
+    return isCustomOpenAIBaseURL(item.baseUrl) ? "OpenAI-compatible" : "OpenAI"
+  if (item.service === "anthropic") return "Anthropic"
+  if (item.service === "github") return "GitHub"
+  return item.service
+}
+
+function formatApiModeLabel(mode?: string | null) {
+  switch ((mode ?? "").trim().toLowerCase()) {
+    case "responses":
+      return "Responses API"
+    case "chat_completions":
+      return "Chat Completions"
+    case "auto":
+    case "":
+      return "Auto"
+    default:
+      return String(mode)
+  }
+}
+
+function providerStatusLabel(status: string) {
+  switch (status) {
+    case "accepted":
+      return "Accepted"
+    case "rejected":
+      return "Rejected"
+    case "reachable":
+      return "Reachable"
+    case "unreachable":
+      return "Unreachable"
+    case "supported":
+      return "Supported"
+    case "unsupported":
+      return "Unsupported"
+    default:
+      return "Unknown"
+  }
+}
+
+type ProviderConnectionResult = {
+  connection: string
+  authentication: string
+  chatCompletions: string
+  responsesApi: string
+}
+
 export function CredentialsConsole({
   items,
   canManageNamespace = false,
@@ -253,7 +313,11 @@ export function CredentialsConsole({
   const [value, setValue] = useState("")
   const [baseUrl, setBaseUrl] = useState("")
   const [defaultModel, setDefaultModel] = useState("")
+  const [apiMode, setApiMode] = useState("auto")
   const [authType, setAuthType] = useState("")
+  const [showProviderValue, setShowProviderValue] = useState(false)
+  const [showGitValue, setShowGitValue] = useState(false)
+  const [showEditValue, setShowEditValue] = useState(false)
   const [requestsPerMinute, setRequestsPerMinute] = useState("")
   const [tokensPerMinute, setTokensPerMinute] = useState("")
   const [maxConcurrent, setMaxConcurrent] = useState("")
@@ -269,7 +333,11 @@ export function CredentialsConsole({
   const [editValue, setEditValue] = useState("")
   const [editBaseUrl, setEditBaseUrl] = useState("")
   const [editDefaultModel, setEditDefaultModel] = useState("")
+  const [editApiMode, setEditApiMode] = useState("auto")
   const [editAuthType, setEditAuthType] = useState("")
+  const [testingProvider, setTestingProvider] = useState(false)
+  const [providerTest, setProviderTest] =
+    useState<ProviderConnectionResult | null>(null)
   const [editRpm, setEditRpm] = useState("")
   const [editTpm, setEditTpm] = useState("")
   const [editMaxConcurrent, setEditMaxConcurrent] = useState("")
@@ -291,6 +359,7 @@ export function CredentialsConsole({
       if (!term) return true
       return [
         item.name,
+        item.id,
         item.service,
         item.repository,
         item.defaultModel,
@@ -358,11 +427,37 @@ export function CredentialsConsole({
     setEditValue("")
     setEditBaseUrl(item.baseUrl ?? "")
     setEditDefaultModel(item.defaultModel ?? "")
+    setEditApiMode(item.apiMode || "auto")
     setEditAuthType(item.authType ?? "")
+    setProviderTest(null)
     setEditRpm(item.requestsPerMinute ? String(item.requestsPerMinute) : "")
     setEditTpm(item.tokensPerMinute ? String(item.tokensPerMinute) : "")
     setEditMaxConcurrent(item.maxConcurrent ? String(item.maxConcurrent) : "")
     setEditErrors({})
+  }
+
+  async function testProvider() {
+    if (!editing) return
+    setTestingProvider(true)
+    setProviderTest(null)
+    try {
+      const response = await buddyClient("credentials/test-connection", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ credentialId: editing.id }),
+      })
+      if (!response.ok) throw new Error(await buddyClientError(response))
+      setProviderTest((await response.json()) as ProviderConnectionResult)
+      router.refresh()
+    } catch (cause) {
+      toast.add({
+        title: "Connection test failed",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setTestingProvider(false)
+    }
   }
 
   async function updateProvider(event: React.FormEvent<HTMLFormElement>) {
@@ -410,6 +505,7 @@ export function CredentialsConsole({
       formData.set("maxConcurrent", editMaxConcurrent)
       formData.set("baseUrl", editBaseUrl.trim())
       formData.set("defaultModel", editDefaultModel.trim())
+      if (editing.service === "openai") formData.set("apiMode", editApiMode)
       if (editValue) formData.set("value", editValue)
       const result = await updateCredential(null, formData)
       if (result?.error) throw new Error(result.error)
@@ -468,6 +564,7 @@ export function CredentialsConsole({
       formData.set("value", value)
       formData.set("baseUrl", baseUrl)
       formData.set("defaultModel", defaultModel)
+      if (service === "openai") formData.set("apiMode", apiMode)
       formData.set("authType", authType)
       formData.set("requestsPerMinute", requestsPerMinute)
       formData.set("tokensPerMinute", tokensPerMinute)
@@ -478,7 +575,9 @@ export function CredentialsConsole({
       setValue("")
       setBaseUrl("")
       setDefaultModel("")
+      setApiMode("auto")
       setAuthType("")
+      setShowProviderValue(false)
       setRequestsPerMinute("")
       setTokensPerMinute("")
       setMaxConcurrent("")
@@ -589,14 +688,17 @@ export function CredentialsConsole({
         open={providerOpen}
         onOpenChange={(open) => {
           setProviderOpen(open)
-          if (!open) setProviderErrors({})
+          if (!open) {
+            setProviderErrors({})
+            setShowProviderValue(false)
+          }
         }}
       >
-        <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:max-w-2xl">
+        <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:w-[calc(100%-2rem)] sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Provider credentials</DialogTitle>
             <DialogDescription>
-              You can’t view the key after saving it.
+              Stored encrypted; never shown again after saving.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -607,7 +709,7 @@ export function CredentialsConsole({
             <div className="min-h-0 flex-1 overflow-y-auto pr-2">
               <FieldGroup className="pb-4">
                 <Field>
-                  <FieldLabel htmlFor="provider-service">Provider</FieldLabel>
+                  <FieldLabel htmlFor="provider-service">API type</FieldLabel>
                   <Select
                     value={service}
                     onValueChange={(next) => {
@@ -637,7 +739,7 @@ export function CredentialsConsole({
                               height={16}
                               unoptimized
                             />
-                            OpenAI
+                            OpenAI-compatible
                           </>
                         )}
                       </SelectValue>
@@ -653,7 +755,7 @@ export function CredentialsConsole({
                             height={16}
                             unoptimized
                           />
-                          OpenAI
+                          OpenAI-compatible
                         </SelectItem>
                         <SelectItem value="anthropic">
                           <Image
@@ -671,7 +773,7 @@ export function CredentialsConsole({
                 </Field>
                 <Field data-invalid={Boolean(providerErrors.name)}>
                   <FieldLabel htmlFor="provider-name">
-                    Credential name
+                    Credential name *
                   </FieldLabel>
                   <Input
                     id="provider-name"
@@ -692,24 +794,48 @@ export function CredentialsConsole({
                   )}
                 </Field>
                 <Field data-invalid={Boolean(providerErrors.value)}>
-                  <FieldLabel htmlFor="provider-value">API key</FieldLabel>
-                  <Input
-                    id="provider-value"
-                    type="password"
-                    autoComplete="new-password"
-                    value={value}
-                    onChange={(event) => {
-                      setValue(event.target.value)
-                      clearProviderError("value")
-                    }}
-                    required
-                    aria-invalid={Boolean(providerErrors.value)}
-                  />
-                  {providerErrors.value && (
-                    <FieldDescription className="text-destructive">
-                      {providerErrors.value}
-                    </FieldDescription>
-                  )}
+                  <FieldLabel htmlFor="provider-value">API key *</FieldLabel>
+                  <div className="relative">
+                    <Input
+                      id="provider-value"
+                      className="pr-9"
+                      type={showProviderValue ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={value}
+                      onChange={(event) => {
+                        setValue(event.target.value)
+                        clearProviderError("value")
+                      }}
+                      required
+                      aria-invalid={Boolean(providerErrors.value)}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground"
+                      aria-label={
+                        showProviderValue ? "Hide API key" : "Show API key"
+                      }
+                      onClick={() =>
+                        setShowProviderValue((current) => !current)
+                      }
+                    >
+                      {showProviderValue ? (
+                        <EyeSlashIcon className="size-3.5" />
+                      ) : (
+                        <EyeIcon className="size-3.5" />
+                      )}
+                    </Button>
+                  </div>
+                  <FieldDescription
+                    className={
+                      providerErrors.value ? "text-destructive" : undefined
+                    }
+                  >
+                    {providerErrors.value ||
+                      "Stored encrypted; never shown again."}
+                  </FieldDescription>
                 </Field>
                 {service === "openai" && (
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -726,6 +852,7 @@ export function CredentialsConsole({
                           setBaseUrl(event.target.value)
                           clearProviderError("baseUrl")
                         }}
+                        placeholder="https://api.openai.com/v1"
                         aria-invalid={Boolean(providerErrors.baseUrl)}
                       />
                       {providerErrors.baseUrl && (
@@ -754,6 +881,45 @@ export function CredentialsConsole({
                       )}
                     </Field>
                   </div>
+                )}
+                {service === "openai" && (
+                  <Field>
+                    <FieldLabel htmlFor="provider-api-mode">
+                      API mode
+                    </FieldLabel>
+                    <Select
+                      items={{
+                        auto: "Auto (recommended)",
+                        responses: "Responses API",
+                        chat_completions: "Chat Completions",
+                      }}
+                      value={apiMode}
+                      onValueChange={(next) => {
+                        if (next) setApiMode(next)
+                      }}
+                    >
+                      <SelectTrigger id="provider-api-mode" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="auto">
+                            Auto (recommended)
+                          </SelectItem>
+                          <SelectItem value="responses">
+                            Responses API
+                          </SelectItem>
+                          <SelectItem value="chat_completions">
+                            Chat Completions
+                          </SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription>
+                      Auto discovers endpoint support in the background and
+                      selects the best mode per runtime.
+                    </FieldDescription>
+                  </Field>
                 )}
                 <Field>
                   <FieldLabel htmlFor="provider-auth-type">
@@ -825,7 +991,8 @@ export function CredentialsConsole({
                 </div>
               </FieldGroup>
             </div>
-            <DialogFooter className="border-t pt-4">
+            <Separator />
+            <DialogFooter className="pt-4">
               <Button
                 type="button"
                 variant="outline"
@@ -834,7 +1001,7 @@ export function CredentialsConsole({
                 Cancel
               </Button>
               <Button type="submit" disabled={busy}>
-                {busy ? "Saving…" : "Save provider key"}
+                {busy ? "Saving" : "Save provider key"}
               </Button>
             </DialogFooter>
           </form>
@@ -844,20 +1011,26 @@ export function CredentialsConsole({
         open={gitOpen}
         onOpenChange={(open) => {
           setGitOpen(open)
-          if (!open) setGitErrors({})
+          if (!open) {
+            setGitErrors({})
+            setShowGitValue(false)
+          }
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[min(90dvh,40rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Git token</DialogTitle>
             <DialogDescription>
-              Use a token with access to this repository.
+              Use a token with access to this repository. Stored encrypted;
+              never shown again.
             </DialogDescription>
           </DialogHeader>
           <form noValidate onSubmit={saveGit}>
             <FieldGroup>
               <Field data-invalid={Boolean(gitErrors.repository)}>
-                <FieldLabel htmlFor="git-repository">Repository URL</FieldLabel>
+                <FieldLabel htmlFor="git-repository">
+                  Repository URL *
+                </FieldLabel>
                 <Input
                   id="git-repository"
                   type="text"
@@ -878,24 +1051,47 @@ export function CredentialsConsole({
                 )}
               </Field>
               <Field data-invalid={Boolean(gitErrors.gitValue)}>
-                <FieldLabel htmlFor="git-value">Git credential</FieldLabel>
-                <Input
-                  id="git-value"
-                  type="password"
-                  autoComplete="new-password"
-                  value={gitValue}
-                  onChange={(event) => {
-                    setGitValue(event.target.value)
-                    clearGitError("gitValue")
-                  }}
-                  required
-                  aria-invalid={Boolean(gitErrors.gitValue)}
-                />
-                {gitErrors.gitValue && (
-                  <FieldDescription className="text-destructive">
-                    {gitErrors.gitValue}
-                  </FieldDescription>
-                )}
+                <FieldLabel htmlFor="git-value">Git credential *</FieldLabel>
+                <div className="relative">
+                  <Input
+                    id="git-value"
+                    className="pr-9"
+                    type={showGitValue ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={gitValue}
+                    onChange={(event) => {
+                      setGitValue(event.target.value)
+                      clearGitError("gitValue")
+                    }}
+                    required
+                    aria-invalid={Boolean(gitErrors.gitValue)}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground"
+                    aria-label={
+                      showGitValue
+                        ? "Hide Git credential"
+                        : "Show Git credential"
+                    }
+                    onClick={() => setShowGitValue((current) => !current)}
+                  >
+                    {showGitValue ? (
+                      <EyeSlashIcon className="size-3.5" />
+                    ) : (
+                      <EyeIcon className="size-3.5" />
+                    )}
+                  </Button>
+                </div>
+                <FieldDescription
+                  className={
+                    gitErrors.gitValue ? "text-destructive" : undefined
+                  }
+                >
+                  {gitErrors.gitValue || "Stored encrypted; never shown again."}
+                </FieldDescription>
               </Field>
               <DialogFooter>
                 <Button
@@ -906,7 +1102,7 @@ export function CredentialsConsole({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save Git credential"}
+                  {busy ? "Saving" : "Save Git credential"}
                 </Button>
               </DialogFooter>
             </FieldGroup>
@@ -920,10 +1116,12 @@ export function CredentialsConsole({
             setEditing(null)
             setEditValue("")
             setEditErrors({})
+            setShowEditValue(false)
+            setProviderTest(null)
           }
         }}
       >
-        <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:max-w-2xl">
+        <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:w-[calc(100%-2rem)] sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Edit provider credential</DialogTitle>
             <DialogDescription>
@@ -939,7 +1137,7 @@ export function CredentialsConsole({
               <div className="min-h-0 flex-1 overflow-y-auto pr-2">
                 <FieldGroup className="pb-4">
                   <Field>
-                    <FieldLabel>Provider</FieldLabel>
+                    <FieldLabel>API type</FieldLabel>
                     <div className="flex h-9 items-center gap-2 border bg-muted/40 px-3 text-sm">
                       {editing.service === "anthropic" ? (
                         <>
@@ -962,14 +1160,14 @@ export function CredentialsConsole({
                             height={16}
                             unoptimized
                           />
-                          OpenAI
+                          {credentialTypeLabel(editing)}
                         </>
                       )}
                     </div>
                   </Field>
                   <Field data-invalid={Boolean(editErrors.name)}>
                     <FieldLabel htmlFor="edit-provider-name">
-                      Credential name
+                      Credential name *
                     </FieldLabel>
                     <Input
                       id="edit-provider-name"
@@ -992,18 +1190,37 @@ export function CredentialsConsole({
                     <FieldLabel htmlFor="edit-provider-value">
                       Rotate secret key (optional)
                     </FieldLabel>
-                    <Input
-                      id="edit-provider-value"
-                      type="password"
-                      autoComplete="new-password"
-                      value={editValue}
-                      onChange={(event) => {
-                        setEditValue(event.target.value)
-                        clearEditError("value")
-                      }}
-                      placeholder="Leave blank to keep the current key"
-                      aria-invalid={Boolean(editErrors.value)}
-                    />
+                    <div className="relative">
+                      <Input
+                        id="edit-provider-value"
+                        className="pr-9"
+                        type={showEditValue ? "text" : "password"}
+                        autoComplete="new-password"
+                        value={editValue}
+                        onChange={(event) => {
+                          setEditValue(event.target.value)
+                          clearEditError("value")
+                        }}
+                        placeholder="Leave blank to keep the current key"
+                        aria-invalid={Boolean(editErrors.value)}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground"
+                        aria-label={
+                          showEditValue ? "Hide secret key" : "Show secret key"
+                        }
+                        onClick={() => setShowEditValue((current) => !current)}
+                      >
+                        {showEditValue ? (
+                          <EyeSlashIcon className="size-3.5" />
+                        ) : (
+                          <EyeIcon className="size-3.5" />
+                        )}
+                      </Button>
+                    </div>
                     {editErrors.value && (
                       <FieldDescription className="text-destructive">
                         {editErrors.value}
@@ -1025,7 +1242,7 @@ export function CredentialsConsole({
                             setEditBaseUrl(event.target.value)
                             clearEditError("baseUrl")
                           }}
-                          placeholder="Leave blank to clear"
+                          placeholder="https://api.openai.com/v1"
                           aria-invalid={Boolean(editErrors.baseUrl)}
                         />
                         {editErrors.baseUrl && (
@@ -1054,6 +1271,136 @@ export function CredentialsConsole({
                           </FieldDescription>
                         )}
                       </Field>
+                    </div>
+                  )}
+                  {editing.service === "openai" && (
+                    <Field>
+                      <FieldLabel htmlFor="edit-provider-api-mode">
+                        API mode
+                      </FieldLabel>
+                      <Select
+                        items={{
+                          auto: "Auto (recommended)",
+                          responses: "Responses API",
+                          chat_completions: "Chat Completions",
+                        }}
+                        value={editApiMode}
+                        onValueChange={(next) => {
+                          if (next) setEditApiMode(next)
+                        }}
+                      >
+                        <SelectTrigger
+                          id="edit-provider-api-mode"
+                          className="w-full"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            <SelectItem value="auto">
+                              Auto (recommended)
+                            </SelectItem>
+                            <SelectItem value="responses">
+                              Responses API
+                            </SelectItem>
+                            <SelectItem value="chat_completions">
+                              Chat Completions
+                            </SelectItem>
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <FieldDescription>
+                        Auto picks the best supported wire protocol for each
+                        runtime.
+                      </FieldDescription>
+                    </Field>
+                  )}
+                  {editing.service === "openai" && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={testingProvider || busy}
+                        onClick={() => void testProvider()}
+                      >
+                        {testingProvider ? "Testing…" : "Test saved connection"}
+                      </Button>
+                      {providerTest ? (
+                        <>
+                          <Badge
+                            variant={
+                              providerTest.connection === "reachable"
+                                ? "outline"
+                                : "destructive"
+                            }
+                          >
+                            Connection:{" "}
+                            {providerStatusLabel(providerTest.connection)}
+                          </Badge>
+                          <Badge
+                            variant={
+                              providerTest.authentication === "rejected"
+                                ? "destructive"
+                                : "outline"
+                            }
+                          >
+                            Key:{" "}
+                            {providerStatusLabel(providerTest.authentication)}
+                          </Badge>
+                          <Badge
+                            variant={
+                              providerTest.chatCompletions === "unsupported"
+                                ? "destructive"
+                                : "outline"
+                            }
+                          >
+                            Chat:{" "}
+                            {providerStatusLabel(providerTest.chatCompletions)}
+                          </Badge>
+                          <Badge
+                            variant={
+                              providerTest.responsesApi === "unsupported"
+                                ? "destructive"
+                                : "outline"
+                            }
+                          >
+                            Responses:{" "}
+                            {providerStatusLabel(providerTest.responsesApi)}
+                          </Badge>
+                        </>
+                      ) : editing.discoveredCapabilities ? (
+                        <>
+                          <Badge
+                            variant={
+                              editing.discoveredCapabilities.chatCompletions ===
+                              "unsupported"
+                                ? "destructive"
+                                : "outline"
+                            }
+                          >
+                            Chat:{" "}
+                            {providerStatusLabel(
+                              editing.discoveredCapabilities.chatCompletions ??
+                                "unknown"
+                            )}
+                          </Badge>
+                          <Badge
+                            variant={
+                              editing.discoveredCapabilities.responsesApi ===
+                              "unsupported"
+                                ? "destructive"
+                                : "outline"
+                            }
+                          >
+                            Responses:{" "}
+                            {providerStatusLabel(
+                              editing.discoveredCapabilities.responsesApi ??
+                                "unknown"
+                            )}
+                          </Badge>
+                        </>
+                      ) : null}
                     </div>
                   )}
                   <Field>
@@ -1131,7 +1478,8 @@ export function CredentialsConsole({
                   </div>
                 </FieldGroup>
               </div>
-              <DialogFooter className="border-t pt-4">
+              <Separator />
+              <DialogFooter className="pt-4">
                 <Button
                   type="button"
                   variant="outline"
@@ -1140,7 +1488,7 @@ export function CredentialsConsole({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save changes"}
+                  {busy ? "Saving" : "Save changes"}
                 </Button>
               </DialogFooter>
             </form>
@@ -1283,15 +1631,7 @@ export function CredentialsConsole({
                   <TableCell className="pr-2 sm:pr-6">
                     <span
                       className="inline-flex items-center gap-1.5"
-                      title={
-                        item.service === "openai"
-                          ? "OpenAI"
-                          : item.service === "anthropic"
-                            ? "Anthropic"
-                            : item.service === "github"
-                              ? "GitHub"
-                              : item.service
-                      }
+                      title={credentialTypeLabel(item)}
                     >
                       {item.service === "openai" ? (
                         <Image
@@ -1316,15 +1656,11 @@ export function CredentialsConsole({
                           aria-hidden="true"
                         />
                       ) : null}
-                      <span className="sr-only sm:hidden">{item.service}</span>
+                      <span className="sr-only sm:hidden">
+                        {credentialTypeLabel(item)}
+                      </span>
                       <span className="hidden sm:inline">
-                        {item.service === "openai"
-                          ? "OpenAI"
-                          : item.service === "anthropic"
-                            ? "Anthropic"
-                            : item.service === "github"
-                              ? "GitHub"
-                              : item.service}
+                        {credentialTypeLabel(item)}
                       </span>
                     </span>
                   </TableCell>
@@ -1344,6 +1680,22 @@ export function CredentialsConsole({
                           {item.baseUrl}
                         </span>
                         <CopyButton value={item.baseUrl} label="Endpoint" />
+                      </span>
+                    ) : null}
+                    {item.service === "openai" &&
+                    item.discoveredCapabilities?.supportedApiModes?.length ? (
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        {item.discoveredCapabilities.supportedApiModes.map(
+                          (mode) => (
+                            <Badge
+                              key={mode}
+                              variant="outline"
+                              className="text-[10px] font-normal"
+                            >
+                              {formatApiModeLabel(mode)}
+                            </Badge>
+                          )
+                        )}
                       </span>
                     ) : null}
                   </TableCell>
@@ -1394,7 +1746,7 @@ export function CredentialsConsole({
                     <span>
                       {item.updatedAt
                         ? new Date(item.updatedAt).toLocaleString()
-                        : "-"}
+                        : ""}
                     </span>
                     {attributionLabel(item) ? (
                       <span className="block text-xs text-muted-foreground">
@@ -1411,7 +1763,6 @@ export function CredentialsConsole({
                               variant="ghost"
                               size="icon-sm"
                               aria-label={`Actions for ${item.repository || item.name || item.id}`}
-                              disabled={busy}
                             />
                           }
                         >

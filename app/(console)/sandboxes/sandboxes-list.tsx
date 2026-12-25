@@ -8,6 +8,7 @@ import {
   Copy,
   DotsThree,
   MagnifyingGlass,
+  Play,
   Plus,
   TerminalWindow,
 } from "@phosphor-icons/react"
@@ -52,6 +53,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
   TableBody,
@@ -181,13 +183,18 @@ function WakeSandbox({ name }: { name: string }) {
               })
               return
             }
-            toast.add({ title: "Sandbox resume requested", type: "success" })
+            toast.add({ title: "Waking sandbox...", type: "success" })
             router.refresh()
           })
           .finally(() => setBusy(false))
       }}
     >
-      {busy ? "Waking…" : "Wake"}
+      {busy ? (
+        <Spinner data-icon="inline-start" />
+      ) : (
+        <Play data-icon="inline-start" aria-hidden="true" />
+      )}
+      {busy ? "Waking..." : "Wake"}
     </Button>
   )
 }

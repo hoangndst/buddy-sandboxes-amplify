@@ -5,7 +5,6 @@ import { ArrowRightIcon, PlusIcon } from "@phosphor-icons/react/ssr"
 import { LoadError } from "@/components/load-error"
 import { RelativeTime } from "@/components/local-time"
 import { StatusBadge } from "@/components/status-badge"
-import { ToastOnMount } from "@/components/toast-on-mount"
 import { ConsoleLoading } from "@/app/console-loading"
 import {
   UsageSparkline,
@@ -59,21 +58,19 @@ async function OverviewContent({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const params = await searchParams
-  const notice = typeof params.notice === "string" ? params.notice : ""
-  const noticeToast =
-    notice === "left"
-      ? { title: "You left the namespace", type: "success" as const }
-      : notice === "deleted"
-        ? { title: "Namespace deleted", type: "success" as const }
-        : null
+  await searchParams
 
   const result = await load(() => buddyParsed("overview", overviewSchema))
   const failed = "error" in result
   const overview = failed ? null : result.data
   const sandboxes = overview?.recentSandboxes ?? []
   const sandboxesTotal = overview?.sandboxesTotal ?? sandboxes.length
-  const running = overview?.sandboxesRunning ?? 0
+  const running =
+    sandboxesTotal <= sandboxes.length
+      ? sandboxes.filter(
+          (sandbox) => sandboxDisplayStatus(sandbox).toLowerCase() === "running"
+        ).length
+      : (overview?.sandboxesRunning ?? 0)
   const taskCount = overview?.tasksTotal ?? 0
   const tasksActive = overview?.tasksActive ?? 0
   const series = (overview?.series24h ?? []) as SparklinePoint[]
@@ -82,9 +79,6 @@ async function OverviewContent({
 
   return (
     <div className="mx-auto w-full max-w-7xl">
-      {noticeToast ? (
-        <ToastOnMount title={noticeToast.title} type={noticeToast.type} />
-      ) : null}
       <header className="mb-8 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div className="min-w-0">
           <h1 className="text-3xl font-medium tracking-tight">Overview</h1>

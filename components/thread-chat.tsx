@@ -188,7 +188,6 @@ function ThreadComposer({
     if (!wasPending.current) return
     wasPending.current = false
     if (state?.error) {
-      toast.add({ title: state.error, type: "error" })
       return
     }
     onDraftChange("")
@@ -196,7 +195,13 @@ function ThreadComposer({
   }, [pending, state, onDraftChange, router])
 
   return (
-    <PromptInput ref={formRef} action={action} id="thread-composer">
+    <PromptInput
+      ref={formRef}
+      action={action}
+      className="w-full"
+      id="thread-composer"
+      noValidate
+    >
       <input type="hidden" name="threadId" value={threadId} />
       <PromptInputBody>
         <PromptInputTextarea
@@ -302,9 +307,8 @@ export function ThreadChat({
   const [draft, setDraft] = useState("")
   const assistant = agentName?.trim() || "Assistant"
   const busyTurn = turns.find((turn) => {
-    return (
-      !turn.completedAt && isActiveStatus(turn.executionStatus || turn.status)
-    )
+    const status = turn.status.toLowerCase()
+    return !turn.completedAt && isActiveStatus(status)
   })
 
   return (

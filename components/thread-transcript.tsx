@@ -63,8 +63,7 @@ export function ThreadTranscript({
     getServerDesktopSnapshot
   )
   const running = turns.some(
-    (turn) =>
-      !turn.completedAt && isActiveStatus(turn.executionStatus || turn.status)
+    (turn) => !turn.completedAt && isActiveStatus(turn.status)
   )
   const warmActive =
     !archived &&

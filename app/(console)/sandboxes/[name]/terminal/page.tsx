@@ -36,7 +36,7 @@ export default async function SandboxTerminalPage({
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-2">
       <header className="mb-2 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h1 className="text-xl font-medium">Terminal</h1>
           <StatusBadge status={sandbox.phase} />
           <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">

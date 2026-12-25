@@ -7,6 +7,8 @@ import { workspaceChoices } from "@/lib/workspace-choices"
 import { sortAgentsByRecentThread } from "@/lib/agent-order"
 import { getAgentProfileImageUrls } from "@/lib/profile-images"
 
+export const metadata = { title: "Threads" }
+
 export default async function ThreadsPage({
   searchParams,
 }: {
@@ -84,7 +86,6 @@ export default async function ThreadsPage({
       agents={agents}
       agentImageUrls={Object.fromEntries(imageUrls)}
       agentChoices={agentChoices}
-      sandboxes={choices.sandboxes}
     />
   )
 }

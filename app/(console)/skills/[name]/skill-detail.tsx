@@ -9,7 +9,7 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react"
 
-import { CopyResponseButton } from "@/components/copy-response-button"
+import { CopyButton } from "@/components/copy-button"
 import { MarkdownContent } from "@/components/markdown-content"
 import {
   AlertDialog,
@@ -41,25 +41,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatRelativeTime } from "@/lib/relative-time"
 import { copySkillYaml, skillRequest } from "../skill-client"
 import { formatBytes, skillPath, skillStats, type Skill } from "../skill-types"
-
-function CopyValue({ value, label }: { value: string; label: string }) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label={`Copy ${label}`}
-      onClick={() => {
-        void navigator.clipboard.writeText(value).then(
-          () => toast.add({ title: `${label} copied`, type: "success" }),
-          () => toast.add({ title: `Could not copy ${label}`, type: "error" })
-        )
-      }}
-    >
-      <CopySimpleIcon aria-hidden="true" />
-    </Button>
-  )
-}
 
 export function SkillHeaderActions({ skill }: { skill: Skill }) {
   const href = `/skills/${encodeURIComponent(skill.name)}`
@@ -108,7 +89,7 @@ export function SkillContentView({ skill }: { skill: Skill }) {
             <ToggleGroupItem value="rendered">Preview</ToggleGroupItem>
             <ToggleGroupItem value="source">Source</ToggleGroupItem>
           </ToggleGroup>
-          {content ? <CopyResponseButton content={content} /> : null}
+          {content ? <CopyButton value={content} label="Instructions" /> : null}
         </CardAction>
       </CardHeader>
       <CardContent>
@@ -221,7 +202,7 @@ export function SkillDetailsCard({ skill }: { skill: Skill }) {
             >
               {path}
             </code>
-            <CopyValue value={path} label="Path" />
+            <CopyButton value={path} label="Path" />
           </div>
         </div>
         <dl className="flex flex-col gap-3 text-xs">

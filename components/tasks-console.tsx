@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useActionState, useMemo, useRef, useState } from "react"
 import {
+  CaretDownIcon,
   DotsThreeIcon,
   MagnifyingGlassIcon,
   PlusIcon,
@@ -42,7 +43,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { StatusBadge } from "@/components/status-badge"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import {
   Card,
   CardAction,
@@ -52,19 +59,16 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   Empty,
-  EmptyDescription,
+  EmptyContent,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressTrack,
+} from "@/components/ui/progress"
 import {
   Field,
   FieldDescription,
@@ -82,6 +86,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
 import {
   Table,
   TableBody,
@@ -97,6 +102,8 @@ import {
   type ProviderCredential,
 } from "@/lib/credential-label"
 import { resolveHarnessProvider } from "@/lib/harness-provider"
+import { buddyClient, buddyClientError } from "@/lib/buddy-client"
+import { Spinner } from "@/components/ui/spinner"
 
 export type TaskRow = Attribution & {
   id: string
@@ -161,11 +168,27 @@ function taskTitle(task: TaskRow) {
   return prompt || task.workspaceName || "Scratch workspace"
 }
 
-function formatTaskTokens(task: TaskRow): string {
-  const total =
+function taskTokenTotal(task: TaskRow) {
+  return (
     (task.usedInputTokens ?? 0) +
     (task.usedOutputTokens ?? 0) +
     (task.usedCachedTokens ?? 0)
+  )
+}
+
+function SectionLegend({ step, title }: { step: number; title: string }) {
+  return (
+    <FieldLegend className="flex items-center gap-2">
+      <Badge variant="outline" className="font-mono tabular-nums">
+        {step}
+      </Badge>
+      {title}
+    </FieldLegend>
+  )
+}
+
+function formatTaskTokens(task: TaskRow): string {
+  const total = taskTokenTotal(task)
   if (total === 0 && !task.maxTotalTokens) return "-"
   return task.maxTotalTokens
     ? `${total.toLocaleString()} / ${task.maxTotalTokens.toLocaleString()}`
@@ -174,8 +197,10 @@ function formatTaskTokens(task: TaskRow): string {
 
 function formatTaskCost(task: TaskRow): string {
   const used = task.usedCostCents ?? 0
-  if (used === 0 && !task.maxCostCents) return "-"
-  const usedStr = `$${(used / 100).toFixed(4)}`
+  const totalTokens = taskTokenTotal(task)
+  if (used === 0 && !task.maxCostCents)
+    return totalTokens > 0 ? "Not tracked" : "-"
+  const usedStr = used === 0 ? "Not tracked" : `$${(used / 100).toFixed(4)}`
   return task.maxCostCents
     ? `${usedStr} / $${(task.maxCostCents / 100).toFixed(2)}`
     : usedStr
@@ -184,13 +209,13 @@ function formatTaskCost(task: TaskRow): string {
 export function TaskSubmitForm({
   agents,
   credentials,
-  onCancel,
-  page = false,
+  namespace = "",
+  canManageNamespace = false,
 }: {
   agents: TaskAgent[]
   credentials: TaskCredential[]
-  onCancel: () => void
-  page?: boolean
+  namespace?: string
+  canManageNamespace?: boolean
 }) {
   const enabledAgents = agents.filter((agent) => agent.enabled !== false)
   const defaultAgent =
@@ -209,6 +234,8 @@ export function TaskSubmitForm({
   const submissionRef = useRef<{ payload: string; key: string } | null>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
   const [state, action] = useActionState(createTask, null)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [checkingProvider, setCheckingProvider] = useState(false)
 
   function prepareIdempotencyKey() {
     const parsedOracle = testOracle
@@ -267,10 +294,53 @@ export function TaskSubmitForm({
     "claude-code",
     "opencode",
     "hermes",
+    "antigravity",
+    "agy",
   ].includes(selectedHarness)
   const needsCredential = Boolean(
     selectedAgent && !selectedAgent.credentialId && knownProviderHarness
   )
+  const effectiveCredentialId =
+    credentialId || selectedAgent?.credentialId || ""
+
+  async function checkProviderCompatibility() {
+    if (!effectiveCredentialId || checkingProvider) return
+    setCheckingProvider(true)
+    try {
+      const response = await buddyClient("credentials/test-connection", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ credentialId: effectiveCredentialId }),
+      })
+      if (!response.ok) throw new Error(await buddyClientError(response))
+      const result = (await response.json()) as {
+        responsesApi?: string
+      }
+      if (result.responsesApi === "supported") {
+        toast.add({ title: "Codex provider check passed", type: "success" })
+      } else if (result.responsesApi === "unsupported") {
+        toast.add({
+          title: "This provider does not support Codex",
+          description: "Codex requires the Responses API.",
+          type: "warning",
+        })
+      } else {
+        toast.add({
+          title: "Could not confirm Codex support",
+          description: "Check the credential and try again.",
+          type: "warning",
+        })
+      }
+    } catch (cause) {
+      toast.add({
+        title: "Provider check failed",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setCheckingProvider(false)
+    }
+  }
 
   const summaryRows: [string, string][] = [
     ["Agent", selectedAgent?.name || "None"],
@@ -288,208 +358,254 @@ export function TaskSubmitForm({
     ["Attempts", maxAttempts || "1"],
   ]
   const submitDisabled =
+    !prompt.trim() ||
+    !agentId ||
     !enabledAgents.some((agent) => agent.enabled !== false) ||
     (needsCredential && !credentialId)
 
   return (
     <form
-      className={
-        page
-          ? "grid min-w-0 gap-6 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
-          : "flex min-h-0 flex-1 flex-col"
-      }
+      className="grid min-w-0 gap-6 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
       action={action}
       onSubmit={prepareIdempotencyKey}
     >
       <input ref={keyInputRef} type="hidden" name="idempotencyKey" value="" />
-      <div className={page ? "min-w-0" : "min-h-0 flex-1 overflow-y-auto pr-2"}>
-        <FieldGroup className="pb-4">
-          <Field>
-            <FieldLabel htmlFor="task-workspace">
-              Workspace name (optional)
-            </FieldLabel>
-            <Input
-              id="task-workspace"
-              name="workspaceName"
-              value={workspaceName}
-              onChange={(event) => setWorkspaceName(event.target.value)}
-              placeholder="Leave blank for scratch workspace"
+      <div className="min-w-0">
+        <FieldGroup>
+          <FieldSet className="min-w-0">
+            <SectionLegend step={1} title="Prompt" />
+            <MarkdownField
+              id="task-prompt"
+              name="prompt"
+              label="Prompt"
+              value={prompt}
+              onChange={setPrompt}
+              rows={8}
+              required
             />
-          </Field>
-          <MarkdownField
-            id="task-prompt"
-            name="prompt"
-            label="Prompt"
-            value={prompt}
-            onChange={setPrompt}
-            rows={5}
-            required
-          />
-          <FieldSet className="min-w-0">
-            <FieldLegend>Task options</FieldLegend>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="task-agent">Agent</FieldLabel>
-                <Select
-                  value={agentId}
-                  onValueChange={(value) => {
-                    if (!value) return
-                    setAgentId(value)
-                    setCredentialId("")
-                  }}
-                >
-                  <SelectTrigger id="task-agent" className="w-full">
-                    <SelectValue placeholder="Choose an agent">
-                      {(value) =>
-                        value
-                          ? selectedAgent?.name || "Unavailable agent"
-                          : "Choose an agent"
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {enabledAgents.map((agent) => (
-                        <SelectItem key={agent.id} value={agent.id}>
-                          {agent.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                <input type="hidden" name="agentId" value={agentId} />
-                <FieldDescription>
-                  {enabledAgents.length
-                    ? "Select the agent for this task."
-                    : "Create an agent before submitting a task."}
-                </FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="task-branch">
-                  Target branch (optional)
-                </FieldLabel>
-                <Input
-                  id="task-branch"
-                  name="targetBranch"
-                  value={targetBranch}
-                  onChange={(event) => setTargetBranch(event.target.value)}
-                />
-              </Field>
-              {selectedAgent &&
-              (selectedHarness !== "shell" || selectedAgent.credentialId) ? (
-                <Field>
-                  <FieldLabel htmlFor="task-credential">
-                    Provider credential
-                    {needsCredential ? "" : " override (optional)"}
-                  </FieldLabel>
-                  <CredentialSelect
-                    id="task-credential"
-                    value={credentialId}
-                    onChange={setCredentialId}
-                    credentials={taskCredentials}
-                    defaultLabel={agentCredentialLabel}
-                    defaultBinding={
-                      selectedAgent?.credentialId ? selectedAgent : undefined
-                    }
-                  />
-                  {credentialId ? (
-                    <input
-                      type="hidden"
-                      name="credentialId"
-                      value={credentialId}
-                    />
-                  ) : null}
-                  <FieldDescription>
-                    {needsCredential
-                      ? taskCredentials.length
-                        ? "Select a credential to run this task."
-                        : "Add a compatible provider credential under Credentials."
-                      : "Defaults to the agent’s credential."}
-                  </FieldDescription>
-                </Field>
-              ) : null}
-              <Field>
-                <FieldLabel htmlFor="task-model">
-                  Model override (optional)
-                </FieldLabel>
-                <Input
-                  id="task-model"
-                  name="modelName"
-                  value={modelName}
-                  onChange={(event) => setModelName(event.target.value)}
-                  placeholder="Use agent or credential default"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="task-attempts">
-                  Maximum attempts (optional)
-                </FieldLabel>
-                <Input
-                  id="task-attempts"
-                  name="maxAttempts"
-                  type="number"
-                  min="1"
-                  value={maxAttempts}
-                  onChange={(event) => setMaxAttempts(event.target.value)}
-                />
-              </Field>
-            </div>
           </FieldSet>
+          <Separator />
           <FieldSet className="min-w-0">
-            <FieldLegend>Limits &amp; test oracle (optional)</FieldLegend>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field>
-                <FieldLabel htmlFor="task-max-tokens">Max tokens</FieldLabel>
-                <Input
-                  id="task-max-tokens"
-                  name="maxTotalTokens"
-                  type="number"
-                  min="1"
-                  value={maxTotalTokens}
-                  onChange={(event) => setMaxTotalTokens(event.target.value)}
-                  placeholder="Unlimited"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="task-max-cost">
-                  Max cost (cents)
-                </FieldLabel>
-                <Input
-                  id="task-max-cost"
-                  name="maxCostCents"
-                  type="number"
-                  min="1"
-                  value={maxCostCents}
-                  onChange={(event) => setMaxCostCents(event.target.value)}
-                  placeholder="Unlimited"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="task-max-turns">Max turns</FieldLabel>
-                <Input
-                  id="task-max-turns"
-                  name="maxTurns"
-                  type="number"
-                  min="1"
-                  value={maxTurns}
-                  onChange={(event) => setMaxTurns(event.target.value)}
-                  placeholder="Unlimited"
-                />
-              </Field>
-            </div>
+            <SectionLegend step={2} title="Agent" />
             <Field>
-              <FieldLabel htmlFor="task-test-oracle">
-                Test oracle patterns (optional)
-              </FieldLabel>
+              <FieldLabel htmlFor="task-agent">Agent</FieldLabel>
+              <Select
+                value={agentId}
+                onValueChange={(value) => {
+                  if (!value) return
+                  setAgentId(value)
+                  setCredentialId("")
+                }}
+              >
+                <SelectTrigger id="task-agent" className="w-full">
+                  <SelectValue placeholder="Choose an agent">
+                    {(value) =>
+                      value
+                        ? selectedAgent?.name || "Unavailable agent"
+                        : "Choose an agent"
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {enabledAgents.map((agent) => (
+                      <SelectItem key={agent.id} value={agent.id}>
+                        {agent.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <input type="hidden" name="agentId" value={agentId} />
+              {!enabledAgents.length ? (
+                <FieldDescription>
+                  Create an agent before submitting a task.
+                </FieldDescription>
+              ) : null}
+            </Field>
+          </FieldSet>
+          <Separator />
+          <FieldSet className="min-w-0">
+            <SectionLegend step={3} title="Workspace" />
+            <Field>
+              <FieldLabel htmlFor="task-workspace">Workspace name</FieldLabel>
               <Input
-                id="task-test-oracle"
-                name="testOracle"
-                value={testOracle}
-                onChange={(event) => setTestOracle(event.target.value)}
-                placeholder="tests/, *_test.go"
+                id="task-workspace"
+                name="workspaceName"
+                value={workspaceName}
+                onChange={(event) => setWorkspaceName(event.target.value)}
+                placeholder="Scratch"
+                autoComplete="off"
+              />
+              <FieldDescription>
+                Leave blank for a scratch workspace.
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="task-branch">Target branch</FieldLabel>
+              <Input
+                id="task-branch"
+                name="targetBranch"
+                value={targetBranch}
+                onChange={(event) => setTargetBranch(event.target.value)}
+                autoComplete="off"
               />
             </Field>
           </FieldSet>
+          <Separator />
+          <FieldSet className="min-w-0">
+            <SectionLegend step={4} title="Access" />
+            {selectedAgent &&
+            (selectedHarness !== "shell" || selectedAgent.credentialId) ? (
+              <Field>
+                <FieldLabel htmlFor="task-credential">
+                  Provider credential
+                  {needsCredential ? "" : " override"}
+                </FieldLabel>
+                <CredentialSelect
+                  id="task-credential"
+                  value={credentialId}
+                  onChange={setCredentialId}
+                  credentials={taskCredentials}
+                  defaultLabel={agentCredentialLabel}
+                  defaultBinding={
+                    selectedAgent?.credentialId ? selectedAgent : undefined
+                  }
+                />
+                {credentialId ? (
+                  <input
+                    type="hidden"
+                    name="credentialId"
+                    value={credentialId}
+                  />
+                ) : null}
+                {needsCredential && !taskCredentials.length ? (
+                  <FieldDescription>
+                    Add a compatible provider credential under Credentials.
+                  </FieldDescription>
+                ) : null}
+              </Field>
+            ) : null}
+            {canManageNamespace &&
+            selectedHarness === "codex" &&
+            effectiveCredentialId ? (
+              <Button
+                className="w-fit"
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={checkingProvider}
+                onClick={() => void checkProviderCompatibility()}
+              >
+                {checkingProvider ? <Spinner data-icon="inline-start" /> : null}
+                {checkingProvider ? "Checking" : "Check provider support"}
+              </Button>
+            ) : null}
+            <Field>
+              <FieldLabel htmlFor="task-model">Model override</FieldLabel>
+              <Input
+                id="task-model"
+                name="modelName"
+                value={modelName}
+                onChange={(event) => setModelName(event.target.value)}
+                placeholder="Agent or credential default"
+                autoComplete="off"
+                className="font-mono sm:max-w-sm"
+              />
+            </Field>
+          </FieldSet>
+          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <CollapsibleTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full justify-between px-0"
+                  aria-expanded={advancedOpen}
+                />
+              }
+            >
+              Advanced options
+              <CaretDownIcon data-icon="inline-end" aria-hidden="true" />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-5 flex flex-col gap-5">
+              <Separator />
+              <FieldSet className="min-w-0">
+                <FieldLegend>Limits</FieldLegend>
+                <Field>
+                  <FieldLabel htmlFor="task-attempts">
+                    Maximum attempts
+                  </FieldLabel>
+                  <Input
+                    id="task-attempts"
+                    name="maxAttempts"
+                    type="number"
+                    min="1"
+                    value={maxAttempts}
+                    onChange={(event) => setMaxAttempts(event.target.value)}
+                    className="sm:max-w-sm"
+                  />
+                </Field>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <Field>
+                    <FieldLabel htmlFor="task-max-tokens">
+                      Max tokens
+                    </FieldLabel>
+                    <Input
+                      id="task-max-tokens"
+                      name="maxTotalTokens"
+                      type="number"
+                      min="1"
+                      value={maxTotalTokens}
+                      onChange={(event) =>
+                        setMaxTotalTokens(event.target.value)
+                      }
+                      placeholder="Unlimited"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="task-max-cost">
+                      Max cost (cents)
+                    </FieldLabel>
+                    <Input
+                      id="task-max-cost"
+                      name="maxCostCents"
+                      type="number"
+                      min="1"
+                      value={maxCostCents}
+                      onChange={(event) => setMaxCostCents(event.target.value)}
+                      placeholder="Unlimited"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="task-max-turns">Max turns</FieldLabel>
+                    <Input
+                      id="task-max-turns"
+                      name="maxTurns"
+                      type="number"
+                      min="1"
+                      value={maxTurns}
+                      onChange={(event) => setMaxTurns(event.target.value)}
+                      placeholder="Unlimited"
+                    />
+                  </Field>
+                </div>
+                <Field>
+                  <FieldLabel htmlFor="task-test-oracle">
+                    Test oracle patterns
+                  </FieldLabel>
+                  <Input
+                    id="task-test-oracle"
+                    name="testOracle"
+                    value={testOracle}
+                    onChange={(event) => setTestOracle(event.target.value)}
+                    placeholder="tests/, *_test.go"
+                    className="font-mono"
+                  />
+                </Field>
+              </FieldSet>
+            </CollapsibleContent>
+          </Collapsible>
           {state?.error ? (
             <Alert variant="destructive">
               <AlertDescription>{state.error}</AlertDescription>
@@ -497,84 +613,74 @@ export function TaskSubmitForm({
           ) : null}
         </FieldGroup>
       </div>
-      {page ? (
-        <>
-          <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Summary</CardTitle>
-                <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
-                  {selectedAgent?.name || "No agent"}
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                <dl className="flex flex-col gap-3 text-xs">
-                  {summaryRows.map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
-                    >
-                      <dt className="shrink-0 text-muted-foreground">
-                        {label}
-                      </dt>
-                      <dd
-                        className="min-w-0 font-mono wrap-anywhere sm:text-right"
-                        title={value}
-                      >
-                        {value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </CardContent>
-              <CardFooter className="hidden flex-col gap-2 xl:flex">
-                <SubmitButton
-                  className="w-full"
-                  pendingLabel="Submitting"
-                  disabled={submitDisabled}
+      <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Summary</CardTitle>
+            <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
+              {selectedAgent?.name || "No agent"}
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <dl className="flex flex-col gap-3 text-xs">
+              {summaryRows.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
                 >
-                  Submit task
-                </SubmitButton>
-                <Button
-                  className="w-full"
-                  variant="outline"
-                  nativeButton={false}
-                  render={<Link href="/tasks" />}
-                >
-                  Cancel
-                </Button>
-              </CardFooter>
-            </Card>
-          </div>
-          <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
-            <div className="flex gap-2">
-              <SubmitButton
-                className="flex-1"
-                pendingLabel="Submitting"
-                disabled={submitDisabled}
-              >
-                Submit task
-              </SubmitButton>
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={<Link href="/tasks" />}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </>
-      ) : (
-        <DialogFooter className="border-t pt-4">
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-          <SubmitButton pendingLabel="Submitting…" disabled={submitDisabled}>
+                  <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                  <dd
+                    className="min-w-0 font-mono wrap-anywhere sm:text-right"
+                    title={value}
+                  >
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+          <CardFooter className="hidden flex-col gap-2 xl:flex">
+            <SubmitButton
+              className="w-full"
+              pendingLabel="Submitting"
+              disabled={submitDisabled}
+            >
+              Submit task
+            </SubmitButton>
+            <Button
+              className="w-full"
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/tasks" />}
+            >
+              Cancel
+            </Button>
+          </CardFooter>
+        </Card>
+        {namespace ? (
+          <p className="truncate text-center font-mono text-xs text-muted-foreground">
+            Runs in {namespace}
+          </p>
+        ) : null}
+      </div>
+      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+        <div className="flex gap-2">
+          <SubmitButton
+            className="flex-1"
+            pendingLabel="Submitting"
+            disabled={submitDisabled}
+          >
             Submit task
           </SubmitButton>
-        </DialogFooter>
-      )}
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/tasks" />}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
     </form>
   )
 }
@@ -598,7 +704,7 @@ function TaskTable({
 }) {
   if (!tasks.length) {
     return (
-      <Empty className="border-y">
+      <Empty className="border">
         <EmptyHeader>
           <EmptyTitle>{emptyTitle}</EmptyTitle>
         </EmptyHeader>
@@ -607,19 +713,21 @@ function TaskTable({
   }
 
   return (
-    <div className="min-w-0 border">
-      <Table aria-label={label}>
+    <div className="min-w-0 overflow-x-auto border">
+      <Table className="table-fixed" aria-label={label}>
         <TableHeader>
           <TableRow>
             <TableHead className="w-full min-w-0">Task</TableHead>
             {platform ? (
-              <TableHead className="hidden w-36 lg:table-cell">
+              <TableHead className="hidden w-36 lg:table-cell xl:w-44">
                 Namespace
               </TableHead>
             ) : null}
             <TableHead className="w-28 whitespace-nowrap">Status</TableHead>
-            <TableHead className="hidden w-36 lg:table-cell">Agent</TableHead>
-            <TableHead className="hidden w-36 lg:table-cell">
+            <TableHead className="hidden w-36 lg:table-cell xl:w-44">
+              Agent
+            </TableHead>
+            <TableHead className="hidden w-36 lg:table-cell lg:w-40">
               Submitted
             </TableHead>
             <TableHead className="hidden w-36 xl:table-cell">
@@ -735,8 +843,30 @@ function TaskTable({
               <TableCell className="hidden 2xl:table-cell">
                 <div className="font-mono text-xs whitespace-nowrap text-muted-foreground">
                   <div>{formatTaskTokens(task)} tok</div>
+                  {task.maxTotalTokens ? (
+                    <Progress
+                      className="mt-1 w-24"
+                      value={Math.min(
+                        100,
+                        (taskTokenTotal(task) / task.maxTotalTokens) * 100
+                      )}
+                    >
+                      <ProgressTrack>
+                        <ProgressIndicator />
+                      </ProgressTrack>
+                    </Progress>
+                  ) : null}
                   {task.usedCostCents || task.maxCostCents ? (
                     <div>{formatTaskCost(task)}</div>
+                  ) : null}
+                  {task.usedTurns || task.maxTurns ? (
+                    <div>
+                      {task.usedTurns ?? 0}
+                      {task.maxTurns ? `/${task.maxTurns}` : ""}{" "}
+                      {task.usedTurns === 1 && !task.maxTurns
+                        ? "turn"
+                        : "turns"}
+                    </div>
                   ) : null}
                 </div>
               </TableCell>
@@ -806,28 +936,21 @@ function TaskTable({
 export function TasksConsole({
   tasks: initialTasks,
   hasMore: initialHasMore = false,
-  agents,
-  credentials = [],
   platform = false,
   userId = "",
   canManageNamespace = false,
-  initialCreateOpen = false,
   initialLoadFailed = false,
 }: {
   tasks: TaskRow[]
   hasMore?: boolean
-  agents: TaskAgent[]
-  credentials?: TaskCredential[]
   platform?: boolean
   userId?: string
   canManageNamespace?: boolean
-  initialCreateOpen?: boolean
   initialLoadFailed?: boolean
 }) {
   const router = useRouter()
   const [tasks, setTasks] = useState(initialTasks)
   const [hasMore, setHasMore] = useState(initialHasMore)
-  const [createOpen, setCreateOpen] = useState(initialCreateOpen)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [target, setTarget] = useState<string | null>(null)
@@ -925,7 +1048,7 @@ export function TasksConsole({
   }
 
   return (
-    <div className="grid min-w-0 gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <AlertDialog
         open={Boolean(target)}
         onOpenChange={(open) => {
@@ -983,88 +1106,65 @@ export function TasksConsole({
       </AlertDialog>
 
       {!platform && (
-        <>
-          <header className="flex flex-wrap items-end justify-between gap-4">
-            <h1 className="text-3xl font-medium tracking-tight">Tasks</h1>
-            <Button
-              className="sm:shrink-0"
-              nativeButton={false}
-              disabled={paging}
-              render={<Link href="/tasks/new" />}
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <h1 className="text-3xl font-medium tracking-tight">Tasks</h1>
+          <Button nativeButton={false} render={<Link href="/tasks/new" />}>
+            <PlusIcon data-icon="inline-start" aria-hidden="true" />
+            Submit task
+          </Button>
+        </header>
+      )}
+      {(hasActiveFilter || tasks.length > 0) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <InputGroup className="w-full sm:max-w-xs">
+            <InputGroupAddon>
+              <MagnifyingGlassIcon aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              aria-label="Search tasks"
+              placeholder="Search tasks"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </InputGroup>
+          <Select
+            items={statusItems}
+            value={statusFilter}
+            onValueChange={(next) => {
+              if (next) setStatusFilter(next)
+            }}
+          >
+            <SelectTrigger
+              className="w-full sm:w-44"
+              aria-label="Filter by status"
             >
-              <PlusIcon data-icon="inline-start" aria-hidden="true" />
-              Submit task
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {Object.entries(statusItems).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          {hasActiveFilter ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearch("")
+                setStatusFilter("all")
+              }}
+            >
+              Clear
             </Button>
-          </header>
-          {(hasActiveFilter || tasks.length > 0) && (
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <InputGroup className="w-full sm:max-w-xs">
-                <InputGroupAddon>
-                  <MagnifyingGlassIcon aria-hidden="true" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  aria-label="Search tasks"
-                  placeholder="Search tasks"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </InputGroup>
-              <Select
-                items={statusItems}
-                value={statusFilter}
-                onValueChange={(next) => {
-                  if (next) setStatusFilter(next)
-                }}
-              >
-                <SelectTrigger
-                  className="w-full sm:w-44"
-                  aria-label="Filter by status"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {Object.entries(statusItems).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              {hasActiveFilter ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setSearch("")
-                    setStatusFilter("all")
-                  }}
-                >
-                  Clear
-                </Button>
-              ) : null}
-            </div>
-          )}
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:w-[calc(100%-2rem)] sm:max-w-2xl">
-              <DialogHeader>
-                <DialogTitle>Submit a task</DialogTitle>
-                <DialogDescription>
-                  Choose a workspace or start with an empty one.
-                </DialogDescription>
-              </DialogHeader>
-              <TaskSubmitForm
-                key={createOpen ? "open" : "closed"}
-                agents={agents}
-                credentials={credentials}
-                onCancel={() => setCreateOpen(false)}
-              />
-            </DialogContent>
-          </Dialog>
-        </>
+          ) : null}
+        </div>
       )}
 
       <section className="min-w-0">
@@ -1082,9 +1182,9 @@ export function TasksConsole({
                 aria-labelledby="active-tasks-heading"
               >
                 <div className="mb-3 flex items-baseline justify-between gap-3">
-                  <h3 id="active-tasks-heading" className="text-sm font-medium">
+                  <h2 id="active-tasks-heading" className="text-sm font-medium">
                     Active runs
-                  </h3>
+                  </h2>
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">
                     {activeTasks.length}
                   </span>
@@ -1104,16 +1204,24 @@ export function TasksConsole({
               className="flex min-w-0 flex-col gap-3"
               aria-labelledby="task-history-heading"
             >
-              <h3 id="task-history-heading" className="text-sm font-medium">
+              <h2 id="task-history-heading" className="text-sm font-medium">
                 History
-              </h3>
+                <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
+                  {finishedTasks.length}
+                  {hasMore ? "+" : ""}
+                </span>
+              </h2>
               <TaskTable
                 tasks={historyPage}
                 platform={platform}
-                showActions={false}
+                showActions={!platform}
                 canCancelTask={canCancelTask}
                 onCancel={setTarget}
-                emptyTitle="No finished runs"
+                emptyTitle={
+                  hasActiveFilter
+                    ? "No matching finished runs"
+                    : "No finished runs"
+                }
                 label="Task history"
               />
               {(finishedTasks.length > 0 || hasMore) && (
@@ -1174,7 +1282,7 @@ export function TasksConsole({
                         void showHistoryPage(pageIndex + 1, pageSize)
                       }
                     >
-                      {paging ? "Loading…" : "Next"}
+                      {paging ? "Loading" : "Next"}
                     </Button>
                   </div>
                 </div>
@@ -1182,15 +1290,23 @@ export function TasksConsole({
             </section>
           </div>
         ) : (
-          <Empty className="border-y">
+          <Empty className="border">
             <EmptyHeader>
-              <EmptyTitle>No tasks yet</EmptyTitle>
-              {!platform && (
-                <EmptyDescription>
-                  Submit a task to start an agent run.
-                </EmptyDescription>
-              )}
+              <EmptyTitle>
+                {hasActiveFilter ? "No matching tasks" : "No tasks yet"}
+              </EmptyTitle>
             </EmptyHeader>
+            {!hasActiveFilter && !platform ? (
+              <EmptyContent>
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/tasks/new" />}
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                  Submit task
+                </Button>
+              </EmptyContent>
+            ) : null}
           </Empty>
         )}
       </section>

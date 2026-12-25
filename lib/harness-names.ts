@@ -4,5 +4,7 @@ export const harnessNames: Record<string, string> = {
   "claude-code": "Claude Code",
   opencode: "OpenCode",
   hermes: "Hermes",
+  antigravity: "Antigravity",
+  agy: "Antigravity",
   shell: "Shell",
 }

@@ -1,5 +1,5 @@
 import { TokensConsole, type TokenItem } from "@/components/tokens-panel"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { LoadError } from "@/components/load-error"
 import { buddy, buddyParsed, load } from "@/lib/buddy"
 import { accountIdentitySchema, tokenListSchema } from "@/lib/schemas"
 
@@ -70,10 +70,10 @@ export default async function TokensPage({
         </h1>
       </header>
       {"error" in tokens ? (
-        <Alert variant="destructive">
-          <AlertTitle>Request failed</AlertTitle>
-          <AlertDescription>{tokens.error}</AlertDescription>
-        </Alert>
+        <LoadError
+          title="Could not load tokens and sessions"
+          message="Check your connection or retry."
+        />
       ) : (
         <TokensConsole
           tokens={tokens.data}

@@ -1,7 +1,7 @@
 "use client"
 
 import { CaretRightIcon, InfoIcon } from "@phosphor-icons/react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -19,7 +19,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "cn"
 
@@ -45,7 +44,6 @@ export function ExecutionWorkspace({
 }) {
   const [detailsOpen, setDetailsOpen] = useState(true)
   const pathname = usePathname()
-  const router = useRouter()
   const searchParams = useSearchParams()
   const availableTabs: ExecutionTab[] = hasVerificationOutput
     ? ["activity", "response", "logs", "verification"]
@@ -60,7 +58,11 @@ export function ExecutionWorkspace({
     if (next === defaultTab) params.delete("tab")
     else params.set("tab", next)
     const query = params.toString()
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    window.history.pushState(
+      null,
+      "",
+      query ? `${pathname}?${query}` : pathname
+    )
   }
 
   return (
@@ -69,12 +71,12 @@ export function ExecutionWorkspace({
       onOpenChange={setDetailsOpen}
       className={cn(
         "grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(18rem,1fr)] gap-x-4 gap-y-2 overflow-y-auto lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden",
-        detailsOpen ? "lg:grid-cols-[minmax(0,1fr)_18rem]" : "lg:grid-cols-1"
+        detailsOpen ? "xl:grid-cols-[minmax(0,1fr)_18rem]" : "xl:grid-cols-1"
       )}
     >
       <Tabs value={selectedTab} onValueChange={changeTab} className="contents">
         <div className="col-span-full flex min-w-0 items-center justify-between gap-2">
-          <TabsList className="max-w-full min-w-0 shrink overflow-x-auto">
+          <TabsList className="max-w-full min-w-0 shrink overflow-x-auto [&>*]:shrink-0">
             <TabsTrigger value="activity">Activity</TabsTrigger>
             <TabsTrigger value="response">Response</TabsTrigger>
             <TabsTrigger value="logs">Logs</TabsTrigger>
@@ -90,7 +92,7 @@ export function ExecutionWorkspace({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="lg:hidden"
+                    className="xl:hidden"
                   />
                 }
               >
@@ -114,7 +116,7 @@ export function ExecutionWorkspace({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="hidden lg:inline-flex"
+                    className="hidden xl:inline-flex"
                   />
                 }
               >
@@ -156,7 +158,7 @@ export function ExecutionWorkspace({
         ) : null}
       </Tabs>
       {detailsOpen ? (
-        <CollapsibleContent className="hidden min-h-0 min-w-0 overflow-hidden lg:col-start-2 lg:row-start-2 lg:block">
+        <CollapsibleContent className="hidden min-h-0 min-w-0 overflow-hidden xl:col-start-2 xl:row-start-2 xl:block">
           <aside className="h-full min-w-0">
             <Card className="flex h-full min-h-0 min-w-0 flex-col">
               <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -191,24 +193,21 @@ export function ExecutionWorkspace({
 
 function ExecutionDetailTable({ details }: { details: Detail[] }) {
   return (
-    <Table className="table-fixed">
-      <TableBody>
-        {details.map(({ label, value, wide }) => (
-          <TableRow key={label}>
-            <TableCell
-              className={cn(
-                "w-1/2 pl-0 text-muted-foreground",
-                wide && "align-top"
-              )}
-            >
-              {label}
-            </TableCell>
-            <TableCell className="w-1/2 min-w-0 pr-0 text-right [overflow-wrap:anywhere] break-words whitespace-normal">
-              {value}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <dl className="flex flex-col gap-3 text-sm">
+      {details.map(({ label, value, wide }) => (
+        <div
+          key={label}
+          className={cn(
+            "flex gap-3",
+            wide ? "flex-col" : "items-start justify-between"
+          )}
+        >
+          <dt className="shrink-0 text-muted-foreground">{label}</dt>
+          <dd className={cn("min-w-0 wrap-anywhere", !wide && "text-right")}>
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }

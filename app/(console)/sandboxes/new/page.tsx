@@ -12,14 +12,19 @@ import {
 } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import { buddyParsed, load } from "@/lib/buddy"
-import { credentialListSchema } from "@/lib/schemas"
+import { credentialListSchema, whoamiSchema } from "@/lib/schemas"
 
 export const metadata = { title: "Create sandbox" }
 
 export default async function NewSandboxPage() {
-  const listed = await load(() =>
-    buddyParsed("credentials", credentialListSchema)
-  )
+  const [listed, identity] = await Promise.all([
+    load(() => buddyParsed("credentials", credentialListSchema)),
+    load(() => buddyParsed("auth/whoami", whoamiSchema)),
+  ])
+  const namespace =
+    "data" in identity
+      ? identity.data.activeNamespace || identity.data.namespace || ""
+      : ""
   const credentials =
     "data" in listed
       ? (listed.data.items ?? []).flatMap((item) =>
@@ -57,7 +62,7 @@ export default async function NewSandboxPage() {
         <h1 className="text-3xl font-medium tracking-tight">Create sandbox</h1>
       </header>
       <Separator />
-      <CreateSandboxForm credentials={credentials} />
+      <CreateSandboxForm credentials={credentials} namespace={namespace} />
     </div>
   )
 }

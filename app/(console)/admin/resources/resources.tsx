@@ -1,13 +1,17 @@
 "use client"
 
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 
 import { AgentsConsole, type AgentRow } from "@/components/agents-console"
 import { TasksConsole, type TaskRow } from "@/components/tasks-console"
 import { StatusBadge } from "@/components/status-badge"
+import { formatRelativeTime } from "@/lib/relative-time"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -41,6 +45,8 @@ export function Resources({
   agents,
   agentsError,
   tasks,
+  userFilter = "",
+  limit = "25",
 }: {
   tab: "tasks" | "agents" | "sandboxes"
   namespace: string
@@ -49,17 +55,34 @@ export function Resources({
   agents: AgentRow[] | null
   agentsError: { error: string; status: number } | null
   tasks: TaskRow[] | null
+  userFilter?: string
+  limit?: string
 }) {
   const router = useRouter()
+  const [user, setUser] = useState(userFilter)
+  const [pageLimit, setPageLimit] = useState(limit)
   const options =
     tab === "sandboxes"
       ? choices
       : [{ value: "*", label: "All namespaces" }, ...choices]
+  const pageSize = Math.min(99, Math.max(1, Number(limit) || 25))
 
-  function navigate(next: string, scope: string) {
+  function matchesCreator(createdBy?: string, userId?: string) {
+    if (!userFilter) return true
+    return createdBy === userFilter || userId === userFilter
+  }
+
+  function navigate(
+    next: string,
+    scope: string,
+    creator = userFilter,
+    count = limit
+  ) {
     const params = new URLSearchParams()
     if (next !== "sandboxes") params.set("tab", next)
     if (scope && scope !== "*") params.set("namespace", scope)
+    if (next !== "sandboxes" && creator) params.set("user", creator)
+    if (next !== "sandboxes") params.set("limit", count)
     router.push(params.size ? `/admin/resources?${params}` : "/admin/resources")
   }
 
@@ -105,9 +128,45 @@ export function Resources({
           </Select>
         ) : null}
       </div>
+      {tab !== "sandboxes" ? (
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            navigate(tab, namespace, user.trim(), pageLimit)
+          }}
+        >
+          <FieldGroup className="flex-row flex-wrap">
+            <Field className="w-full sm:w-64">
+              <FieldLabel htmlFor="resource-user">Creator user ID</FieldLabel>
+              <Input
+                id="resource-user"
+                placeholder="All users"
+                value={user}
+                onChange={(event) => setUser(event.target.value)}
+              />
+            </Field>
+            <Field className="w-28">
+              <FieldLabel htmlFor="resource-limit">Page size</FieldLabel>
+              <Input
+                id="resource-limit"
+                type="number"
+                min={1}
+                max={99}
+                required
+                value={pageLimit}
+                onChange={(event) => setPageLimit(event.target.value)}
+              />
+            </Field>
+          </FieldGroup>
+          <Button type="submit" variant="outline">
+            Apply filters
+          </Button>
+        </form>
+      ) : null}
       <TabsContent value="sandboxes" className="min-w-0">
         {!namespace ? (
-          <Empty>
+          <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>No namespaces available</EmptyTitle>
             </EmptyHeader>
@@ -117,29 +176,50 @@ export function Resources({
             Retry loading sandboxes
           </Button>
         ) : sandboxes.length ? (
-          <div className="min-w-0 border">
-            <Table aria-label="Sandboxes">
+          <div className="min-w-0 overflow-x-auto border">
+            <Table aria-label="Sandboxes" className="table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Image</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Created</TableHead>
+                  <TableHead className="w-full min-w-0">Name</TableHead>
+                  <TableHead className="hidden w-56 lg:table-cell">
+                    Image
+                  </TableHead>
+                  <TableHead className="w-28">Status</TableHead>
+                  <TableHead className="hidden w-24 md:table-cell">
+                    Created
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {sandboxes.map((item) => (
                   <TableRow key={item.name}>
-                    <TableCell>{item.name}</TableCell>
-                    <TableCell className="max-w-80 wrap-anywhere whitespace-normal">
-                      {item.image || "-"}
+                    <TableCell
+                      className="min-w-0 truncate font-medium"
+                      title={item.name}
+                    >
+                      {item.name}
+                    </TableCell>
+                    <TableCell
+                      className="hidden truncate text-muted-foreground lg:table-cell"
+                      title={item.image || undefined}
+                    >
+                      {item.image
+                        ? item.image.split("/").pop() || item.image
+                        : "-"}
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={item.phase} />
                     </TableCell>
-                    <TableCell>
+                    <TableCell
+                      className="hidden whitespace-nowrap text-muted-foreground md:table-cell"
+                      title={
+                        item.createdAt
+                          ? new Date(item.createdAt).toLocaleString()
+                          : undefined
+                      }
+                    >
                       {item.createdAt
-                        ? new Date(item.createdAt).toLocaleDateString()
+                        ? formatRelativeTime(item.createdAt)
                         : "-"}
                     </TableCell>
                   </TableRow>
@@ -148,7 +228,7 @@ export function Resources({
             </Table>
           </div>
         ) : (
-          <Empty>
+          <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>No sandboxes in this namespace</EmptyTitle>
             </EmptyHeader>
@@ -171,7 +251,13 @@ export function Resources({
               </Button>
             </div>
           ) : (
-            <AgentsConsole agents={agents} platform />
+            <AgentsConsole
+              key={`${namespace}:${userFilter}:${limit}`}
+              agents={agents
+                .filter((agent) => matchesCreator(agent.createdBy))
+                .slice(0, pageSize)}
+              platform
+            />
           )
         ) : null}
       </TabsContent>
@@ -182,7 +268,13 @@ export function Resources({
               Retry loading tasks
             </Button>
           ) : (
-            <TasksConsole key={namespace} tasks={tasks} agents={[]} platform />
+            <TasksConsole
+              key={`${namespace}:${userFilter}:${limit}`}
+              tasks={tasks
+                .filter((task) => matchesCreator(task.createdBy, task.userId))
+                .slice(0, pageSize)}
+              platform
+            />
           )
         ) : null}
       </TabsContent>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 import {
   flexRender,
   getCoreRowModel,
@@ -12,18 +12,11 @@ import { TableSkeleton } from "@/components/loading-content"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
-import { MagnifyingGlassIcon } from "@phosphor-icons/react"
+import { CaretDownIcon, MagnifyingGlassIcon } from "@phosphor-icons/react"
 import {
   Empty,
   EmptyDescription,
@@ -46,6 +39,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Switch } from "@/components/ui/switch"
+import { Field, FieldLabel } from "@/components/ui/field"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
 import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { toast } from "@/components/ui/toast"
 
@@ -68,6 +71,7 @@ type AuditPage = {
   items?: NamespaceAuditEvent[]
   nextCursor?: string
   hasMore?: boolean
+  total?: number
 }
 
 const ALL_VALUE = "__all__"
@@ -91,35 +95,81 @@ const outcomeLabels: Record<string, string> = {
   failed: "Failed",
 }
 
+const auditColumnVisibility: Record<string, string> = {
+  occurredAt: "w-24 whitespace-nowrap sm:w-36 lg:w-44",
+  actor: "hidden w-40 lg:table-cell",
+  action: "w-full min-w-0",
+  resource: "hidden w-52 xl:table-cell",
+  outcome: "w-24 whitespace-nowrap sm:w-28",
+}
+
+function auditColumnClass(id: string) {
+  return auditColumnVisibility[id]
+}
+
 const columns: ColumnDef<NamespaceAuditEvent>[] = [
   {
     accessorKey: "occurredAt",
     header: "Time",
-    cell: ({ row }) => new Date(row.original.occurredAt).toLocaleString(),
+    cell: ({ row }) => {
+      const occurredAt = new Date(row.original.occurredAt)
+      return (
+        <span className="block min-w-0" title={occurredAt.toLocaleString()}>
+          <span className="hidden whitespace-nowrap lg:inline">
+            {occurredAt.toLocaleString()}
+          </span>
+          <span className="flex flex-col lg:hidden">
+            <span>{occurredAt.toLocaleDateString()}</span>
+            <span className="text-muted-foreground">
+              {occurredAt.toLocaleTimeString()}
+            </span>
+          </span>
+        </span>
+      )
+    },
   },
   {
     id: "actor",
     header: "Actor",
     cell: ({ row: { original: item } }) => (
-      <div className="max-w-52 wrap-anywhere whitespace-normal">
-        {item.actorDisplayName ||
-          item.actorEmail ||
-          item.actorUserId ||
-          "System"}
-        <span className="block text-muted-foreground">{item.actorType}</span>
+      <div className="max-w-52 min-w-0">
+        <span
+          className="block truncate"
+          title={
+            item.actorDisplayName ||
+            item.actorEmail ||
+            item.actorUserId ||
+            "System"
+          }
+        >
+          {item.actorDisplayName ||
+            item.actorEmail ||
+            item.actorUserId ||
+            "System"}
+        </span>
+        <span className="block truncate text-muted-foreground">
+          {item.actorType}
+        </span>
       </div>
     ),
   },
   {
     accessorKey: "action",
     header: "Action",
-    cell: ({ row }) => <code>{row.original.action}</code>,
+    cell: ({ row }) => (
+      <code className="block truncate" title={row.original.action}>
+        {row.original.action}
+      </code>
+    ),
   },
   {
     id: "resource",
     header: "Resource",
     cell: ({ row: { original: item } }) => (
-      <code className="block max-w-xs wrap-anywhere whitespace-normal">
+      <code
+        className="block truncate"
+        title={[item.resourceType, item.resourceId].filter(Boolean).join("/")}
+      >
         {[item.resourceType, item.resourceId].filter(Boolean).join("/")}
       </code>
     ),
@@ -139,6 +189,30 @@ const columns: ColumnDef<NamespaceAuditEvent>[] = [
   },
 ]
 
+function eventDetails(item: NamespaceAuditEvent) {
+  return {
+    eventId: item.eventId,
+    occurredAt: item.occurredAt,
+    actor: {
+      type: item.actorType,
+      name:
+        item.actorDisplayName ||
+        item.actorEmail ||
+        item.actorUserId ||
+        "System",
+      userId: item.actorUserId || undefined,
+    },
+    action: item.action,
+    resource: {
+      type: item.resourceType,
+      id: item.resourceId || undefined,
+      name: item.resourceName || undefined,
+    },
+    outcome: item.outcome,
+    statusCode: item.statusCode,
+  }
+}
+
 export function AuditLog({
   namespace,
   namespaces,
@@ -153,9 +227,29 @@ export function AuditLog({
   const [pageSize, setPageSize] = useState(25)
   const [resourceType, setResourceType] = useState("")
   const [outcome, setOutcome] = useState("")
+  const [search, setSearch] = useState("")
+  const [appliedSearch, setAppliedSearch] = useState("")
+  const [total, setTotal] = useState<number | null>(null)
   const [retry, setRetry] = useState(0)
+  const [live, setLive] = useState(false)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const pageIndex = cursors.length - 1
   const cursor = cursors[pageIndex]
+
+  useEffect(() => {
+    const trimmed = search.trim()
+    if (!trimmed) return
+    const timer = setTimeout(() => {
+      setAppliedSearch((current) => {
+        if (current !== trimmed) {
+          setPage(undefined)
+          setCursors([""])
+        }
+        return trimmed
+      })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [search])
 
   function navigate(history: string[]) {
     setPage(undefined)
@@ -163,11 +257,22 @@ export function AuditLog({
   }
 
   useEffect(() => {
+    if (!live) return
+    const timer = setInterval(() => setRetry((n) => n + 1), 15000)
+    return () => clearInterval(timer)
+  }, [live])
+
+  useEffect(() => {
     const controller = new AbortController()
     const query = new URLSearchParams({ limit: String(pageSize) })
     if (resourceType) query.set("resourceType", resourceType)
     if (outcome) query.set("outcome", outcome)
-    if (cursor) query.set("cursor", cursor)
+    if (appliedSearch) query.set("q", appliedSearch)
+    if (cursor) {
+      query.set("cursor", cursor)
+    } else {
+      query.set("includeTotal", "true")
+    }
     buddyClient(`namespaces/${encodeURIComponent(namespace)}/audit?${query}`, {
       cache: "no-store",
       signal: controller.signal,
@@ -177,7 +282,13 @@ export function AuditLog({
         return (await response.json()) as AuditPage
       })
       .then((data) => {
-        if (!controller.signal.aborted) setPage(data)
+        if (controller.signal.aborted) return
+        setPage(data)
+        if (typeof data.total === "number") {
+          setTotal(data.total)
+        } else if (!cursor) {
+          setTotal(null)
+        }
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
@@ -189,30 +300,11 @@ export function AuditLog({
         })
       })
     return () => controller.abort()
-  }, [namespace, resourceType, outcome, pageSize, cursor, retry])
+  }, [namespace, resourceType, outcome, appliedSearch, pageSize, cursor, retry])
 
-  const items = page?.items
-  const [search, setSearch] = useState("")
-  const term = search.trim().toLowerCase()
-  const matches = useMemo(
-    () =>
-      items?.filter((event) =>
-        [
-          event.actorDisplayName,
-          event.actorEmail,
-          event.actorUserId,
-          event.actorType,
-          event.action,
-          event.resourceType,
-          event.resourceName,
-          event.resourceId,
-          event.outcome,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(term)
-      ) ?? [],
-    [items, term]
+  const matches = page?.items ?? []
+  const hasActiveFilter = Boolean(
+    appliedSearch || search.trim() || resourceType || outcome
   )
 
   const table = useReactTable({
@@ -259,18 +351,37 @@ export function AuditLog({
             </SelectContent>
           </Select>
         )}
-        <InputGroup className="w-full sm:max-w-sm">
-          <InputGroupAddon>
-            <MagnifyingGlassIcon aria-hidden="true" />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label="Search audit events on this page"
-            placeholder="Search audit events"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </InputGroup>
+        <form
+          className="w-full sm:max-w-xs"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const trimmed = search.trim()
+            if (trimmed !== appliedSearch) {
+              navigate([""])
+              setAppliedSearch(trimmed)
+            }
+          }}
+        >
+          <InputGroup className="w-full">
+            <InputGroupAddon>
+              <MagnifyingGlassIcon aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              aria-label="Search audit events"
+              placeholder="Search audit events"
+              value={search}
+              onChange={(event) => {
+                const next = event.target.value
+                setSearch(next)
+                if (!next.trim() && appliedSearch) {
+                  navigate([""])
+                  setAppliedSearch("")
+                }
+              }}
+            />
+          </InputGroup>
+        </form>
         <Select
           items={resourceLabels}
           value={resourceType || ALL_VALUE}
@@ -279,7 +390,10 @@ export function AuditLog({
             setResourceType(next === ALL_VALUE ? "" : (next ?? ""))
           }}
         >
-          <SelectTrigger className="w-36" aria-label="Filter by resource type">
+          <SelectTrigger
+            className="w-full sm:w-36"
+            aria-label="Filter by resource type"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -300,7 +414,10 @@ export function AuditLog({
             setOutcome(next === ALL_VALUE ? "" : (next ?? ""))
           }}
         >
-          <SelectTrigger className="w-32" aria-label="Filter by outcome">
+          <SelectTrigger
+            className="w-full sm:w-32"
+            aria-label="Filter by outcome"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -313,6 +430,10 @@ export function AuditLog({
             </SelectGroup>
           </SelectContent>
         </Select>
+        <Field orientation="horizontal" className="ml-auto w-auto">
+          <Switch id="audit-live" checked={live} onCheckedChange={setLive} />
+          <FieldLabel htmlFor="audit-live">Live</FieldLabel>
+        </Field>
       </div>
 
       {page === undefined ? (
@@ -328,105 +449,147 @@ export function AuditLog({
           Retry loading audit log
         </Button>
       ) : matches.length === 0 ? (
-        <Empty>
+        <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>
-              {term || resourceType || outcome
-                ? "No matching events on this page"
-                : "No audit events"}
+              {hasActiveFilter ? "No matching audit events" : "No audit events"}
             </EmptyTitle>
             <EmptyDescription>
-              {term || resourceType || outcome
+              {hasActiveFilter
                 ? "Try another search or change the filters."
                 : "New namespace activity will appear here."}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <>
-          <div className="grid min-w-0 gap-2 md:hidden">
-            {table.getRowModel().rows.map(({ original: item }) => (
-              <Card key={item.eventId} size="sm" className="min-w-0">
-                <CardHeader className="grid-cols-[minmax(0,1fr)_auto] gap-x-3">
-                  <CardTitle className="min-w-0 font-mono text-xs wrap-anywhere">
-                    {item.action}
-                  </CardTitle>
-                  <CardAction>
-                    <Badge
-                      variant={
-                        item.outcome === "succeeded"
-                          ? "secondary"
-                          : "destructive"
-                      }
+        <div className="min-w-0 overflow-x-auto border">
+          <Table aria-label="Audit log" className="table-fixed">
+            <TableHeader>
+              {table.getHeaderGroups().map((group) => (
+                <TableRow key={group.id}>
+                  {group.headers.map((header) => (
+                    <TableHead
+                      key={header.id}
+                      className={auditColumnClass(header.column.id)}
                     >
-                      {outcomeLabels[item.outcome] ?? item.outcome}
-                    </Badge>
-                  </CardAction>
-                  <time
-                    className="text-xs text-muted-foreground"
-                    dateTime={item.occurredAt}
-                  >
-                    {new Date(item.occurredAt).toLocaleString()}
-                  </time>
-                </CardHeader>
-                <CardContent className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 text-xs">
-                  <div className="min-w-0">
-                    <div className="text-muted-foreground">Actor</div>
-                    <div className="mt-1 wrap-anywhere">
-                      {item.actorDisplayName ||
-                        item.actorEmail ||
-                        item.actorUserId ||
-                        "System"}
-                      <span className="block text-muted-foreground">
-                        {item.actorType}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-muted-foreground">Resource</div>
-                    <code className="mt-1 block wrap-anywhere whitespace-normal">
-                      {[item.resourceType, item.resourceId]
-                        .filter(Boolean)
-                        .join("/") || "-"}
-                    </code>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-          <div className="hidden min-w-0 overflow-x-auto border md:block">
-            <Table aria-label="Audit log">
-              <TableHeader>
-                {table.getHeaderGroups().map((group) => (
-                  <TableRow key={group.id}>
-                    {group.headers.map((header) => (
-                      <TableHead key={header.id}>
-                        {flexRender(
-                          header.column.columnDef.header,
-                          header.getContext()
-                        )}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableHeader>
-              <TableBody>
-                {table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext()
-                        )}
+                      {flexRender(
+                        header.column.columnDef.header,
+                        header.getContext()
+                      )}
+                    </TableHead>
+                  ))}
+                  <TableHead className="w-10">
+                    <span className="sr-only">Event details</span>
+                  </TableHead>
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {table.getRowModel().rows.map((row, index, rows) => {
+                const day = new Date(
+                  row.original.occurredAt
+                ).toLocaleDateString()
+                const previousDay =
+                  index > 0
+                    ? new Date(
+                        rows[index - 1].original.occurredAt
+                      ).toLocaleDateString()
+                    : ""
+                const isOpen = Boolean(expanded[row.id])
+                return (
+                  <Fragment key={row.id}>
+                    {day !== previousDay && (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell
+                          colSpan={columns.length + 1}
+                          className="bg-muted/50 text-xs font-medium text-muted-foreground"
+                        >
+                          {day}
+                          <span className="ml-2 font-normal tabular-nums">
+                            {
+                              rows.filter(
+                                (other) =>
+                                  new Date(
+                                    other.original.occurredAt
+                                  ).toLocaleDateString() === day
+                              ).length
+                            }{" "}
+                            events
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    <TableRow>
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell
+                          key={cell.id}
+                          className={auditColumnClass(cell.column.id)}
+                        >
+                          {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext()
+                          )}
+                        </TableCell>
+                      ))}
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-expanded={isOpen}
+                          aria-label={
+                            isOpen ? "Hide event details" : "Show event details"
+                          }
+                          onClick={() =>
+                            setExpanded((current) => ({
+                              ...current,
+                              [row.id]: !isOpen,
+                            }))
+                          }
+                        >
+                          <CaretDownIcon
+                            aria-hidden="true"
+                            className={
+                              isOpen
+                                ? "rotate-180 transition-transform"
+                                : "transition-transform"
+                            }
+                          />
+                        </Button>
                       </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </>
+                    </TableRow>
+                    {isOpen && (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={columns.length + 1}>
+                          <CodeBlock size="sm">
+                            <CodeBlockHeader>
+                              <CodeBlockTitle>Event</CodeBlockTitle>
+                              <CodeBlockActions>
+                                <CodeBlockCopyButton
+                                  value={JSON.stringify(
+                                    eventDetails(row.original),
+                                    null,
+                                    2
+                                  )}
+                                />
+                              </CodeBlockActions>
+                            </CodeBlockHeader>
+                            <CodeBlockContent>
+                              {JSON.stringify(
+                                eventDetails(row.original),
+                                null,
+                                2
+                              )}
+                            </CodeBlockContent>
+                          </CodeBlock>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -457,9 +620,12 @@ export function AuditLog({
         <div className="flex items-center gap-2">
           <span
             aria-live="polite"
-            className="mr-2 text-sm text-muted-foreground"
+            className="mr-2 inline-flex items-center gap-2 text-sm text-muted-foreground"
           >
-            Page {pageIndex + 1}
+            <span>Page {pageIndex + 1}</span>
+            {total !== null ? (
+              <Badge variant="outline">{total.toLocaleString()} total</Badge>
+            ) : null}
           </span>
           <Button
             variant="outline"

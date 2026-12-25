@@ -1,18 +1,13 @@
 "use client"
 
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import {
   ArrowLeftIcon,
   ArrowsClockwiseIcon,
   CaretDownIcon,
   CaretRightIcon,
+  CopyIcon,
+  DotsThreeIcon,
   DownloadSimpleIcon,
   FileIcon,
   FolderIcon,
@@ -23,6 +18,9 @@ import {
 
 import { TextSkeleton } from "@/components/loading-content"
 import { MarkdownContent } from "@/components/markdown-content"
+import { imageMimeForPath, WorkspaceImage } from "@/components/workspace-image"
+import { resolveWorkspacePath } from "@/lib/workspace-path"
+import { toast } from "@/components/ui/toast"
 import { Badge } from "@/components/ui/badge"
 import {
   Breadcrumb,
@@ -35,15 +33,16 @@ import {
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import {
-  CodeBlock,
-  CodeBlockContent,
-  CodeBlockLine,
-} from "@/components/ui/code-block"
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -154,6 +153,7 @@ export function WorkspaceExplorer({
     Record<string, DirectoryState>
   >({})
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(["."]))
+  const [activeDirectory, setActiveDirectory] = useState(".")
   const [selected, setSelected] = useState<FileEntry | null>(null)
   const [previewState, setPreviewState] = useState<{
     key: string
@@ -280,36 +280,131 @@ export function WorkspaceExplorer({
     setRefreshKey((key) => key + 1)
   }
 
+  function setFolderOpen(path: string, open: boolean) {
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (open) next.add(path)
+      else next.delete(path)
+      return next
+    })
+    if (open) {
+      setActiveDirectory(path)
+      if (!directories[path] || directories[path].error) {
+        void loadDirectory(path)
+      }
+    }
+  }
+
   function openFile(entry: FileEntry) {
     setSelected(entry)
+    setMarkdownMode("preview")
     if (mobile) setMobileView("viewer")
   }
 
-  const pathSegments = selected?.path.split("/").filter(Boolean) ?? []
+  function openWorkspaceFile(path: string) {
+    const name = path.split("/").pop() ?? path
+    const parent = path.includes("/")
+      ? path.slice(0, path.lastIndexOf("/"))
+      : "."
+    setSelected({
+      name,
+      path,
+      type: "file",
+      size: 0,
+      mode: "",
+      modTime: "",
+    })
+    setActiveDirectory(parent)
+    setMarkdownMode("preview")
+    if (mobile) setMobileView("viewer")
+    if (!directories[parent]) void loadDirectory(parent)
+  }
+
+  function openBreadcrumbDirectory(dirPath: string) {
+    setActiveDirectory(dirPath)
+    setSelected(null)
+    if (mobile) setMobileView("tree")
+    setExpanded((current) => {
+      const next = new Set(current)
+      next.add(dirPath)
+      return next
+    })
+    if (
+      dirPath !== "." &&
+      (!directories[dirPath] || directories[dirPath].error)
+    ) {
+      void loadDirectory(dirPath)
+    }
+  }
+
+  async function copyContent() {
+    if (!preview?.content) return
+    try {
+      await navigator.clipboard.writeText(preview.content)
+      toast.add(
+        preview.truncated
+          ? {
+              title: "Copied truncated preview",
+              description: "Download the file for full contents.",
+              type: "success",
+            }
+          : { title: "Copied file content", type: "success" }
+      )
+    } catch {
+      toast.add({ title: "Could not copy content", type: "error" })
+    }
+  }
+
+  async function copyPath() {
+    if (!selected) return
+    const fullPath =
+      rootPath !== undefined
+        ? `${displayRoot === "/" ? "" : displayRoot}/${selected.path}`
+        : selected.path
+    try {
+      await navigator.clipboard.writeText(fullPath)
+      toast.add({ title: "Copied file path", type: "success" })
+    } catch {
+      toast.add({ title: "Could not copy path", type: "error" })
+    }
+  }
+
+  function openSearch() {
+    setSidebarOpen(true)
+    if (mobile) setMobileView("tree")
+    setSearchOpen(true)
+    window.setTimeout(() => searchInputRef.current?.focus(), 0)
+  }
+
+  const breadcrumbSegments = selected?.path
+    ? selected.path.split("/").filter(Boolean)
+    : activeDirectory !== "."
+      ? activeDirectory.split("/").filter(Boolean)
+      : []
   const collapsedSegments =
-    pathSegments.length > 3 ? pathSegments.slice(0, -2) : []
+    breadcrumbSegments.length > 2 ? breadcrumbSegments.slice(0, -2) : []
   const visibleSegments =
-    pathSegments.length > 3 ? pathSegments.slice(-2) : pathSegments
+    breadcrumbSegments.length > 2
+      ? breadcrumbSegments.slice(-2)
+      : breadcrumbSegments
   const normalizedFilter = filterText.trim().toLowerCase()
 
-  const filteredEntries = useMemo(() => {
-    const entries = root?.entries ?? []
-    if (!normalizedFilter) return null
-    const matches: FileEntry[] = []
-    const visit = (path: string) => {
-      for (const entry of directories[path]?.entries ?? []) {
-        if (entry.name.toLowerCase().includes(normalizedFilter)) {
-          matches.push(entry)
-        }
-        if (entry.type === "dir") visit(entry.path)
-      }
+  function renderTree(path: string, depth = 0): React.ReactNode {
+    const entries = (directories[path]?.entries ?? []).filter((entry) => {
+      if (!normalizedFilter) return true
+      if (entry.type === "dir") return true
+      return (
+        entry.name.toLowerCase().includes(normalizedFilter) ||
+        entry.path.toLowerCase().includes(normalizedFilter)
+      )
+    })
+    if (entries.length === 0) {
+      return (
+        <p className="px-3 py-2 text-xs text-muted-foreground">
+          {normalizedFilter ? "No matching files." : "Empty folder."}
+        </p>
+      )
     }
-    visit(".")
-    return matches.length ? matches : entries.filter(() => false)
-  }, [directories, normalizedFilter, root])
-
-  function renderTree(path: string) {
-    const entries = directories[path]?.entries ?? []
     return (
       <ul className="flex flex-col">
         {entries.map((entry) => {
@@ -321,62 +416,102 @@ export function WorkspaceExplorer({
               <li key={entry.path}>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant={isSelected ? "secondary" : "ghost"}
                   size="sm"
                   disabled={entry.type === "symlink"}
-                  onClick={() => openFile(entry)}
-                  className={cn(
-                    "w-full min-w-0 justify-start gap-2 rounded-none pl-3 text-left",
-                    isSelected && "bg-muted"
-                  )}
+                  title={
+                    entry.type === "symlink"
+                      ? "Symbolic links cannot be opened"
+                      : entry.path
+                  }
+                  aria-current={isSelected ? "true" : undefined}
+                  onClick={() => {
+                    openFile(entry)
+                    setActiveDirectory(path)
+                  }}
+                  className="h-7 w-full min-w-0 justify-start gap-1.5 px-2.5 text-left"
                 >
-                  <span className="w-4 shrink-0" aria-hidden="true" />
+                  <span className="size-3 shrink-0" aria-hidden="true" />
                   <FileIcon
                     data-icon="inline-start"
                     aria-hidden="true"
                     className="text-muted-foreground"
                   />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                  <span className="shrink-0 text-muted-foreground">
-                    {formatSize(entry.size)}
-                  </span>
+                  {entry.type === "symlink" ? (
+                    <Badge variant="outline" className="shrink-0">
+                      Link
+                    </Badge>
+                  ) : (
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {formatSize(entry.size)}
+                    </span>
+                  )}
                 </Button>
               </li>
             )
           }
+          const dirState = directories[entry.path]
           return (
             <li key={entry.path}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setExpanded((current) => {
-                    const next = new Set(current)
-                    if (next.has(entry.path)) next.delete(entry.path)
-                    else next.add(entry.path)
-                    return next
-                  })
-                  if (!directories[entry.path]) void loadDirectory(entry.path)
-                }}
-                className={cn(
-                  "w-full justify-start gap-2 rounded-none text-left",
-                  isSelected && "bg-muted"
-                )}
+              <Collapsible
+                open={isExpanded}
+                onOpenChange={(open) => setFolderOpen(entry.path, open)}
               >
-                {isExpanded ? (
-                  <CaretDownIcon aria-hidden="true" />
-                ) : (
-                  <CaretRightIcon aria-hidden="true" />
-                )}
-                <FolderIcon
-                  data-icon="inline-start"
-                  aria-hidden="true"
-                  className="text-muted-foreground"
-                />
-                <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-              </Button>
-              {isExpanded ? renderTree(entry.path) : null}
+                <CollapsibleTrigger
+                  style={
+                    isExpanded
+                      ? { top: depth * 28, zIndex: Math.max(1, 20 - depth) }
+                      : undefined
+                  }
+                  className={cn(
+                    "flex h-7 w-full min-w-0 items-center gap-1.5 px-2 text-left text-xs transition-colors hover:bg-muted/70",
+                    isExpanded &&
+                      "sticky border-b border-border/60 bg-background",
+                    activeDirectory === entry.path &&
+                      !selected &&
+                      "bg-muted font-medium text-foreground"
+                  )}
+                >
+                  <CaretRightIcon
+                    aria-hidden="true"
+                    className={cn(
+                      "size-3 shrink-0 text-muted-foreground transition-transform",
+                      isExpanded && "rotate-90"
+                    )}
+                  />
+                  <FolderIcon
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                    className="text-muted-foreground"
+                  />
+                  <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="ml-3 border-l pl-1">
+                    {dirState?.error ? (
+                      <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+                        <span className="truncate">Unavailable</span>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          className="shrink-0"
+                          onClick={() => void loadDirectory(entry.path)}
+                        >
+                          Retry
+                        </Button>
+                      </div>
+                    ) : dirState?.loading && !dirState.entries.length ? (
+                      <div className="px-2 py-1.5">
+                        <TextSkeleton label="Loading folder" />
+                      </div>
+                    ) : (
+                      renderTree(entry.path, depth + 1)
+                    )}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
             </li>
           )
         })}
@@ -397,92 +532,124 @@ export function WorkspaceExplorer({
   }
 
   const viewerPane = (
-    <div className="flex h-full min-h-0 flex-col bg-background">
-      {selected?.type === "file" ? (
-        <>
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="max-w-[min(50vw,24rem)] truncate font-medium text-foreground">
-                {selected.name}
-              </span>
-              <span>{formatSize(preview?.size ?? selected.size)}</span>
-              {preview?.truncated ? (
-                <Badge variant="outline">Preview limited to 1 MiB</Badge>
-              ) : null}
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      {previewError ? (
+        <Empty className="min-h-0 flex-1 border-0">
+          <EmptyHeader>
+            <EmptyTitle>Preview unavailable</EmptyTitle>
+            <EmptyDescription>{previewError}</EmptyDescription>
+          </EmptyHeader>
+          <Button type="button" variant="outline" size="sm" onClick={reload}>
+            Retry
+          </Button>
+        </Empty>
+      ) : previewLoading ? (
+        <div className="p-4">
+          <TextSkeleton label="Loading file" />
+        </div>
+      ) : selected?.type === "file" &&
+        imageMimeForPath(selected.path) &&
+        resolvedSandbox ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-auto p-6">
+          <WorkspaceImage
+            sandboxName={resolvedSandbox}
+            path={selected.path}
+            alt={selected.name}
+            className="max-h-full max-w-full"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={downloadSelected}
+          >
+            <DownloadSimpleIcon data-icon="inline-start" aria-hidden="true" />
+            Download
+          </Button>
+        </div>
+      ) : preview?.isBinary ? (
+        <Empty className="min-h-0 flex-1 border-0">
+          <EmptyHeader>
+            <EmptyTitle>Binary file</EmptyTitle>
+            <EmptyDescription>{preview.mimeType}</EmptyDescription>
+          </EmptyHeader>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={downloadSelected}
+          >
+            <DownloadSimpleIcon data-icon="inline-start" aria-hidden="true" />
+            Download
+          </Button>
+        </Empty>
+      ) : preview ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {preview.truncated ? (
+            <div className="shrink-0 border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
+              Preview truncated. Download the file for full contents.
             </div>
-            <div className="flex items-center gap-1">
-              {isMarkdown ? (
-                <ToggleGroup
-                  aria-label="Markdown view"
-                  value={[markdownMode]}
-                  onValueChange={(values) => {
-                    const next = values[0]
-                    if (next === "preview" || next === "raw") {
-                      setMarkdownMode(next)
-                    }
-                  }}
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
-                >
-                  <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
-                  <ToggleGroupItem value="raw">Source</ToggleGroupItem>
-                </ToggleGroup>
-              ) : null}
-              <Button
-                variant="outline"
-                size="icon-xs"
-                aria-label="Download file"
-                onClick={downloadSelected}
-              >
-                <DownloadSimpleIcon aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
-          {previewError ? (
-            <Empty className="min-h-40">
-              <EmptyHeader>
-                <EmptyTitle>Preview unavailable</EmptyTitle>
-                <EmptyDescription>{previewError}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : previewLoading ? (
-            <TextSkeleton label="Loading preview" />
-          ) : preview?.isBinary ? (
-            <Empty className="min-h-0 flex-1">
-              <EmptyHeader>
-                <EmptyTitle>Binary file</EmptyTitle>
-                <EmptyDescription>{preview.mimeType}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : preview && isMarkdown && markdownMode === "preview" ? (
-            <div className="min-h-0 flex-1 overflow-auto p-4">
-              <MarkdownContent content={preview.content ?? ""} />
-            </div>
-          ) : preview ? (
-            <div className="min-h-0 flex-1 overflow-auto">
-              <CodeBlock
-                size="sm"
-                className="min-h-full border-0 bg-transparent"
-              >
-                <CodeBlockContent lineNumbers className="min-h-full px-0 py-2">
-                  {highlightedLines.map((line, index) => (
-                    <CodeBlockLine key={index}>{line}</CodeBlockLine>
-                  ))}
-                </CodeBlockContent>
-              </CodeBlock>
+          ) : null}
+          {isMarkdown && markdownMode === "preview" ? (
+            <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4">
+              <MarkdownContent
+                content={preview.content ?? ""}
+                className="mx-0 max-w-none text-sm"
+                onOpenRelativeLink={(href) => {
+                  const target = selected
+                    ? resolveWorkspacePath(selected.path, href)
+                    : null
+                  if (!target) return
+                  openWorkspaceFile(target)
+                }}
+                renderRelativeImage={(src, alt, imgProps) => {
+                  const target = selected
+                    ? resolveWorkspacePath(selected.path, src)
+                    : null
+                  const label = alt?.trim() || (target?.split("/").pop() ?? src)
+                  if (!target || !resolvedSandbox) {
+                    return (
+                      <span className="text-xs text-muted-foreground">
+                        {label}
+                      </span>
+                    )
+                  }
+                  return (
+                    <WorkspaceImage
+                      sandboxName={resolvedSandbox}
+                      path={target}
+                      alt={label}
+                      width={imgProps?.width}
+                      height={imgProps?.height}
+                      onClick={() => openWorkspaceFile(target)}
+                    />
+                  )
+                }}
+              />
             </div>
           ) : (
-            <Empty className="h-full min-h-40 border-0">
-              <EmptyHeader>
-                <EmptyTitle>No file selected</EmptyTitle>
-                <EmptyDescription>
-                  Choose a file from the tree to inspect its contents.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-2 font-mono text-xs leading-relaxed">
+              {highlightedLines.map((line, index) => (
+                <div
+                  key={index}
+                  className="flex min-w-0 items-start gap-3 px-3"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-8 shrink-0 text-right text-muted-foreground/70 tabular-nums select-none"
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words wrap-anywhere whitespace-pre-wrap">
+                    {line === "" || (Array.isArray(line) && line.length === 0)
+                      ? "\n"
+                      : line}
+                  </span>
+                </div>
+              ))}
+            </div>
           )}
-        </>
+        </div>
       ) : (
         <Empty className="min-h-0 flex-1 border-0">
           <EmptyHeader>
@@ -525,15 +692,6 @@ export function WorkspaceExplorer({
               1,000+
             </span>
           ) : null}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Search files"
-          onClick={() => setSearchOpen(true)}
-        >
-          <MagnifyingGlassIcon aria-hidden="true" />
         </Button>
         <Button
           type="button"
@@ -589,36 +747,8 @@ export function WorkspaceExplorer({
             <div className="p-3">
               <TextSkeleton label="Loading files" />
             </div>
-          ) : filteredEntries ? (
-            filteredEntries.length ? (
-              <ul className="flex flex-col">
-                {filteredEntries.map((entry) => (
-                  <li key={entry.path}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="w-full justify-start rounded-none"
-                      onClick={() =>
-                        entry.type === "dir"
-                          ? void loadDirectory(entry.path)
-                          : openFile(entry)
-                      }
-                    >
-                      {entry.name}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="p-3 text-xs text-muted-foreground">
-                No matching files.
-              </p>
-            )
-          ) : (root?.entries.length ?? 0) > 0 ? (
-            renderTree(".")
           ) : (
-            <p className="p-3 text-xs text-muted-foreground">Empty folder.</p>
+            renderTree(".")
           )}
         </div>
       ) : null}
@@ -650,10 +780,13 @@ export function WorkspaceExplorer({
         <Breadcrumb className="min-w-0 flex-1 overflow-hidden">
           <BreadcrumbList className="flex-nowrap overflow-hidden text-xs">
             <BreadcrumbItem className="min-w-0">
-              {pathSegments.length ? (
+              {breadcrumbSegments.length ? (
                 <BreadcrumbLink
                   render={
-                    <button type="button" onClick={() => setSelected(null)} />
+                    <button
+                      type="button"
+                      onClick={() => openBreadcrumbDirectory(".")}
+                    />
                   }
                   className="max-w-32 truncate font-mono"
                 >
@@ -678,11 +811,22 @@ export function WorkspaceExplorer({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                       <DropdownMenuGroup>
-                        {collapsedSegments.map((segment, index) => (
-                          <DropdownMenuItem key={`${segment}-${index}`}>
-                            <span className="font-mono text-xs">{segment}</span>
-                          </DropdownMenuItem>
-                        ))}
+                        {collapsedSegments.map((segment, index) => {
+                          const segPath = breadcrumbSegments
+                            .slice(0, index + 1)
+                            .join("/")
+                          return (
+                            <DropdownMenuItem
+                              key={segPath}
+                              onClick={() => openBreadcrumbDirectory(segPath)}
+                            >
+                              <FolderIcon className="size-3.5" />
+                              <span className="font-mono text-xs">
+                                {segment}
+                              </span>
+                            </DropdownMenuItem>
+                          )
+                        })}
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -691,17 +835,34 @@ export function WorkspaceExplorer({
             ) : null}
             {visibleSegments.map((segment, index) => {
               const absoluteIndex = collapsedSegments.length + index
-              const current = absoluteIndex === pathSegments.length - 1
+              const isLast = absoluteIndex === breadcrumbSegments.length - 1
+              const segPath = breadcrumbSegments
+                .slice(0, absoluteIndex + 1)
+                .join("/")
+              const isFileSegment = isLast && selected?.type === "file"
               return (
-                <Fragment key={`${segment}-${absoluteIndex}`}>
+                <Fragment key={segPath}>
                   <BreadcrumbSeparator className="shrink-0" />
-                  <BreadcrumbItem className={current ? "shrink-0" : "min-w-0"}>
-                    {current ? (
-                      <BreadcrumbPage className="whitespace-nowrap">
-                        {segment}
+                  <BreadcrumbItem className={isLast ? "shrink-0" : "min-w-0"}>
+                    {isLast ? (
+                      <BreadcrumbPage className="inline-flex shrink-0 items-center gap-1.5 font-mono whitespace-nowrap">
+                        {isFileSegment ? (
+                          <FileIcon className="size-3.5" />
+                        ) : null}
+                        <span>{segment}</span>
                       </BreadcrumbPage>
                     ) : (
-                      <BreadcrumbLink className="max-w-32 truncate whitespace-nowrap">
+                      <BreadcrumbLink
+                        render={
+                          <button
+                            type="button"
+                            onClick={() =>
+                              !isFileSegment && openBreadcrumbDirectory(segPath)
+                            }
+                          />
+                        }
+                        className="max-w-32 truncate font-mono"
+                      >
                         {segment}
                       </BreadcrumbLink>
                     )}
@@ -712,29 +873,122 @@ export function WorkspaceExplorer({
           </BreadcrumbList>
         </Breadcrumb>
         <span className="sr-only">{displayRoot}</span>
-        {!mobile ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {isMarkdown && preview && !preview.isBinary ? (
+            <ToggleGroup
+              aria-label="Markdown view mode"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[markdownMode]}
+              onValueChange={(values) => {
+                const next = values[0]
+                if (next === "preview" || next === "raw") setMarkdownMode(next)
+              }}
+            >
+              <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
+              <ToggleGroupItem value="raw">Raw</ToggleGroupItem>
+            </ToggleGroup>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="File actions"
+                />
+              }
+            >
+              <DotsThreeIcon weight="bold" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={!preview?.content}
+                onClick={() => void copyContent()}
+              >
+                <CopyIcon aria-hidden="true" />
+                Copy content
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!selected || selected.type !== "file"}
+                onClick={downloadSelected}
+              >
+                <DownloadSimpleIcon aria-hidden="true" />
+                Download file
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!selected}
+                onClick={() => void copyPath()}
+              >
+                <CopyIcon aria-hidden="true" />
+                Copy path
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={openSearch}>
+                <MagnifyingGlassIcon aria-hidden="true" />
+                Search
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label={sidebarOpen ? "Hide file tree" : "Show file tree"}
-            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label="Reload workspace files"
+            title="Reload"
+            onClick={reload}
+          >
+            <ArrowsClockwiseIcon aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={
+              mobile
+                ? showingMobileViewer
+                  ? "Show file tree"
+                  : "Show file viewer"
+                : sidebarOpen
+                  ? "Hide file tree"
+                  : "Show file tree"
+            }
+            title={
+              mobile
+                ? showingMobileViewer
+                  ? "Show file tree"
+                  : "Show file viewer"
+                : sidebarOpen
+                  ? "Hide file tree"
+                  : "Show file tree"
+            }
+            aria-pressed={mobile ? !showingMobileViewer : sidebarOpen}
+            disabled={mobile && !selected}
+            onClick={() => {
+              if (mobile) {
+                setMobileView((view) => (view === "tree" ? "viewer" : "tree"))
+              } else {
+                setSidebarOpen((open) => !open)
+              }
+            }}
           >
             <SidebarSimpleIcon aria-hidden="true" />
           </Button>
-        ) : null}
-        {onClose ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Close workspace explorer"
-            title="Close"
-            onClick={onClose}
-          >
-            <XIcon aria-hidden="true" />
-          </Button>
-        ) : null}
+          {onClose ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Close workspace explorer"
+              title="Close"
+              onClick={onClose}
+            >
+              <XIcon aria-hidden="true" />
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {sleeping ? (

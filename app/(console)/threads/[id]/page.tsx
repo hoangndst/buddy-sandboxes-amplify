@@ -2,9 +2,8 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 
 import { ThreadDetailBreadcrumb } from "@/components/detail-breadcrumb"
-import { StatusBadge } from "@/components/status-badge"
+import { ThreadState } from "@/components/thread-state"
 import { ThreadComputePill } from "@/components/thread-compute-pill"
-import { ThreadRenameButton } from "@/components/thread-panel"
 import { ThreadTranscript } from "@/components/thread-transcript"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -111,23 +110,11 @@ export default async function ThreadPage({
         }
         details={
           <div className="flex min-w-0 flex-col gap-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Title
-                </p>
-                <p className="truncate text-sm">{displayTitle}</p>
-              </div>
-              <ThreadRenameButton
-                threadId={thread.id}
-                title={thread.title || ""}
-              />
-            </div>
             <dl className="flex flex-col gap-3 text-sm">
               <div className="flex items-start justify-between gap-3">
                 <dt className="shrink-0 text-muted-foreground">Status</dt>
                 <dd>
-                  <StatusBadge status={thread.status} />
+                  <ThreadState thread={thread} />
                 </dd>
               </div>
               {(

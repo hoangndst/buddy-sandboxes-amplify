@@ -15,7 +15,6 @@ import {
 import { deleteAgent } from "@/app/actions/resources"
 import { ExportAgent } from "@/components/export-agent"
 import { CredentialName } from "@/components/credential-name"
-import { HarnessIcon } from "@/components/harness-icon"
 import { LoadError } from "@/components/load-error"
 import { StatusBadge } from "@/components/status-badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -75,7 +74,6 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { toast } from "@/components/ui/toast"
 import { inWorkspace } from "@/lib/agent-workspace"
-import { attributionLabel } from "@/lib/credential-label"
 import { harnessNames } from "@/lib/harness-names"
 import { formatRelativeTime } from "@/lib/relative-time"
 import type { agentSchema } from "@/lib/schemas"
@@ -206,13 +204,7 @@ export function AgentsConsole({
               Remove
             </DropdownMenuItem>
           </>
-        ) : (
-          <DropdownMenuItem
-            render={<Link href={`/agents/${encodeURIComponent(agent.id)}`} />}
-          >
-            View agent
-          </DropdownMenuItem>
-        )}
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -220,7 +212,7 @@ export function AgentsConsole({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {!platform ? (
-        <header className="flex flex-wrap items-end justify-between gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-medium tracking-tight">Agents</h1>
           {canCreateAgent ? (
             <Button nativeButton={false} render={<Link href="/agents/new" />}>
@@ -372,7 +364,9 @@ export function AgentsConsole({
                         </CardDescription>
                       </div>
                     </div>
-                    <CardAction>{renderActions(agent)}</CardAction>
+                    {!platform ? (
+                      <CardAction>{renderActions(agent)}</CardAction>
+                    ) : null}
                   </CardHeader>
                   <CardContent className="grid gap-3 text-sm">
                     <div className="flex flex-wrap items-center gap-2">
@@ -445,9 +439,11 @@ export function AgentsConsole({
                       Activity
                     </TableHead>
                     <TableHead className="w-24">Status</TableHead>
-                    <TableHead className="w-12 text-right">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
+                    {!platform ? (
+                      <TableHead className="w-12 text-right">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    ) : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -473,11 +469,6 @@ export function AgentsConsole({
                             >
                               {agent.id}
                             </span>
-                            {attributionLabel(agent) ? (
-                              <span className="block text-xs text-muted-foreground">
-                                by {attributionLabel(agent)}
-                              </span>
-                            ) : null}
                           </div>
                         </div>
                       </TableCell>
@@ -490,10 +481,7 @@ export function AgentsConsole({
                         </TableCell>
                       ) : null}
                       <TableCell className="hidden whitespace-nowrap md:table-cell">
-                        <span className="inline-flex items-center gap-2">
-                          <HarnessIcon id={agent.harnessId} />
-                          {harnessNames[agent.harnessId] || agent.harnessId}
-                        </span>
+                        {harnessNames[agent.harnessId] || agent.harnessId}
                       </TableCell>
                       <TableCell
                         className={
@@ -546,9 +534,11 @@ export function AgentsConsole({
                           }
                         />
                       </TableCell>
-                      <TableCell className="text-right">
-                        {renderActions(agent)}
-                      </TableCell>
+                      {!platform ? (
+                        <TableCell className="text-right">
+                          {renderActions(agent)}
+                        </TableCell>
+                      ) : null}
                     </TableRow>
                   ))}
                 </TableBody>

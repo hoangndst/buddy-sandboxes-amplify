@@ -122,6 +122,7 @@ export function SandboxDetail({
       }
       if (kind === "delete") {
         toast.add({ title: "Sandbox deleted", type: "success" })
+        router.replace("/sandboxes")
         return
       }
       toast.add({ title: `Sandbox ${kind} requested`, type: "success" })

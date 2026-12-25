@@ -49,10 +49,7 @@ export default async function NewThreadPage() {
           </EmptyContent>
         </Empty>
       ) : (
-        <CreateThreadForm
-          agents={choices.agents}
-          sandboxes={choices.sandboxes}
-        />
+        <CreateThreadForm agents={choices.agents} />
       )}
     </div>
   )

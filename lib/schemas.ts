@@ -276,6 +276,16 @@ export const credentialSchema = z.object({
   updatedAt: text,
   lastUsedAt: z.string().nullish(),
   expiresAt: z.string().nullish(),
+  apiMode: text,
+  discoveredCapabilities: z
+    .object({
+      chatCompletions: text,
+      responsesApi: text,
+      supportedApiModes: z.array(z.string()).nullish(),
+      recommendedApiMode: text,
+      probedAt: text,
+    })
+    .nullish(),
 })
 
 export const credentialListSchema = z.object({
@@ -438,6 +448,8 @@ export const harnessSchema = z.object({
   enabled: z.boolean().optional(),
   builtin: z.boolean().optional(),
   provider: text,
+  supportedApiModes: z.array(z.string()).nullish(),
+  preferredApiMode: text,
 })
 
 export const harnessListSchema = z.object({

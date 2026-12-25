@@ -12,6 +12,8 @@ import { ChoiceSelect } from "@/components/choice-select"
 import type { Choice } from "@/lib/form-choices"
 import { SubmitButton } from "@/components/submit-button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { DialogFooter } from "@/components/ui/dialog"
 import {
   Field,
   FieldDescription,
@@ -95,56 +97,55 @@ export function CreateTaskForm({
 
 export function CreateThreadForm({
   agents,
-  sandboxes,
+  defaultAgentId,
+  onCancel,
 }: {
   agents: Choice[]
-  sandboxes: Choice[]
+  defaultAgentId?: string
+  onCancel?: () => void
 }) {
   const [state, action] = useActionState(createThread, null)
+  const lockedAgentId =
+    defaultAgentId && agents.some((agent) => agent.value === defaultAgentId)
+      ? defaultAgentId
+      : agents.length === 1
+        ? agents[0]?.value
+        : undefined
   return (
-    <form action={action}>
-      <FieldGroup className="gap-8">
-        <FieldSet>
-          <FieldLegend>Thread</FieldLegend>
-          <Field>
-            <FieldLabel htmlFor="title">Title</FieldLabel>
-            <Input id="title" name="title" placeholder="Optional" />
-          </Field>
-        </FieldSet>
-        <FieldSet>
-          <FieldLegend>Where it runs</FieldLegend>
+    <form action={action} className="grid gap-4">
+      <FieldGroup>
+        {lockedAgentId ? (
+          <input type="hidden" name="agentId" value={lockedAgentId} />
+        ) : (
           <ChoiceSelect
             id="agentId"
             name="agentId"
             label="Agent"
-            placeholder="Choose an agent"
+            placeholder="Choose agent"
             choices={agents}
             required
-            defaultValue={agents.length === 1 ? agents[0]?.value : undefined}
-            description="Picked from the agents in this namespace."
           />
-          {sandboxes.length > 0 ? (
-            <ChoiceSelect
-              id="workspaceName"
-              name="workspaceName"
-              label="Sandbox"
-              placeholder="No sandbox"
-              choices={sandboxes}
-              description="Optional. Pick a sandbox, or leave this unset."
-            />
-          ) : (
-            <Field>
-              <FieldLabel>Sandbox</FieldLabel>
-              <FieldDescription>
-                No sandboxes in this namespace. The thread can start without
-                one.
-              </FieldDescription>
-            </Field>
-          )}
-        </FieldSet>
+        )}
+        <Field>
+          <FieldLabel htmlFor="title">Title</FieldLabel>
+          <Input
+            id="title"
+            name="title"
+            required
+            maxLength={120}
+            placeholder="What should this thread work on?"
+          />
+        </Field>
         <FormError error={state?.error} />
-        <SubmitButton>Create thread</SubmitButton>
       </FieldGroup>
+      <DialogFooter>
+        {onCancel ? (
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : null}
+        <SubmitButton>Create thread</SubmitButton>
+      </DialogFooter>
     </form>
   )
 }

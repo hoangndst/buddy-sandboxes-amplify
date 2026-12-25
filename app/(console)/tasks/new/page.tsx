@@ -27,6 +27,11 @@ export default async function NewTaskPage() {
   const current = "data" in identity ? identity.data : null
   const namespace = current?.activeNamespace || current?.namespace || ""
   if (!namespace) redirect("/")
+  const namespaceRole = current?.activeNamespaceRole ?? "member"
+  const canManageNamespace =
+    current?.role === "admin" ||
+    namespaceRole === "owner" ||
+    namespaceRole === "admin"
 
   const agents =
     "error" in agentsResult
@@ -72,7 +77,12 @@ export default async function NewTaskPage() {
         <h1 className="text-3xl font-medium tracking-tight">Submit task</h1>
       </header>
       <Separator />
-      <TaskSubmitPageForm agents={agents} credentials={credentials} />
+      <TaskSubmitPageForm
+        agents={agents}
+        credentials={credentials}
+        namespace={namespace}
+        canManageNamespace={canManageNamespace}
+      />
     </div>
   )
 }
@@ -80,16 +90,20 @@ export default async function NewTaskPage() {
 function TaskSubmitPageForm({
   agents,
   credentials,
+  namespace,
+  canManageNamespace,
 }: {
   agents: Parameters<typeof TaskSubmitForm>[0]["agents"]
   credentials: Parameters<typeof TaskSubmitForm>[0]["credentials"]
+  namespace: string
+  canManageNamespace: boolean
 }) {
   return (
     <TaskSubmitForm
       agents={agents}
       credentials={credentials ?? []}
-      onCancel={() => undefined}
-      page
+      namespace={namespace}
+      canManageNamespace={canManageNamespace}
     />
   )
 }

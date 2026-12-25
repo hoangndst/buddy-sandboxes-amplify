@@ -477,7 +477,6 @@ function ConsoleSidebar({
                   <SidebarMenuItem key={item.url}>
                     <SidebarMenuButton
                       size="sm"
-                      tooltip={item.title}
                       render={
                         <Link
                           onNavigate={() => setOpenMobile(false)}
@@ -663,7 +662,7 @@ function ConsoleMain({ children }: { children: React.ReactNode }) {
         tabIndex={-1}
         className={
           fullWidth
-            ? "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
+            ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
             : marketplaceChrome
               ? "mx-auto min-h-0 w-full max-w-[1680px] min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-8 2xl:px-10"
               : "mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-4 py-6 lg:px-8 2xl:px-10"
@@ -716,15 +715,9 @@ export function ConsoleFrame({
           ownedNamespaces: ownedCount,
           effectiveMaxOwnedNamespaces: maxOwned,
         }
-  const pathname = usePathname()
-  const marketplaceChrome = pathname.startsWith("/marketplace")
   return (
     <BreadcrumbOverrideProvider>
-      <SidebarProvider
-        className={
-          marketplaceChrome ? undefined : "h-auto min-h-svh overflow-visible"
-        }
-      >
+      <SidebarProvider>
         <ConsoleSidebar
           identity={identity}
           pending={pending}

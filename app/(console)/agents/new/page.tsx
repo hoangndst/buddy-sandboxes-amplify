@@ -41,6 +41,7 @@ export default async function NewAgentPage() {
     .map((item) => ({
       id: item.value,
       name: harnessNames[item.value] || item.label,
+      builtin: true,
     }))
   if (canManage) {
     const listed = await load(() =>
@@ -55,6 +56,9 @@ export default async function NewAgentPage() {
           id: item.id,
           name: item.name || harnessNames[item.id] || item.id,
           provider: item.provider,
+          builtin: Boolean(item.builtin),
+          supportedApiModes: item.supportedApiModes ?? undefined,
+          preferredApiMode: item.preferredApiMode ?? undefined,
         }))
       }
     }
@@ -73,6 +77,15 @@ export default async function NewAgentPage() {
                   name: item.name ?? undefined,
                   scope: item.scope,
                   defaultModel: item.defaultModel ?? undefined,
+                  baseUrl: item.baseUrl ?? undefined,
+                  apiMode: item.apiMode ?? undefined,
+                  discoveredCapabilities: item.discoveredCapabilities
+                    ? {
+                        supportedApiModes:
+                          item.discoveredCapabilities.supportedApiModes ??
+                          undefined,
+                      }
+                    : undefined,
                 },
               ]
             : []

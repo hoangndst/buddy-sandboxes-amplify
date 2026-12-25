@@ -133,7 +133,7 @@ export function TaskActions({
               onClick={() => void cancel()}
             >
               {busy ? <Spinner data-icon="inline-start" /> : null}
-              {busy ? "Cancelling" : "Cancel task"}
+              {busy ? "Cancelling…" : "Cancel task"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

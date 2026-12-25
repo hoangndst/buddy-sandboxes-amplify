@@ -1,5 +1,4 @@
 import { AccountSettings } from "@/app/(console)/account/settings/account-settings"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
 import { buddyParsed, load } from "@/lib/buddy"
 import { accountIdentitySchema } from "@/lib/schemas"
@@ -13,8 +12,7 @@ export default async function SettingsPage() {
     load(() => buddyParsed("auth/whoami", accountIdentitySchema)),
     getSession(),
   ])
-  const failed = "error" in result
-  const data = failed ? null : result.data
+  const data = "error" in result ? null : result.data
   const roles = (data?.roles ?? []).filter(
     (role): role is string => typeof role === "string"
   )
@@ -43,14 +41,7 @@ export default async function SettingsPage() {
         </h1>
       </header>
       <Separator />
-      {failed ? (
-        <Alert variant="destructive">
-          <AlertTitle>Request failed</AlertTitle>
-          <AlertDescription>{result.error}</AlertDescription>
-        </Alert>
-      ) : (
-        <AccountSettings identity={identity} />
-      )}
+      <AccountSettings identity={identity} />
     </div>
   )
 }

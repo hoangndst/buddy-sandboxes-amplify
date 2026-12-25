@@ -61,7 +61,7 @@ import {
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
 import { canSuspendSandbox } from "@/lib/sandbox"
-import { sandboxDisplayStatus, sandboxIsSleeping } from "@/lib/sandbox-status"
+import { sandboxDisplayStatus } from "@/lib/sandbox-status"
 import { sandboxDiagnosticsSchema, sandboxSchema } from "@/lib/schemas"
 import { cn } from "cn"
 
@@ -118,8 +118,7 @@ export default async function SandboxPage({
     diagnostics = null
   }
 
-  const sleeping = sandboxIsSleeping(sandbox)
-  const running = sandbox.phase?.toLowerCase() === "running" && !sleeping
+  const running = sandbox.phase?.toLowerCase() === "running"
   const displayStatus = sandboxDisplayStatus(sandbox)
   const readOnly =
     sandbox.effectiveWorkspace?.readOnly ??
