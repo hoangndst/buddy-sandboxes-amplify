@@ -7,6 +7,7 @@ import {
   archiveThread,
   deleteThread,
   renameThread,
+  restoreThread,
 } from "@/app/actions/resources"
 import { SubmitButton } from "@/components/submit-button"
 import {
@@ -129,50 +130,41 @@ export function ThreadControls({
 }) {
   const label = title?.trim() || "this thread"
   return (
-    <div className="flex flex-wrap gap-2">
-      {archived ? null : (
-        <AlertDialog>
-          <AlertDialogTrigger render={<Button variant="outline" />}>
-            Archive
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Archive {label}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Archived threads stay in the list but no longer accept new
-                messages.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep active</AlertDialogCancel>
-              <form action={archiveThread}>
-                <input type="hidden" name="id" value={threadId} />
-                <AlertDialogAction type="submit" variant="outline">
-                  Archive
-                </AlertDialogAction>
-              </form>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+    <div className="flex flex-col gap-2">
+      {archived ? (
+        <form action={restoreThread}>
+          <input type="hidden" name="id" value={threadId} />
+          <Button type="submit" variant="outline" className="w-full">
+            Restore thread
+          </Button>
+        </form>
+      ) : (
+        <form action={archiveThread}>
+          <input type="hidden" name="id" value={threadId} />
+          <Button type="submit" variant="outline" className="w-full">
+            Archive thread
+          </Button>
+        </form>
       )}
       <AlertDialog>
-        <AlertDialogTrigger render={<Button variant="destructive" />}>
-          Delete
+        <AlertDialogTrigger
+          render={<Button variant="destructive" className="w-full" />}
+        >
+          Delete thread
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {label}?</AlertDialogTitle>
+            <AlertDialogTitle>Delete thread?</AlertDialogTitle>
             <AlertDialogDescription>
-              The thread is removed. Tasks that already ran stay in the task
-              list.
+              This permanently removes “{label}” and its conversation history.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep thread</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <form action={deleteThread}>
               <input type="hidden" name="id" value={threadId} />
               <AlertDialogAction type="submit" variant="destructive">
-                Delete thread
+                Delete
               </AlertDialogAction>
             </form>
           </AlertDialogFooter>

@@ -37,6 +37,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Choice } from "@/lib/form-choices"
@@ -201,13 +202,13 @@ export function ThreadsConsole({
       <aside
         aria-label="Agents"
         className={cn(
-          "flex shrink-0 flex-col border-b transition-[width] duration-150 md:border-r md:border-b-0",
+          "flex shrink-0 flex-col transition-[width] duration-150 md:min-h-0",
           collapsed ? "md:w-14" : "md:w-56"
         )}
       >
         <div
           className={cn(
-            "flex items-center px-3 py-2.5 md:border-b",
+            "flex h-12 shrink-0 items-center px-3",
             collapsed ? "md:justify-center md:px-2" : "justify-between"
           )}
         >
@@ -244,7 +245,8 @@ export function ThreadsConsole({
           </div>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:gap-0.5 md:overflow-y-auto md:p-2">
+        <Separator className="hidden md:block" />
+        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:min-h-0 md:flex-1 md:flex-col md:gap-0.5 md:overflow-y-auto md:p-2">
           {agents.map((agent) => {
             const active = displayedAgentId === agent.id
             const count =
@@ -290,9 +292,11 @@ export function ThreadsConsole({
           })}
         </nav>
       </aside>
+      <Separator className="md:hidden" />
+      <Separator orientation="vertical" className="hidden md:block" />
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+        <header className="flex min-h-12 shrink-0 flex-col items-stretch gap-2 px-4 py-2 lg:h-12 lg:flex-row lg:flex-nowrap lg:items-center lg:gap-3 lg:py-0">
           {displayedAgent ? (
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <Avatar size="sm" className="shrink-0">
@@ -305,10 +309,13 @@ export function ThreadsConsole({
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0">
-                <h1 className="truncate text-sm leading-tight font-medium">
+                <h1
+                  className="text-sm leading-tight font-medium wrap-anywhere"
+                  title={displayedAgent.name}
+                >
                   {displayedAgent.name}
                 </h1>
-                <p className="flex flex-wrap items-center gap-2 truncate text-xs text-muted-foreground">
+                <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-none text-muted-foreground">
                   <span>
                     {harnessNames[displayedAgent.harnessId] ||
                       displayedAgent.harnessId}
@@ -323,10 +330,10 @@ export function ThreadsConsole({
             </div>
           ) : (
             <div className="min-w-0 flex-1">
-              <h1 className="text-sm font-medium">Threads</h1>
+              <h1 className="text-sm leading-tight font-medium">Threads</h1>
             </div>
           )}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {displayedAgent ? (
               <Link
                 href={`/agents/${encodeURIComponent(displayedAgent.id)}`}
@@ -338,8 +345,9 @@ export function ThreadsConsole({
             <CreateThreadDialog agents={agentChoices} sandboxes={sandboxes} />
           </div>
         </header>
+        <Separator />
 
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
           <InputGroup className="w-full sm:max-w-xs">
             <InputGroupAddon>
               <MagnifyingGlassIcon aria-hidden="true" />
@@ -371,6 +379,7 @@ export function ThreadsConsole({
             </TabsList>
           </Tabs>
         </div>
+        <Separator />
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {isPending ? (
@@ -402,13 +411,19 @@ export function ThreadsConsole({
                   key={thread.id}
                   href={`/threads/${encodeURIComponent(thread.id)}`}
                   prefetch={false}
-                  className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-muted/40"
+                  className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm leading-tight font-medium">
+                    <p
+                      className="text-sm leading-tight font-medium wrap-anywhere"
+                      title={thread.title?.trim() || "Untitled thread"}
+                    >
                       {thread.title?.trim() || "Untitled thread"}
                     </p>
-                    <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                    <p
+                      className="mt-0.5 font-mono text-xs wrap-anywhere text-muted-foreground"
+                      title={thread.workspaceName || thread.id}
+                    >
                       {thread.workspaceName || thread.id}
                     </p>
                   </div>

@@ -10,9 +10,15 @@ import {
   DownloadSimpleIcon,
   FileIcon,
   FolderIcon,
+  MagnifyingGlassIcon,
   UploadSimpleIcon,
 } from "@phosphor-icons/react"
 import { Badge } from "@/components/ui/badge"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -160,6 +166,7 @@ export function SandboxFiles({
   } | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [uploading, setUploading] = useState<"file" | "archive" | null>(null)
+  const [filter, setFilter] = useState("")
   const fileInput = useRef<HTMLInputElement>(null)
   const archiveInput = useRef<HTMLInputElement>(null)
 
@@ -319,7 +326,10 @@ export function SandboxFiles({
   }
 
   function renderTree(path: string): React.ReactNode {
-    const entries = directories[path]?.entries ?? []
+    const term = filter.trim().toLowerCase()
+    const entries = (directories[path]?.entries ?? []).filter((entry) =>
+      term ? entry.name.toLowerCase().includes(term) : true
+    )
     return (
       <ul className="flex flex-col">
         {entries.map((entry) => {
@@ -653,7 +663,18 @@ export function SandboxFiles({
             <CardTitle>Workspace</CardTitle>
             {readOnly && <Badge variant="outline">Read only</Badge>}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="w-full sm:w-56">
+              <InputGroupAddon>
+                <MagnifyingGlassIcon aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                placeholder="Filter files…"
+                aria-label="Filter loaded files"
+              />
+            </InputGroup>
             <input
               ref={fileInput}
               className="sr-only"
@@ -703,8 +724,14 @@ export function SandboxFiles({
           </div>
         </div>
       </CardHeader>
-      <CardContent className="grid min-w-0 gap-4 pt-0 md:grid-cols-[minmax(15rem,0.85fr)_minmax(0,1.4fr)]">
-        <section aria-label="Workspace file tree" className="min-w-0">
+      <CardContent className="grid min-w-0 gap-4 pt-0 lg:grid-cols-[minmax(15rem,0.85fr)_minmax(0,1.4fr)]">
+        <section
+          aria-label="Workspace file tree"
+          className={cn(
+            "min-w-0",
+            selected?.type === "file" && "hidden lg:block"
+          )}
+        >
           <div
             className={cn(
               "flex h-[min(60vh,34rem)] min-h-40 flex-col overflow-hidden border",

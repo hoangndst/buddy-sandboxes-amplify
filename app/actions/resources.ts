@@ -360,6 +360,37 @@ export async function deleteAgent(formData: FormData) {
   }
 }
 
+export async function setAgentEnabled(id: string, enabled: boolean) {
+  const parsedId = resourceId.safeParse(id)
+  if (!parsedId.success) return { error: "Invalid agent" }
+  try {
+    const agent = await buddyParsed(
+      `agents/${encodeURIComponent(parsedId.data)}`,
+      agentSchema
+    )
+    const access = await editorAccess()
+    if (
+      !canEditAgent({
+        platformRole: access.platformRole,
+        namespaceRole: access.namespaceRole,
+        activeNamespace: access.activeNamespace,
+        ownerKind: agent.ownerKind,
+        ownerNamespace: agent.ownerNamespace,
+      })
+    ) {
+      return { error: "You cannot edit this agent" }
+    }
+    await mutate(`agents/${encodeURIComponent(parsedId.data)}`, "PATCH", {
+      enabled,
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/agents")
+  revalidatePath(`/agents/${parsedId.data}`)
+  return null
+}
+
 export async function updateAgent(
   _state: { error: string } | null,
   formData: FormData
@@ -512,6 +543,14 @@ export async function archiveThread(formData: FormData) {
   const id = resourceId.parse(formData.get("id"))
   await mutate(`threads/${encodeURIComponent(id)}`, "PATCH", {
     status: "archived",
+  })
+  revalidatePath(`/threads/${id}`)
+}
+
+export async function restoreThread(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await mutate(`threads/${encodeURIComponent(id)}`, "PATCH", {
+    status: "active",
   })
   revalidatePath(`/threads/${id}`)
 }

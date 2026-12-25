@@ -200,17 +200,17 @@ export function SandboxDetail({
               ) : (
                 <PlayIcon data-icon="inline-start" aria-hidden="true" />
               )}
-              {busy ? "Waking" : "Wake"}
+              {busy ? "Waking…" : "Wake"}
             </Button>
           ) : suspending ? (
             <Button variant="outline" disabled>
               <Spinner data-icon="inline-start" />
-              Suspending
+              Suspending…
             </Button>
           ) : resuming ? (
             <Button variant="outline" disabled>
               <Spinner data-icon="inline-start" />
-              Waking
+              Waking…
             </Button>
           ) : (
             <Button

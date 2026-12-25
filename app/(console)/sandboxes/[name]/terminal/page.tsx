@@ -39,7 +39,9 @@ export default async function SandboxTerminalPage({
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-medium">Terminal</h1>
           <StatusBadge status={sandbox.phase} />
-          <span className="text-sm text-muted-foreground">{sandbox.name}</span>
+          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+            {sandbox.name}
+          </span>
         </div>
         <Button
           nativeButton={false}

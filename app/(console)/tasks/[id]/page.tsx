@@ -84,7 +84,13 @@ export default async function TaskPage({
     (task.usedInputTokens ?? 0) +
     (task.usedOutputTokens ?? 0) +
     (task.usedCachedTokens ?? 0)
-  const costLabel = `$${((task.usedCostCents ?? 0) / 100).toFixed(4)}${task.maxCostCents ? ` / $${(task.maxCostCents / 100).toFixed(2)}` : ""}`
+  const usedCost = task.usedCostCents ?? 0
+  const costLabel =
+    usedCost === 0
+      ? totalTokens > 0
+        ? "Not tracked"
+        : "-"
+      : `$${(usedCost / 100).toFixed(4)}${task.maxCostCents ? ` / $${(task.maxCostCents / 100).toFixed(2)}` : ""}`
   const tokensLabel = `${totalTokens.toLocaleString()}${task.maxTotalTokens ? ` / ${task.maxTotalTokens.toLocaleString()}` : ""}`
   const turnsLabel = `${task.usedTurns ?? 0}${task.maxTurns ? ` / ${task.maxTurns}` : ""}`
   return (
@@ -179,22 +185,24 @@ export default async function TaskPage({
               </span>
             </div>
             {rows.length ? (
-              <div className="overflow-x-auto border-y">
-                <Table className="w-full">
+              <div className="min-w-0 overflow-x-auto border-y">
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Attempt</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="hidden sm:table-cell">
+                      <TableHead className="w-full min-w-0">Attempt</TableHead>
+                      <TableHead className="w-28 whitespace-nowrap">
+                        Status
+                      </TableHead>
+                      <TableHead className="hidden w-40 lg:table-cell xl:w-48">
                         Usage
                       </TableHead>
-                      <TableHead className="hidden xl:table-cell">
+                      <TableHead className="hidden w-36 2xl:table-cell">
                         Credential
                       </TableHead>
-                      <TableHead className="hidden md:table-cell">
+                      <TableHead className="hidden w-40 xl:table-cell">
                         Sandbox
                       </TableHead>
-                      <TableHead className="hidden lg:table-cell">
+                      <TableHead className="hidden w-40 2xl:table-cell">
                         Created
                       </TableHead>
                     </TableRow>
@@ -205,35 +213,56 @@ export default async function TaskPage({
                         (execution.usedInputTokens ?? 0) +
                         (execution.usedOutputTokens ?? 0) +
                         (execution.usedCachedTokens ?? 0)
-                      const execCost = `$${((execution.usedCostCents ?? 0) / 100).toFixed(4)}`
+                      const execUsedCost = execution.usedCostCents ?? 0
+                      const execCost =
+                        execUsedCost === 0
+                          ? execTokens > 0
+                            ? "Not tracked"
+                            : "-"
+                          : `$${(execUsedCost / 100).toFixed(4)}`
                       return (
                         <TableRow key={execution.id}>
-                          <TableCell>
+                          <TableCell className="min-w-0">
                             <Link
                               className="font-medium hover:underline"
                               href={`/executions/${encodeURIComponent(execution.id)}`}
                             >
-                              {execution.attemptNumber}
+                              Attempt {execution.attemptNumber}
                             </Link>
-                            <span className="block font-mono text-xs text-muted-foreground">
+                            <span
+                              className="block truncate font-mono text-xs text-muted-foreground"
+                              title={execution.id}
+                            >
                               {execution.id}
                             </span>
                           </TableCell>
                           <TableCell>
                             <StatusBadge status={execution.status} />
                           </TableCell>
-                          <TableCell className="hidden font-mono text-xs whitespace-nowrap text-muted-foreground sm:table-cell">
-                            {execTokens.toLocaleString()} tok, {execCost},{" "}
-                            {execution.usedTurns ?? 0} turns
+                          <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">
+                            <span
+                              className="block"
+                              title={`${execTokens.toLocaleString()} tok, ${execCost}, ${execution.usedTurns ?? 0} turns`}
+                            >
+                              {execTokens.toLocaleString()} tok
+                            </span>
+                            <span className="block wrap-anywhere text-muted-foreground">
+                              {execCost}, {execution.usedTurns ?? 0} turns
+                            </span>
                           </TableCell>
-                          <TableCell className="hidden max-w-36 truncate font-mono text-xs text-muted-foreground xl:table-cell">
-                            <CredentialName binding={execution} fallback="-" />
+                          <TableCell className="hidden min-w-0 truncate font-mono text-xs text-muted-foreground 2xl:table-cell">
+                            <CredentialName
+                              binding={execution}
+                              id={execution.resolvedCredentialId}
+                              fallback="-"
+                            />
                           </TableCell>
-                          <TableCell className="hidden max-w-44 truncate md:table-cell">
+                          <TableCell className="hidden min-w-0 truncate xl:table-cell">
                             {execution.sandboxName ? (
                               <Link
-                                className="hover:underline"
+                                className="block truncate hover:underline"
                                 href={`/sandboxes/${encodeURIComponent(execution.sandboxName)}`}
+                                title={execution.sandboxName}
                               >
                                 {execution.sandboxName}
                               </Link>
@@ -241,14 +270,7 @@ export default async function TaskPage({
                               "-"
                             )}
                           </TableCell>
-                          <TableCell
-                            className="hidden whitespace-nowrap text-muted-foreground lg:table-cell"
-                            title={
-                              execution.completedAt
-                                ? `Completed ${date(execution.completedAt)}`
-                                : undefined
-                            }
-                          >
+                          <TableCell className="hidden whitespace-nowrap text-muted-foreground 2xl:table-cell">
                             {date(execution.createdAt)}
                           </TableCell>
                         </TableRow>

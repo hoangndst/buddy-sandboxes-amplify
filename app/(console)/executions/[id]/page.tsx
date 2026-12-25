@@ -28,6 +28,9 @@ const activeStatuses = new Set([
   "scheduled",
   "running",
   "verifying",
+  "waking",
+  "waiting_for_input",
+  "waiting_for_input_detached",
 ])
 
 export default async function ExecutionPage({
@@ -135,6 +138,7 @@ export default async function ExecutionPage({
             id={execution.id}
             live={isActive}
             initialStatus={execution.status}
+            debugDetails
           />
         }
         response={

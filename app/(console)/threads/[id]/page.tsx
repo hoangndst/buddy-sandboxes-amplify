@@ -1,27 +1,21 @@
-import type { ReactNode } from "react"
+import Link from "next/link"
 import { notFound } from "next/navigation"
 
 import { ThreadDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { StatusBadge } from "@/components/status-badge"
-import { ThreadChat } from "@/components/thread-chat"
 import { ThreadComputePill } from "@/components/thread-compute-pill"
-import { ThreadControls, ThreadRenameButton } from "@/components/thread-panel"
+import { ThreadRenameButton } from "@/components/thread-panel"
+import { ThreadTranscript } from "@/components/thread-transcript"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
 import { namespaceHeader } from "@/lib/namespace"
 import { resourceId } from "@/lib/names"
 import { getProfileImageUrl } from "@/lib/profile-images"
 import { agentSchema, threadDetailSchema } from "@/lib/schemas"
-import { isActiveStatus } from "@/lib/status"
-
-function when(value?: string | null) {
-  if (!value) return undefined
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
-}
+import { ThreadControls } from "@/components/thread-panel"
 
 function threadLabel(title: string) {
   const trimmed = title?.trim()
@@ -70,40 +64,29 @@ export default async function ThreadPage({
     }
   }
   const items = turns ?? []
-  const activeTurn = items.some(
-    (turn) =>
-      !turn.completedAt && isActiveStatus(turn.executionStatus || turn.status)
-  )
   const archived = thread.status === "archived"
   const displayTitle = threadLabel(thread.title)
-  const info: Array<[string, ReactNode]> = [
-    ["Status", <StatusBadge key="status" status={thread.status} />],
-    ...(
-      [
-        ["Agent", thread.agentName || "None"],
-        ["Workspace", thread.workspaceName || "None"],
-        ["Namespace", thread.namespace],
-        ["Updated", when(thread.updatedAt)],
-        ["Warm state", thread.warmState],
-      ] as Array<[string, string | undefined]>
-    ).filter((entry): entry is [string, string] => Boolean(entry[1])),
-  ]
+  const sandboxName =
+    thread.warmSandboxName?.trim() || thread.workspaceName?.trim() || ""
+  const workspaceLabel = thread.workspaceName?.trim() || "workspace"
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <h1 className="sr-only">{displayTitle}</h1>
       <ThreadDetailBreadcrumb
         agentId={thread.agentId}
         agentName={thread.agentName}
         label={displayTitle}
       />
-      <ThreadChat
+      <ThreadTranscript
         threadId={thread.id}
         agentName={thread.agentName}
         archived={archived}
         turns={items}
+        sandboxName={sandboxName}
+        warmState={thread.warmState}
+        workspaceLabel={workspaceLabel}
         header={
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <Avatar size="default" className="size-8 shrink-0">
               <AvatarImage src={agentImageUrl ?? undefined} alt="" />
               <AvatarFallback>
@@ -113,18 +96,21 @@ export default async function ThreadPage({
                   .toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <span className="min-w-0 truncate text-sm font-medium">
+            <h1
+              className="max-w-full min-w-0 text-sm font-medium wrap-anywhere"
+              title={displayTitle}
+            >
               {displayTitle}
-            </span>
+            </h1>
             <ThreadComputePill
-              warmState={activeTurn ? "running_turn" : thread.warmState}
+              warmState={thread.warmState}
               idleExpiresAt={thread.idleExpiresAt}
               workspaceName={thread.workspaceName}
             />
           </div>
         }
         details={
-          <div className="flex flex-col gap-6">
+          <div className="flex min-w-0 flex-col gap-4">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-muted-foreground">
@@ -137,33 +123,60 @@ export default async function ThreadPage({
                 title={thread.title || ""}
               />
             </div>
-            {info.length > 0 ? (
-              <Table>
-                <TableBody>
-                  {info.map(([label, value]) => (
-                    <TableRow key={label}>
-                      <TableCell className="w-28 pl-0 text-muted-foreground">
-                        {label}
-                      </TableCell>
-                      <TableCell className="pr-0 break-words">
-                        {value}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+            <dl className="flex flex-col gap-3 text-sm">
+              <div className="flex items-start justify-between gap-3">
+                <dt className="shrink-0 text-muted-foreground">Status</dt>
+                <dd>
+                  <StatusBadge status={thread.status} />
+                </dd>
+              </div>
+              {(
+                [
+                  ["Title", displayTitle],
+                  ["Agent", thread.agentName],
+                  ["Workspace", thread.workspaceName],
+                  ["Namespace", thread.namespace],
+                  [
+                    "Updated",
+                    thread.updatedAt
+                      ? new Date(thread.updatedAt).toLocaleString()
+                      : undefined,
+                  ],
+                  ["Thread ID", thread.id],
+                ] as Array<[string, string | undefined | null]>
+              )
+                .filter((entry): entry is [string, string] => Boolean(entry[1]))
+                .map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex items-start justify-between gap-3"
+                  >
+                    <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                    <dd className="min-w-0 text-right wrap-anywhere">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+            </dl>
+            {thread.agentId ? (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={
+                  <Link
+                    href={`/agents/${encodeURIComponent(thread.agentId)}`}
+                  />
+                }
+              >
+                View agent
+              </Button>
             ) : null}
             <Separator />
-            <div className="flex flex-col gap-3">
-              <p className="text-xs font-medium text-muted-foreground">
-                Actions
-              </p>
-              <ThreadControls
-                threadId={thread.id}
-                archived={archived}
-                title={displayTitle}
-              />
-            </div>
+            <ThreadControls
+              threadId={thread.id}
+              archived={archived}
+              title={displayTitle}
+            />
           </div>
         }
       />

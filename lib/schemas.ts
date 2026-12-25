@@ -68,6 +68,38 @@ export const sandboxSchema = z.object({
   labels: z.record(z.string(), z.string()).nullish(),
 })
 
+export const sandboxDiagnosticsSchema = z.object({
+  sandboxName: z.string().optional(),
+  namespace: z.string().optional(),
+  podName: text,
+  podPhase: text,
+  containers: z
+    .array(
+      z.object({
+        name: z.string(),
+        kind: z.string(),
+        state: z.string(),
+        ready: z.boolean(),
+        restartCount: z.number(),
+        reason: text,
+        message: text,
+        exitCode: z.number().nullish(),
+      })
+    )
+    .nullish(),
+  events: z
+    .array(
+      z.object({
+        type: z.string(),
+        reason: z.string(),
+        message: z.string(),
+        count: z.number(),
+        lastSeen: text,
+      })
+    )
+    .nullish(),
+})
+
 export const sandboxListSchema = z.object({
   items: z.array(sandboxSchema).nullish(),
   total: count,
@@ -200,6 +232,7 @@ export const threadSchema = z.object({
   warmState: text,
   idleExpiresAt: text,
   updatedAt: text,
+  warmSandboxName: text,
 })
 
 export const threadListSchema = z.object({

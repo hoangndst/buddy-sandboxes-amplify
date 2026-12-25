@@ -13,6 +13,7 @@ import {
 } from "@phosphor-icons/react"
 
 import { deleteAgent } from "@/app/actions/resources"
+import { ExportAgent } from "@/components/export-agent"
 import { CredentialName } from "@/components/credential-name"
 import { HarnessIcon } from "@/components/harness-icon"
 import { LoadError } from "@/components/load-error"
@@ -118,6 +119,7 @@ export function AgentsConsole({
   const router = useRouter()
   const [busy, startTransition] = useTransition()
   const [deleteTarget, setDeleteTarget] = useState<AgentRow | null>(null)
+  const [exportTarget, setExportTarget] = useState<AgentRow | null>(null)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [view, setView] = useState<"table" | "cards">("table")
@@ -183,6 +185,9 @@ export function AgentsConsole({
         <DotsThreeIcon weight="bold" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        <DropdownMenuItem onClick={() => setExportTarget(agent)}>
+          Export YAML
+        </DropdownMenuItem>
         {canManageAgent(agent) ? (
           <>
             <DropdownMenuItem
@@ -251,6 +256,15 @@ export function AgentsConsole({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {exportTarget ? (
+        <ExportAgent
+          agent={exportTarget}
+          open={Boolean(exportTarget)}
+          onOpenChange={(open) => {
+            if (!open) setExportTarget(null)
+          }}
+        />
+      ) : null}
       {loadFailed ? (
         <LoadError
           title="Could not load agents"

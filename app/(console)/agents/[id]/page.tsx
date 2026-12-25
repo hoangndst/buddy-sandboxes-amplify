@@ -1,18 +1,25 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
-import { notFound, redirect } from "next/navigation"
+import { notFound } from "next/navigation"
 
+import {
+  AgentEnabledSwitch,
+  AgentMarkdownCard,
+  RemoveAgentButton,
+} from "@/components/agent-detail-actions"
+import { CopyButton } from "@/components/copy-button"
 import { CredentialName } from "@/components/credential-name"
 import { AgentDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { ExportAgent } from "@/components/export-agent"
 import { HarnessIcon } from "@/components/harness-icon"
 import { loadError } from "@/components/load-error"
-import { MarkdownContent } from "@/components/markdown-content"
 import { ProfileImageEditor } from "@/components/profile-image-editor"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   Card,
+  CardAction,
   CardContent,
   CardFooter,
   CardHeader,
@@ -28,7 +35,6 @@ import { Separator } from "@/components/ui/separator"
 import { RelativeTime } from "@/components/local-time"
 import { canEditAgent, editorAccess } from "@/lib/agent-access"
 import { attributionLabel } from "@/lib/credential-label"
-import { deleteAgent } from "@/app/actions/resources"
 import { PencilSimpleIcon, ChatsIcon } from "@phosphor-icons/react/ssr"
 import { buddyParsed, load } from "@/lib/buddy"
 import { harnessNames } from "@/lib/harness-names"
@@ -92,16 +98,6 @@ export default async function AgentPage({
         : "Personal"
   const rows: [string, ReactNode][] = [
     ["Owner", ownerLabel],
-    [
-      "Runtime",
-      <span
-        key="runtime"
-        className="inline-flex items-center justify-end gap-2"
-      >
-        <HarnessIcon id={agent.harnessId} />
-        {harnessNames[agent.harnessId] || agent.harnessId}
-      </span>,
-    ],
     ["Namespace", agent.ownerNamespace || "-"],
     ...(attributionLabel(agent)
       ? ([["Created by", attributionLabel(agent)]] as [string, ReactNode][])
@@ -201,6 +197,7 @@ export default async function AgentPage({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <ExportAgent agent={agent} />
           <Button
             variant="outline"
             nativeButton={false}
@@ -231,33 +228,28 @@ export default async function AgentPage({
           aria-label="Agent instructions"
         >
           {agent.description ? (
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle>Description</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="max-h-64 overflow-auto">
-                  <MarkdownContent content={agent.description} />
-                </div>
-              </CardContent>
-            </Card>
+            <AgentMarkdownCard
+              title="Description"
+              content={agent.description}
+            />
           ) : null}
           {agent.systemPrompt ? (
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle>System prompt</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="max-h-[32rem] overflow-auto">
-                  <MarkdownContent content={agent.systemPrompt} />
-                </div>
-              </CardContent>
-            </Card>
+            <AgentMarkdownCard
+              title="System prompt"
+              content={agent.systemPrompt}
+              source
+            />
           ) : null}
           {agent.verificationCommand ? (
             <Card>
               <CardHeader>
                 <CardTitle>Verification command</CardTitle>
+                <CardAction>
+                  <CopyButton
+                    value={agent.verificationCommand}
+                    label="Command"
+                  />
+                </CardAction>
               </CardHeader>
               <CardContent>
                 <code className="block font-mono text-xs break-all">
@@ -298,6 +290,15 @@ export default async function AgentPage({
               <CardTitle>Details</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+              {canEdit ? (
+                <>
+                  <AgentEnabledSwitch
+                    id={agent.id}
+                    enabled={agent.enabled !== false}
+                  />
+                  <Separator />
+                </>
+              ) : null}
               <dl className="flex flex-col gap-3 text-xs">
                 {rows.map(([label, value]) => (
                   <div
@@ -334,22 +335,7 @@ export default async function AgentPage({
             </CardContent>
             {canEdit ? (
               <CardFooter>
-                <form
-                  className="w-full"
-                  action={async (formData) => {
-                    const result = await deleteAgent(formData)
-                    if (!result) redirect("/agents")
-                  }}
-                >
-                  <input type="hidden" name="id" value={agent.id} />
-                  <Button
-                    type="submit"
-                    variant="destructive"
-                    className="w-full"
-                  >
-                    Remove agent
-                  </Button>
-                </form>
+                <RemoveAgentButton id={agent.id} name={agent.name} />
               </CardFooter>
             ) : null}
           </Card>
