@@ -9,6 +9,7 @@ import {
   CaretRightIcon,
   CaretUpDownIcon,
   ChatsCircleIcon,
+  ChatsIcon,
   CubeIcon,
   DesktopIcon,
   GearIcon,
@@ -27,6 +28,7 @@ import {
 
 import { signOut } from "@/app/actions/auth"
 import { BreadcrumbOverrideProvider } from "@/components/breadcrumb-override"
+import { ConsoleCommandMenu } from "@/components/console-command-menu"
 import { RouteBreadcrumb } from "@/components/route-breadcrumb"
 import {
   NamespaceSwitcher,
@@ -279,48 +281,94 @@ function ConsoleSidebar({
   const pathname = usePathname()
   const { state, isMobile, setOpenMobile } = useSidebar()
   const inAdmin = pathname.startsWith("/admin/")
-  const workspaceItems = [
-    {
-      title: "Overview",
-      url: "/",
-      icon: <HouseIcon weight="regular" aria-hidden="true" />,
-    },
-    {
-      title: "Sandboxes",
-      url: "/sandboxes",
-      icon: <CubeIcon weight="regular" aria-hidden="true" />,
-    },
-    {
-      title: "Tasks",
-      url: "/tasks",
-      icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
-    },
-    {
-      title: "Credentials",
-      url: "/credentials",
-      icon: <KeyIcon weight="regular" aria-hidden="true" />,
-    },
-    {
-      title: "Threads",
-      url: "/threads",
-      icon: <ChatsCircleIcon weight="regular" aria-hidden="true" />,
-    },
-    {
-      title: "Skills",
-      url: "/skills",
-      icon: <ScrollIcon aria-hidden="true" />,
-    },
-    {
-      title: "Agents",
-      url: "/agents",
-      icon: <RobotIcon weight="regular" aria-hidden="true" />,
-    },
-    {
-      title: "Marketplace",
-      url: "/marketplace",
-      icon: <StorefrontIcon weight="regular" aria-hidden="true" />,
-    },
-  ]
+  const marketplaceChrome = pathname.startsWith("/marketplace")
+  const workspaceItems = (
+    marketplaceChrome
+      ? [
+          {
+            title: "Overview",
+            url: "/",
+            icon: <HouseIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Sandboxes",
+            url: "/sandboxes",
+            icon: <CubeIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Tasks",
+            url: "/tasks",
+            icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Credentials",
+            url: "/credentials",
+            icon: <KeyIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Threads",
+            url: "/threads",
+            icon: <ChatsCircleIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Skills",
+            url: "/skills",
+            icon: <ScrollIcon aria-hidden="true" />,
+          },
+          {
+            title: "Agents",
+            url: "/agents",
+            icon: <RobotIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Marketplace",
+            url: "/marketplace",
+            icon: <StorefrontIcon weight="regular" aria-hidden="true" />,
+          },
+        ]
+      : [
+          {
+            title: "Overview",
+            url: "/",
+            icon: <HouseIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Sandboxes",
+            url: "/sandboxes",
+            icon: <CubeIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Agents",
+            url: "/agents",
+            icon: <RobotIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Threads",
+            url: "/threads",
+            icon: <ChatsIcon aria-hidden="true" />,
+          },
+          {
+            title: "Skills",
+            url: "/skills",
+            icon: <ScrollIcon aria-hidden="true" />,
+          },
+          {
+            title: "Tasks",
+            url: "/tasks",
+            icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Credentials",
+            url: "/credentials",
+            icon: <KeyIcon weight="regular" aria-hidden="true" />,
+          },
+          {
+            title: "Marketplace",
+            url: "/marketplace",
+            icon: <StorefrontIcon weight="regular" aria-hidden="true" />,
+          },
+        ]
+  )
     .filter((item) => !publicOnly || item.url === "/marketplace")
     .map((item) => ({
       ...item,
@@ -561,12 +609,15 @@ function ConsoleSidebar({
 function ConsoleMain({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const fullWidth = isFullWidth(pathname)
+  const marketplaceChrome = pathname.startsWith("/marketplace")
   return (
     <SidebarInset
       className={
         fullWidth
           ? "flex h-[calc(100svh-1rem)] min-h-0 min-w-0 flex-col overflow-hidden"
-          : "flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
+          : marketplaceChrome
+            ? "flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
+            : "flex min-h-svh min-w-0 flex-col"
       }
     >
       <Button
@@ -578,23 +629,44 @@ function ConsoleMain({ children }: { children: React.ReactNode }) {
       >
         Skip to content
       </Button>
-      <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
-        <div className="flex min-w-0 items-center gap-2 px-4">
-          <SidebarTrigger className="-ml-1" />
-          <Separator
-            orientation="vertical"
-            className="mr-2 data-vertical:h-4 data-vertical:self-auto"
-          />
-          <RouteBreadcrumb />
-        </div>
-      </header>
+      {marketplaceChrome ? (
+        <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
+          <div className="flex min-w-0 items-center gap-2 px-4">
+            <SidebarTrigger className="-ml-1" />
+            <Separator
+              orientation="vertical"
+              className="mr-2 data-vertical:h-4 data-vertical:self-auto"
+            />
+            <RouteBreadcrumb />
+          </div>
+        </header>
+      ) : (
+        <>
+          <header className="flex h-12 min-w-0 shrink-0 items-center justify-between gap-2 px-4">
+            <div className="no-scrollbar flex min-w-0 items-center gap-3 overflow-x-auto">
+              <SidebarTrigger className="-ml-1 shrink-0" />
+              <Separator
+                orientation="vertical"
+                className="data-vertical:h-4 data-vertical:self-auto"
+              />
+              <RouteBreadcrumb />
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <ConsoleCommandMenu />
+            </div>
+          </header>
+          <Separator />
+        </>
+      )}
       <div
         id="main-content"
         tabIndex={-1}
         className={
           fullWidth
             ? "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
-            : "mx-auto min-h-0 w-full max-w-[1680px] min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-8 2xl:px-10"
+            : marketplaceChrome
+              ? "mx-auto min-h-0 w-full max-w-[1680px] min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-8 2xl:px-10"
+              : "mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-4 py-6 lg:px-8 2xl:px-10"
         }
       >
         {children}
@@ -644,9 +716,15 @@ export function ConsoleFrame({
           ownedNamespaces: ownedCount,
           effectiveMaxOwnedNamespaces: maxOwned,
         }
+  const pathname = usePathname()
+  const marketplaceChrome = pathname.startsWith("/marketplace")
   return (
     <BreadcrumbOverrideProvider>
-      <SidebarProvider>
+      <SidebarProvider
+        className={
+          marketplaceChrome ? undefined : "h-auto min-h-svh overflow-visible"
+        }
+      >
         <ConsoleSidebar
           identity={identity}
           pending={pending}

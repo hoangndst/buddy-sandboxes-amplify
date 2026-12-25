@@ -1,8 +1,25 @@
 "use client"
 
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { LinkSimpleIcon } from "@phosphor-icons/react"
+import {
+  DotsThreeIcon,
+  LinkSimpleIcon,
+  MagnifyingGlassIcon,
+} from "@phosphor-icons/react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { formatRelativeTime } from "@/lib/relative-time"
 
 import { revokeToken } from "@/app/actions/resources"
 import { GitHubMark } from "@/components/github-mark"
@@ -67,7 +84,19 @@ export function TokensConsole({
 }) {
   const router = useRouter()
   const [target, setTarget] = useState<TokenItem | null>(null)
+  const [search, setSearch] = useState("")
   const [busy, setBusy] = useState("")
+  const visibleTokens = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    if (!term) return tokens
+    return tokens.filter((token) =>
+      [token.id, token.kind, token.clientLabel]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(term)
+    )
+  }, [search, tokens])
   const [linking, setLinking] = useState(false)
   const [pending, startTransition] = useTransition()
   const notificationShown = useRef(false)
@@ -298,83 +327,124 @@ export function TokensConsole({
                 </EmptyHeader>
               </Empty>
             ) : (
-              <div className="overflow-x-auto">
-                <Table className="min-w-[640px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Credential</TableHead>
-                      <TableHead>Created</TableHead>
-                      <TableHead>Last used</TableHead>
-                      <TableHead>Expires</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {tokens.map((token) => {
-                      const canRevoke =
-                        token.kind === "session" || token.kind === "cli"
-                      const expires = token.absoluteExpiresAt
-                        ? new Date(token.absoluteExpiresAt).toLocaleDateString()
-                        : token.expiresAt
-                          ? new Date(token.expiresAt).toLocaleDateString()
-                          : "-"
-                      return (
-                        <TableRow key={token.id}>
-                          <TableCell>
-                            <span className="font-mono text-xs">
-                              {token.id}
-                            </span>
-                            {token.clientLabel ? (
-                              <span className="ml-2 text-sm text-muted-foreground">
-                                {token.clientLabel}
-                              </span>
-                            ) : null}
-                            <span className="ml-2">
-                              <Badge variant="outline">{token.kind}</Badge>
-                            </span>
-                            {token.current ? (
-                              <Badge className="ml-2" variant="secondary">
-                                Current
-                              </Badge>
-                            ) : null}
-                          </TableCell>
-                          <TableCell>
-                            {new Date(token.createdAt).toLocaleDateString()}
-                          </TableCell>
-                          <TableCell>
-                            {token.lastUsedAt
-                              ? new Date(token.lastUsedAt).toLocaleString()
-                              : "Never"}
-                          </TableCell>
-                          <TableCell>{expires}</TableCell>
-                          <TableCell className="text-right">
-                            {canRevoke ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busyRevoke}
-                                onClick={() => setTarget(token)}
-                              >
-                                {busy === token.id
-                                  ? "Revoking…"
-                                  : token.current
-                                    ? "Sign out"
-                                    : "Revoke"}
-                              </Button>
-                            ) : (
+              <div className="grid gap-3">
+                <InputGroup className="w-full sm:max-w-xs">
+                  <InputGroupAddon>
+                    <MagnifyingGlassIcon aria-hidden="true" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
+                    aria-label="Search tokens"
+                    placeholder="Search tokens"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                </InputGroup>
+                <div className="overflow-x-auto border">
+                  <Table className="table-fixed">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-full min-w-0">
+                          Credential
+                        </TableHead>
+                        <TableHead className="hidden w-28 md:table-cell">
+                          Created
+                        </TableHead>
+                        <TableHead className="hidden w-28 lg:table-cell">
+                          Last used
+                        </TableHead>
+                        <TableHead className="hidden w-28 sm:table-cell">
+                          Expires
+                        </TableHead>
+                        <TableHead className="w-12 text-right">
+                          <span className="sr-only">Actions</span>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {visibleTokens.map((token) => {
+                        const canRevoke =
+                          token.kind === "session" || token.kind === "cli"
+                        const expires = token.absoluteExpiresAt
+                          ? new Date(
+                              token.absoluteExpiresAt
+                            ).toLocaleDateString()
+                          : token.expiresAt
+                            ? new Date(token.expiresAt).toLocaleDateString()
+                            : "-"
+                        return (
+                          <TableRow key={token.id}>
+                            <TableCell className="min-w-0">
                               <span
-                                className="text-xs text-muted-foreground"
-                                title="API tokens cannot be revoked from a browser session"
+                                className="block truncate font-mono text-xs"
+                                title={token.id}
                               >
-                                Revoke via CLI
+                                {token.id}
                               </span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
+                              <span className="mt-1 flex flex-wrap items-center gap-1">
+                                {token.clientLabel ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    {token.clientLabel}
+                                  </span>
+                                ) : null}
+                                <Badge variant="outline">{token.kind}</Badge>
+                                {token.current ? (
+                                  <Badge variant="secondary">Current</Badge>
+                                ) : null}
+                              </span>
+                            </TableCell>
+                            <TableCell className="hidden md:table-cell">
+                              {new Date(token.createdAt).toLocaleDateString()}
+                            </TableCell>
+                            <TableCell className="hidden lg:table-cell">
+                              {token.lastUsedAt
+                                ? formatRelativeTime(token.lastUsedAt)
+                                : "Never"}
+                            </TableCell>
+                            <TableCell className="hidden sm:table-cell">
+                              {expires}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {canRevoke ? (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger
+                                    render={
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={`Actions for ${token.id}`}
+                                        disabled={busyRevoke}
+                                      />
+                                    }
+                                  >
+                                    <DotsThreeIcon weight="bold" />
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuGroup>
+                                      <DropdownMenuItem
+                                        variant="destructive"
+                                        onClick={() => setTarget(token)}
+                                      >
+                                        {token.current ? "Sign out" : "Revoke"}
+                                      </DropdownMenuItem>
+                                    </DropdownMenuGroup>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              ) : (
+                                <span
+                                  className="text-xs text-muted-foreground"
+                                  title="API tokens cannot be revoked from a browser session"
+                                >
+                                  Revoke via CLI
+                                </span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
             )}
           </CardContent>

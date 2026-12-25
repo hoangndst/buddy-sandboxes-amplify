@@ -63,8 +63,8 @@ export default async function TokensPage({
     load(() => buddyParsed("auth/whoami", accountIdentitySchema)),
   ])
   return (
-    <div className="mx-auto w-full max-w-5xl">
-      <header className="mb-8">
+    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6">
+      <header>
         <h1 className="text-3xl font-medium tracking-tight">
           Tokens & sessions
         </h1>

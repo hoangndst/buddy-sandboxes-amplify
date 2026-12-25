@@ -3,6 +3,8 @@ import type { ReactElement } from "react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
+export { LoadError } from "@/components/load-error-panel"
+
 export function loadError(
   result: { error: string; status: number },
   options: { retryHref: string; retryLabel?: string }

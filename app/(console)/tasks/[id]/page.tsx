@@ -5,9 +5,21 @@ import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { TaskDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { loadError } from "@/components/load-error"
+import { LocalTime } from "@/components/local-time"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
+import { ChatsIcon } from "@phosphor-icons/react/ssr"
+import { TaskActions } from "./task-actions"
 import {
   Empty,
   EmptyDescription,
@@ -36,7 +48,7 @@ const finished = new Set([
 ])
 
 function date(value?: string) {
-  return value ? new Date(value).toLocaleString() : "-"
+  return value ? <LocalTime value={value} /> : "-"
 }
 
 export default async function TaskPage({
@@ -78,25 +90,50 @@ export default async function TaskPage({
   return (
     <div className="mx-auto w-full max-w-7xl">
       <TaskDetailBreadcrumb label={workspaceLabel} />
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-medium tracking-tight break-words">
-            {workspaceLabel}
-          </h1>
-          <p className="mt-2 font-mono text-xs break-all text-muted-foreground">
-            {task.id}
-          </p>
+      <header className="mb-6 flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-medium tracking-tight break-words">
+                {workspaceLabel}
+              </h1>
+              <StatusBadge status={task.status} />
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
+              <span className="break-all">{task.id}</span>
+              {agentLabel !== "-" ? <span>{agentLabel}</span> : null}
+              <span className="whitespace-nowrap">{date(task.createdAt)}</span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {"threadId" in task && task.threadId ? (
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={
+                  <Link
+                    href={`/threads/${encodeURIComponent(String(task.threadId))}`}
+                  />
+                }
+              >
+                <ChatsIcon data-icon="inline-start" aria-hidden="true" />
+                Open thread
+              </Button>
+            ) : null}
+            <TaskActions id={task.id} terminal={terminalTask} />
+          </div>
         </div>
-        <StatusBadge status={task.status} />
+        <Separator />
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="grid min-w-0 gap-8">
-          <section className="min-w-0" aria-labelledby="prompt-heading">
-            <h2 id="prompt-heading" className="mb-4 text-base font-medium">
-              Prompt
-            </h2>
+          <section className="min-w-0" aria-label="Prompt">
             <Card className="min-w-0">
+              <CardHeader className="border-b">
+                <CardTitle>Prompt</CardTitle>
+              </CardHeader>
               <CardContent>
                 <MarkdownContent
                   content={task.prompt || "No prompt provided."}
@@ -106,16 +143,17 @@ export default async function TaskPage({
           </section>
 
           {latest || (rows.length > 0 && terminalTask) ? (
-            <section className="min-w-0" aria-labelledby="response-heading">
-              <h2 id="response-heading" className="mb-4 text-base font-medium">
-                Response
-              </h2>
+            <section className="min-w-0" aria-label="Response">
               <Card className="flex min-w-0 flex-col">
-                {hasTaskResponse ? (
-                  <CardHeader className="flex flex-row justify-end">
-                    <CopyResponseButton content={taskResponse!} />
-                  </CardHeader>
-                ) : null}
+                <CardHeader className="border-b">
+                  <CardTitle>Response</CardTitle>
+                  <CardAction className="flex items-center gap-2">
+                    <Badge variant="outline">{agentLabel}</Badge>
+                    {hasTaskResponse ? (
+                      <CopyResponseButton content={taskResponse!} />
+                    ) : null}
+                  </CardAction>
+                </CardHeader>
                 <CardContent className="flex min-w-0 flex-col">
                   {hasTaskResponse ? (
                     <div className="max-h-[70dvh] min-w-0 overflow-auto bg-muted p-2 sm:p-4">
@@ -238,60 +276,59 @@ export default async function TaskPage({
               <CardTitle>Task information</CardTitle>
             </CardHeader>
             <CardContent>
-              <Table className="table-fixed">
-                <TableBody>
-                  {(
+              <dl className="flex flex-col gap-3 text-sm">
+                {(
+                  [
+                    ["Namespace", task.namespace || "-"],
+                    ["Agent", agentLabel],
                     [
-                      ["Namespace", task.namespace || "-"],
-                      ["Agent", agentLabel],
-                      [
-                        "Provider credential",
-                        <CredentialName
-                          key="credential"
-                          binding={task}
-                          id={task.credentialId}
-                          fallback="-"
-                        />,
-                      ],
-                      ["Target branch", task.targetBranch || "-"],
-                      ["Max attempts", String(task.maxAttempts ?? "-")],
-                      ["Total tokens", tokensLabel],
-                      [
-                        "Cached tokens",
-                        String((task.usedCachedTokens ?? 0).toLocaleString()),
-                      ],
-                      ["Turns", turnsLabel],
-                      ["Cost", costLabel],
-                      [
-                        "Test oracle",
-                        task.testOracle?.length
-                          ? task.testOracle.join(", ")
-                          : "-",
-                      ],
-                      ["Submitted", date(task.createdAt)],
-                      ["Updated", date(task.updatedAt)],
-                    ] as const
-                  ).map(([label, value]) => (
-                    <TableRow key={label}>
-                      <TableCell className="w-1/2 pl-0 whitespace-normal text-muted-foreground">
-                        {label}
-                      </TableCell>
-                      <TableCell className="w-1/2 min-w-0 pr-0 text-right break-words whitespace-normal">
-                        {label === "Agent" && task.agentId ? (
-                          <Link
-                            className="hover:underline"
-                            href={`/agents/${encodeURIComponent(task.agentId)}`}
-                          >
-                            {value}
-                          </Link>
-                        ) : (
-                          value
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                      "Provider credential",
+                      <CredentialName
+                        key="credential"
+                        binding={task}
+                        id={task.credentialId}
+                        fallback="-"
+                      />,
+                    ],
+                    ["Target branch", task.targetBranch || "-"],
+                    ["Max attempts", String(task.maxAttempts ?? "-")],
+                    ["Total tokens", tokensLabel],
+                    [
+                      "Cached tokens",
+                      String((task.usedCachedTokens ?? 0).toLocaleString()),
+                    ],
+                    ["Turns", turnsLabel],
+                    ["Cost", costLabel],
+                    [
+                      "Test oracle",
+                      task.testOracle?.length
+                        ? task.testOracle.join(", ")
+                        : "-",
+                    ],
+                    ["Submitted", date(task.createdAt)],
+                    ["Updated", date(task.updatedAt)],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex items-start justify-between gap-3"
+                  >
+                    <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                    <dd className="min-w-0 text-right wrap-anywhere">
+                      {label === "Agent" && task.agentId ? (
+                        <Link
+                          className="hover:underline"
+                          href={`/agents/${encodeURIComponent(task.agentId)}`}
+                        >
+                          {value}
+                        </Link>
+                      ) : (
+                        value
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </CardContent>
           </Card>
         </aside>

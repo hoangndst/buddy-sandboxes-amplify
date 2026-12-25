@@ -14,6 +14,15 @@ import {
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import {
+  Card,
+  CardAction,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { shortSandboxImage } from "@/lib/sandbox-image"
+import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -309,8 +318,11 @@ export function CreateSandboxForm({
 
   return (
     <>
-      <form onSubmit={submit}>
-        <FieldGroup className="max-w-3xl">
+      <form
+        onSubmit={submit}
+        className="grid min-w-0 gap-8 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
+      >
+        <FieldGroup className="min-w-0">
           <Field>
             <FieldLabel htmlFor="name">Sandbox name</FieldLabel>
             <Input
@@ -1531,9 +1543,81 @@ export function CreateSandboxForm({
               </FieldGroup>
             </CollapsibleContent>
           </Collapsible>
-          <div className="flex flex-wrap justify-end gap-2">
+        </FieldGroup>
+        <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Summary</CardTitle>
+              <CardAction className="max-w-32 truncate font-mono text-xs text-muted-foreground">
+                {name || "unnamed"}
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <dl className="flex flex-col gap-3 text-xs">
+                {(
+                  [
+                    ["Image", image ? shortSandboxImage(image) : "Not set"],
+                    ["Storage", "Ephemeral, /workspace"],
+                    [
+                      "Credential",
+                      provider === "none"
+                        ? "None"
+                        : (availableCredentials.find(
+                            (item) => item.id === credentialId
+                          )?.name ?? "Not selected"),
+                    ],
+                    [
+                      "Network",
+                      [
+                        network.allowInternetWeb && "Web",
+                        network.allowDNS && "DNS",
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || "Isolated",
+                    ],
+                  ] as [string, string][]
+                ).map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                  >
+                    <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                    <dd
+                      className="min-w-0 font-mono wrap-anywhere sm:text-right"
+                      title={value}
+                    >
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </CardContent>
+            <CardFooter className="hidden flex-col gap-2 xl:flex">
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={
+                  pending || !image || (provider !== "none" && !credentialId)
+                }
+              >
+                {pending ? "Creating sandbox…" : "Create sandbox"}
+              </Button>
+              <Button
+                className="w-full"
+                nativeButton={false}
+                variant="outline"
+                render={<Link href="/sandboxes" />}
+              >
+                Cancel
+              </Button>
+            </CardFooter>
+          </Card>
+        </div>
+        <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+          <div className="flex gap-2">
             <Button
               type="submit"
+              className="flex-1"
               disabled={
                 pending || !image || (provider !== "none" && !credentialId)
               }
@@ -1541,14 +1625,14 @@ export function CreateSandboxForm({
               {pending ? "Creating sandbox…" : "Create sandbox"}
             </Button>
             <Button
-              nativeButton={false}
               variant="outline"
+              nativeButton={false}
               render={<Link href="/sandboxes" />}
             >
               Cancel
             </Button>
           </div>
-        </FieldGroup>
+        </div>
       </form>
     </>
   )

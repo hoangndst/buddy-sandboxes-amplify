@@ -7,6 +7,7 @@ import { CredentialName } from "@/components/credential-name"
 import { ExecutionDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { ExecutionActivity } from "@/components/execution-activity"
 import { loadError } from "@/components/load-error"
+import { LocalTime } from "@/components/local-time"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -80,21 +81,27 @@ export default async function ExecutionPage({
     },
     {
       label: "Created",
-      value: execution.createdAt
-        ? new Date(execution.createdAt).toLocaleString()
-        : "-",
+      value: execution.createdAt ? (
+        <LocalTime value={execution.createdAt} />
+      ) : (
+        "-"
+      ),
     },
     {
       label: "Started",
-      value: execution.startedAt
-        ? new Date(execution.startedAt).toLocaleString()
-        : "-",
+      value: execution.startedAt ? (
+        <LocalTime value={execution.startedAt} />
+      ) : (
+        "-"
+      ),
     },
     {
       label: "Completed",
-      value: execution.completedAt
-        ? new Date(execution.completedAt).toLocaleString()
-        : "-",
+      value: execution.completedAt ? (
+        <LocalTime value={execution.completedAt} />
+      ) : (
+        "-"
+      ),
     },
     ...(execution.errorMessage
       ? [{ label: "Error", value: execution.errorMessage, wide: true }]

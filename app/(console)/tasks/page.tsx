@@ -21,7 +21,8 @@ export default async function TasksPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const params = await searchParams
-  const openCreate = params.create === "1" || params.create === "true"
+  if (params.create === "1" || params.create === "true") redirect("/tasks/new")
+  const openCreate = false
   const [agentsResult, credentialsResult, identity, tasksResult] =
     await Promise.all([
       load(() => buddyParsed("agents", agentListSchema)),

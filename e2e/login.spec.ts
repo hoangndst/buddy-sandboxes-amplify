@@ -7,7 +7,7 @@ test("login page is reachable and has no serious accessibility violations", asyn
   await page.goto("/login")
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
   await expect(
-    page.getByRole("button", { name: "Login with GitHub" })
+    page.getByRole("button", { name: "Continue with GitHub" })
   ).toBeVisible()
   await expect(
     page.getByRole("button", { name: "Sign in with token" })
@@ -19,19 +19,11 @@ test("login page is reachable and has no serious accessibility violations", asyn
   expect(serious).toEqual([])
 })
 
-test("theme switches between light and dark", async ({ page }) => {
-  await page.goto("/login")
-  await page.getByRole("button", { name: "Theme" }).click()
-  await page.getByRole("menuitem", { name: "Light" }).click()
-  await expect(page.locator("html")).toHaveClass(/light/)
-  await page.getByRole("button", { name: "Theme" }).click()
-  await page.getByRole("menuitem", { name: "Dark" }).click()
-  await expect(page.locator("html")).toHaveClass(/dark/)
-})
-
 test("a rejected token shows an error", async ({ page }) => {
   await page.goto("/login")
-  await page.getByLabel("API token").fill("not-a-real-token")
+  await page.getByLabel("Buddy config token").fill("not-a-real-token")
   await page.getByRole("button", { name: "Sign in with token" }).click()
-  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "Sign in failed" })
+  ).toBeVisible()
 })

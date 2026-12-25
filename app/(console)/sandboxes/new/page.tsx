@@ -1,4 +1,16 @@
+import Link from "next/link"
+
+import { BreadcrumbOverride } from "@/components/breadcrumb-override"
 import { CreateSandboxForm } from "@/components/create-sandbox-form"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import { Separator } from "@/components/ui/separator"
 import { buddyParsed, load } from "@/lib/buddy"
 import { credentialListSchema } from "@/lib/schemas"
 
@@ -25,10 +37,26 @@ export default async function NewSandboxPage() {
         )
       : []
   return (
-    <div className="mx-auto w-full max-w-3xl">
-      <header className="mb-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <BreadcrumbOverride>
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link href="/sandboxes" />}>
+                Sandboxes
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Create sandbox</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </BreadcrumbOverride>
+      <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-medium tracking-tight">Create sandbox</h1>
       </header>
+      <Separator />
       <CreateSandboxForm credentials={credentials} />
     </div>
   )

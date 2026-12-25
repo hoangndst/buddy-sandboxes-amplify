@@ -5,7 +5,6 @@ import { loadError } from "@/components/load-error"
 import { SandboxDetail } from "@/components/sandbox-detail"
 import { SandboxFiles } from "@/components/sandbox-files"
 import { SandboxSessions } from "@/components/sandbox-sessions"
-import { StatusBadge } from "@/components/status-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Empty,
@@ -17,7 +16,7 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
 import { canSuspendSandbox } from "@/lib/sandbox"
-import { sandboxDisplayStatus, sandboxIsSleeping } from "@/lib/sandbox-status"
+import { sandboxIsSleeping } from "@/lib/sandbox-status"
 import { sandboxSchema } from "@/lib/schemas"
 
 export default async function SandboxPage({
@@ -42,7 +41,6 @@ export default async function SandboxPage({
   }
   const sandbox = result.data
   const sleeping = sandboxIsSleeping(sandbox)
-  const displayStatus = sandboxDisplayStatus(sandbox)
   const running = sandbox.phase?.toLowerCase() === "running" && !sleeping
   const readOnly =
     sandbox.effectiveWorkspace?.readOnly ??
@@ -263,20 +261,11 @@ export default async function SandboxPage({
   )
   return (
     <div className="mx-auto w-full max-w-7xl">
-      <header className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-3xl font-medium tracking-tight">
-            {sandbox.name}
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Sandbox environment
-          </p>
-        </div>
-        <StatusBadge status={displayStatus} />
-      </header>
       <Suspense>
         <SandboxDetail
           name={name}
+          namespace={sandbox.namespace}
+          image={sandbox.image}
           phase={sandbox.phase}
           suspend={sandbox.suspend}
           suspensionPhase={sandbox.suspensionPhase}

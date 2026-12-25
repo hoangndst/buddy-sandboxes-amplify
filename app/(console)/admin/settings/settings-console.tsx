@@ -79,6 +79,21 @@ import { toast } from "@/components/ui/toast"
 
 const accountRoles: Record<string, string> = { user: "User", admin: "Admin" }
 
+const userColumnVisibility: Record<string, string> = {
+  displayName: "w-full min-w-0 whitespace-normal",
+  email: "hidden min-w-0 whitespace-normal lg:table-cell lg:w-64",
+  namespace: "hidden w-44 xl:table-cell",
+  quota: "hidden w-16 xl:table-cell",
+  disabled: "w-24",
+  role: "hidden w-20 sm:table-cell",
+  created: "hidden w-24 xl:table-cell",
+  actions: "w-12",
+}
+
+function userColumnClass(id: string) {
+  return userColumnVisibility[id]
+}
+
 const actions = {
   account: "Account access",
   quota: "Namespace quota",
@@ -405,11 +420,36 @@ export function AdminSettingsConsole() {
     {
       accessorKey: "displayName",
       header: "Name",
-      cell: ({ row }) => (
-        <span className="block max-w-48 min-w-28 wrap-anywhere whitespace-normal">
-          {row.original.displayName || "-"}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const email = row.original.email
+        const at = email.lastIndexOf("@")
+        return (
+          <span className="block min-w-0">
+            <span
+              className="block truncate"
+              title={row.original.displayName || undefined}
+            >
+              {row.original.displayName || "-"}
+            </span>
+            <span
+              className="mt-0.5 block min-w-0 wrap-anywhere text-muted-foreground lg:hidden"
+              title={email}
+            >
+              {at > 0 ? (
+                <>
+                  {email.slice(0, at)}
+                  <wbr />@{email.slice(at + 1)}
+                </>
+              ) : (
+                email
+              )}
+            </span>
+            <span className="mt-0.5 block text-muted-foreground sm:hidden">
+              {accountRoles[row.original.role] ?? row.original.role}
+            </span>
+          </span>
+        )
+      },
     },
     {
       accessorKey: "email",
@@ -727,7 +767,10 @@ export function AdminSettingsConsole() {
                   {table.getHeaderGroups().map((group) => (
                     <TableRow key={group.id}>
                       {group.headers.map((header) => (
-                        <TableHead key={header.id}>
+                        <TableHead
+                          key={header.id}
+                          className={userColumnClass(header.column.id)}
+                        >
                           {flexRender(
                             header.column.columnDef.header,
                             header.getContext()
@@ -741,7 +784,10 @@ export function AdminSettingsConsole() {
                   {table.getRowModel().rows.map((row) => (
                     <TableRow key={row.id}>
                       {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id}>
+                        <TableCell
+                          key={cell.id}
+                          className={userColumnClass(cell.column.id)}
+                        >
                           {flexRender(
                             cell.column.columnDef.cell,
                             cell.getContext()

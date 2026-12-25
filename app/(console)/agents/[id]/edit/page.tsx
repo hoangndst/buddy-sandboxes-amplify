@@ -12,6 +12,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
+import { Separator } from "@/components/ui/separator"
 import { canEditAgent, editorAccess } from "@/lib/agent-access"
 import { buddyParsed, load } from "@/lib/buddy"
 import { builtinHarnessChoices } from "@/lib/form-choices"
@@ -128,7 +129,7 @@ export default async function EditAgentPage({
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <BreadcrumbOverride>
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap whitespace-nowrap">
@@ -155,14 +156,15 @@ export default async function EditAgentPage({
           </BreadcrumbList>
         </Breadcrumb>
       </BreadcrumbOverride>
-      <header className="mb-8">
+      <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">
           Edit {agent.name}
         </h1>
-        <p className="mt-2 font-mono text-xs wrap-anywhere text-muted-foreground">
+        <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
           {agent.id}
         </p>
       </header>
+      <Separator />
       <AgentForm
         agent={agent}
         harnesses={harnesses}

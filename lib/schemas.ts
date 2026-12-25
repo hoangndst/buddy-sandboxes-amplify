@@ -82,6 +82,15 @@ export const overviewSchema = z.object({
   agentsTotal: z.number(),
   credentialsTotal: z.number(),
   recentSandboxes: z.array(sandboxSchema).nullish(),
+  series24h: z
+    .array(
+      z.object({
+        timestamp: z.string(),
+        tasks: z.number(),
+        tokens: z.number(),
+      })
+    )
+    .nullish(),
 })
 
 export const taskSchema = z.object({
@@ -113,6 +122,7 @@ export const taskSchema = z.object({
   userId: text,
   createdBy: text,
   createdByDisplayName: text,
+  threadId: text,
 })
 
 export const taskListSchema = z.object({
@@ -170,6 +180,9 @@ export const agentSchema = z.object({
   createdByDisplayName: text,
   createdAt: text,
   updatedAt: text,
+  threadCount: count,
+  taskCount: count,
+  lastActiveAt: text,
 })
 
 export const agentListSchema = z.object({
@@ -228,6 +241,8 @@ export const credentialSchema = z.object({
   updatedBy: text,
   updatedByDisplayName: text,
   updatedAt: text,
+  lastUsedAt: z.string().nullish(),
+  expiresAt: z.string().nullish(),
 })
 
 export const credentialListSchema = z.object({

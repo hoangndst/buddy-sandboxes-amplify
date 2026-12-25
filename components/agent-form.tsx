@@ -38,6 +38,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import type { ProviderCredential } from "@/lib/credential-label"
 import { harnessNames } from "@/lib/harness-names"
 import { resolveHarnessProvider } from "@/lib/harness-provider"
@@ -102,6 +110,8 @@ export function AgentForm({
     agent?.systemPrompt ?? initialValues?.systemPrompt ?? ""
   )
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [name, setName] = useState(agent?.name ?? initialValues?.name ?? "")
+  const [modelName, setModelName] = useState(agent?.modelName ?? "")
 
   const choices = harnesses.map(
     (item) => [item.id, item.name || harnessNames[item.id] || item.id] as const
@@ -120,7 +130,10 @@ export function AgentForm({
       : []
 
   return (
-    <form className="grid grid-cols-1 gap-8" action={formAction}>
+    <form
+      className="grid min-w-0 gap-8 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
+      action={formAction}
+    >
       {agent ? <input type="hidden" name="id" value={agent.id} /> : null}
       <input type="hidden" name="harnessId" value={harnessId} />
       <input type="hidden" name="ownerKind" value={ownerKind} />
@@ -143,7 +156,8 @@ export function AgentForm({
               <Input
                 id="agent-name"
                 name="name"
-                defaultValue={agent?.name ?? initialValues?.name}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
                 maxLength={80}
                 required
               />
@@ -213,7 +227,8 @@ export function AgentForm({
               <Input
                 id="agent-model"
                 name="modelName"
-                defaultValue={agent?.modelName ?? ""}
+                value={modelName}
+                onChange={(event) => setModelName(event.target.value)}
                 maxLength={200}
                 placeholder="Optional default model"
               />
@@ -349,34 +364,127 @@ export function AgentForm({
         </Collapsible>
       </FieldGroup>
       {state?.error ? (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className="xl:col-span-2">
           <AlertDescription>{state.error}</AlertDescription>
         </Alert>
       ) : null}
-      <div className="flex justify-end gap-2 border-t pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          nativeButton={false}
-          render={
-            <Link
-              href={
-                agent ? `/agents/${encodeURIComponent(agent.id)}` : "/agents"
+      <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Summary</CardTitle>
+            <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
+              {name.trim() || "Unnamed"}
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <dl className="flex flex-col gap-3 text-xs">
+              {(
+                [
+                  [
+                    "Runtime",
+                    harnesses.find((item) => item.id === harnessId)?.name ||
+                      harnessNames[harnessId] ||
+                      harnessId,
+                  ],
+                  [
+                    "Credential",
+                    ownerKind === "platform"
+                      ? "Platform"
+                      : credentials.find((item) => item.id === credentialId)
+                          ?.name || "None",
+                  ],
+                  ["Model", modelName.trim() || "Runtime default"],
+                  ...(agent
+                    ? ([["Status", enabled ? "Enabled" : "Disabled"]] as [
+                        string,
+                        string,
+                      ][])
+                    : []),
+                ] as [string, string][]
+              ).map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                >
+                  <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                  <dd
+                    className="min-w-0 font-mono wrap-anywhere sm:text-right"
+                    title={value}
+                  >
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+          <CardFooter className="hidden flex-col gap-2 xl:flex">
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={pending || !harnessId}
+            >
+              {pending
+                ? "Saving…"
+                : agent
+                  ? "Save changes"
+                  : marketplaceInstall
+                    ? "Add"
+                    : "Create agent"}
+            </Button>
+            <Button
+              className="w-full"
+              variant="outline"
+              nativeButton={false}
+              render={
+                <Link
+                  href={
+                    agent
+                      ? `/agents/${encodeURIComponent(agent.id)}`
+                      : "/agents"
+                  }
+                />
               }
-            />
-          }
-        >
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || !harnessId}>
-          {pending
-            ? "Saving…"
-            : agent
-              ? "Save changes"
-              : marketplaceInstall
-                ? "Add"
-                : "Create agent"}
-        </Button>
+            >
+              Cancel
+            </Button>
+          </CardFooter>
+        </Card>
+        {namespace && ownerKind !== "platform" ? (
+          <p className="truncate text-center font-mono text-xs text-muted-foreground">
+            {agent ? "Owned by" : "Creates in"}{" "}
+            {agent?.ownerNamespace || namespace}
+          </p>
+        ) : null}
+      </div>
+      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+        <div className="flex gap-2">
+          <Button
+            type="submit"
+            className="flex-1"
+            disabled={pending || !harnessId}
+          >
+            {pending
+              ? "Saving…"
+              : agent
+                ? "Save changes"
+                : marketplaceInstall
+                  ? "Add"
+                  : "Create agent"}
+          </Button>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={
+              <Link
+                href={
+                  agent ? `/agents/${encodeURIComponent(agent.id)}` : "/agents"
+                }
+              />
+            }
+          >
+            Cancel
+          </Button>
+        </div>
       </div>
     </form>
   )

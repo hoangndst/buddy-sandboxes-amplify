@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { Geist_Mono, Inter } from "next/font/google"
+import { Geist, Geist_Mono, Inter } from "next/font/google"
 
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -30,6 +30,11 @@ export const metadata: Metadata = {
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" })
 
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist",
+})
+
 const fontMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-geist-mono",
@@ -47,9 +52,10 @@ export default function RootLayout({
       className={cn(
         "min-h-full",
         "antialiased",
+        inter.variable,
+        geist.variable,
         fontMono.variable,
-        "font-sans",
-        inter.variable
+        "font-sans"
       )}
     >
       <body className="flex min-h-full flex-col" suppressHydrationWarning>

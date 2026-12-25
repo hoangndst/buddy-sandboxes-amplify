@@ -11,6 +11,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
+import { Separator } from "@/components/ui/separator"
 import { buddyParsed, load } from "@/lib/buddy"
 import { builtinHarnessChoices } from "@/lib/form-choices"
 import { harnessNames } from "@/lib/harness-names"
@@ -78,7 +79,7 @@ export default async function NewAgentPage() {
         )
       : []
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <BreadcrumbOverride>
         <Breadcrumb>
           <BreadcrumbList>
@@ -94,9 +95,10 @@ export default async function NewAgentPage() {
           </BreadcrumbList>
         </Breadcrumb>
       </BreadcrumbOverride>
-      <header className="mb-8">
+      <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-medium tracking-tight">Create agent</h1>
       </header>
+      <Separator />
       <AgentForm
         harnesses={harnesses}
         credentials={credentials}

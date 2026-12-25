@@ -374,7 +374,7 @@ export function NamespaceSwitcher({
               render={
                 <Link
                   href="/namespace/settings"
-                  onClick={() => setOpenMobile(false)}
+                  onNavigate={() => setOpenMobile(false)}
                 />
               }
             >

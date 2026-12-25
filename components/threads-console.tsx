@@ -32,7 +32,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Choice } from "@/lib/form-choices"
@@ -336,16 +340,18 @@ export function ThreadsConsole({
         </header>
 
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
-          <div className="relative min-w-0 flex-1 sm:max-w-xs">
-            <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
+          <InputGroup className="w-full sm:max-w-xs">
+            <InputGroupAddon>
+              <MagnifyingGlassIcon aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
               aria-label="Filter threads"
-              placeholder="Search threads..."
+              placeholder="Search threads"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="h-8 pl-8 text-xs"
             />
-          </div>
+          </InputGroup>
           <Tabs
             value={filter}
             onValueChange={(value) =>

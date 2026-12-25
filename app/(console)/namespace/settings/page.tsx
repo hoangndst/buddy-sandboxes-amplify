@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 
 import { NamespaceSettings } from "@/components/namespace-settings"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Separator } from "@/components/ui/separator"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
 import { callerSchema } from "@/lib/namespace-views"
@@ -43,12 +44,13 @@ export default async function NamespaceSettingsPage() {
   const role = caller.data.activeNamespaceRole || current?.role || "member"
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
-      <header className="mb-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <header>
         <h1 className="text-3xl font-medium tracking-tight">
           Namespace settings
         </h1>
       </header>
+      <Separator />
       <NamespaceSettings
         key={namespace + role}
         namespace={namespace}

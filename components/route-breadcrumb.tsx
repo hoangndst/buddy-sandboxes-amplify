@@ -113,14 +113,20 @@ export function RouteBreadcrumb() {
           const label =
             segment === "new" && segments[0] === "sandboxes"
               ? "Create sandbox"
-              : (labels[segment] ??
-                decodeSegment(
-                  segments[0] === "marketplace" && index === 1
-                    ? segment.replace(/-[a-f0-9]{8}$/, "")
-                    : segment
-                )
-                  .replace(/[-_]+/g, " ")
-                  .replace(/\b\w/g, (letter) => letter.toUpperCase()))
+              : segment === "new" && segments[0] === "tasks"
+                ? "Submit task"
+                : segment === "new" && segments[0] === "skills"
+                  ? "Create skill"
+                  : segment === "new" && segments[0] === "agents"
+                    ? "Create agent"
+                    : (labels[segment] ??
+                      decodeSegment(
+                        segments[0] === "marketplace" && index === 1
+                          ? segment.replace(/-[a-f0-9]{8}$/, "")
+                          : segment
+                      )
+                        .replace(/[-_]+/g, " ")
+                        .replace(/\b\w/g, (letter) => letter.toUpperCase()))
           const current = index === segments.length - 1
           const linkable = linkableRoutes.has(href)
 

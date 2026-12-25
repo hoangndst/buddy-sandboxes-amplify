@@ -18,7 +18,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { MagnifyingGlassIcon } from "@phosphor-icons/react"
 import {
   Empty,
   EmptyDescription,
@@ -254,14 +259,18 @@ export function AuditLog({
             </SelectContent>
           </Select>
         )}
-        <Input
-          type="search"
-          aria-label="Search audit events on this page"
-          placeholder="Search this page by actor, action, or resource"
-          className="w-full sm:max-w-sm"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+        <InputGroup className="w-full sm:max-w-sm">
+          <InputGroupAddon>
+            <MagnifyingGlassIcon aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            aria-label="Search audit events on this page"
+            placeholder="Search audit events"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </InputGroup>
         <Select
           items={resourceLabels}
           value={resourceType || ALL_VALUE}

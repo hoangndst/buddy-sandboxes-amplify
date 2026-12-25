@@ -3,14 +3,34 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useActionState, useMemo, useRef, useState } from "react"
+import {
+  DotsThreeIcon,
+  MagnifyingGlassIcon,
+  PlusIcon,
+} from "@phosphor-icons/react"
 
 import { cancelTask, createTask, loadTasks } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
 import { CredentialSelect } from "@/components/credential-select"
+import { LoadError } from "@/components/load-error"
 import { MarkdownField } from "@/components/markdown-field"
 import { SubmitButton } from "@/components/submit-button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { toast } from "@/components/ui/toast"
+import { formatRelativeTime } from "@/lib/relative-time"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,6 +43,14 @@ import {
 } from "@/components/ui/alert-dialog"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -106,8 +134,32 @@ export type TaskAgent = {
 
 export type TaskCredential = ProviderCredential
 
-const activeStatuses = new Set(["pending", "running", "queued"])
+const activeStatuses = new Set([
+  "pending",
+  "running",
+  "queued",
+  "waiting_for_input",
+  "verifying",
+])
 const batchSize = 100
+
+const statusItems = {
+  all: "All statuses",
+  pending: "Pending",
+  running: "Running",
+  waiting_for_input: "Waiting for input",
+  verifying: "Verifying",
+  succeeded: "Succeeded",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  BudgetExceeded: "Budget exceeded",
+  TestTamperingDetected: "Tampering detected",
+} as const
+
+function taskTitle(task: TaskRow) {
+  const prompt = task.prompt.trim().replace(/\s+/g, " ")
+  return prompt || task.workspaceName || "Scratch workspace"
+}
 
 function formatTaskTokens(task: TaskRow): string {
   const total =
@@ -129,14 +181,16 @@ function formatTaskCost(task: TaskRow): string {
     : usedStr
 }
 
-function TaskSubmitForm({
+export function TaskSubmitForm({
   agents,
   credentials,
   onCancel,
+  page = false,
 }: {
   agents: TaskAgent[]
   credentials: TaskCredential[]
   onCancel: () => void
+  page?: boolean
 }) {
   const enabledAgents = agents.filter((agent) => agent.enabled !== false)
   const defaultAgent =
@@ -218,14 +272,37 @@ function TaskSubmitForm({
     selectedAgent && !selectedAgent.credentialId && knownProviderHarness
   )
 
+  const summaryRows: [string, string][] = [
+    ["Agent", selectedAgent?.name || "None"],
+    ["Workspace", workspaceName.trim() || "Scratch"],
+    [
+      "Credential",
+      credentialId
+        ? credentials.find((item) => item.id === credentialId)?.name ||
+          credentialId
+        : selectedAgent?.credentialId
+          ? "Agent default"
+          : "None",
+    ],
+    ["Model", modelName.trim() || "Agent default"],
+    ["Attempts", maxAttempts || "1"],
+  ]
+  const submitDisabled =
+    !enabledAgents.some((agent) => agent.enabled !== false) ||
+    (needsCredential && !credentialId)
+
   return (
     <form
-      className="flex min-h-0 flex-1 flex-col"
+      className={
+        page
+          ? "grid min-w-0 gap-6 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
+          : "flex min-h-0 flex-1 flex-col"
+      }
       action={action}
       onSubmit={prepareIdempotencyKey}
     >
       <input ref={keyInputRef} type="hidden" name="idempotencyKey" value="" />
-      <div className="min-h-0 flex-1 overflow-y-auto pr-2">
+      <div className={page ? "min-w-0" : "min-h-0 flex-1 overflow-y-auto pr-2"}>
         <FieldGroup className="pb-4">
           <Field>
             <FieldLabel htmlFor="task-workspace">
@@ -420,20 +497,84 @@ function TaskSubmitForm({
           ) : null}
         </FieldGroup>
       </div>
-      <DialogFooter className="border-t pt-4">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <SubmitButton
-          pendingLabel="Submitting…"
-          disabled={
-            !enabledAgents.some((agent) => agent.enabled !== false) ||
-            (needsCredential && !credentialId)
-          }
-        >
-          Submit task
-        </SubmitButton>
-      </DialogFooter>
+      {page ? (
+        <>
+          <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Summary</CardTitle>
+                <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
+                  {selectedAgent?.name || "No agent"}
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                <dl className="flex flex-col gap-3 text-xs">
+                  {summaryRows.map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                    >
+                      <dt className="shrink-0 text-muted-foreground">
+                        {label}
+                      </dt>
+                      <dd
+                        className="min-w-0 font-mono wrap-anywhere sm:text-right"
+                        title={value}
+                      >
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </CardContent>
+              <CardFooter className="hidden flex-col gap-2 xl:flex">
+                <SubmitButton
+                  className="w-full"
+                  pendingLabel="Submitting"
+                  disabled={submitDisabled}
+                >
+                  Submit task
+                </SubmitButton>
+                <Button
+                  className="w-full"
+                  variant="outline"
+                  nativeButton={false}
+                  render={<Link href="/tasks" />}
+                >
+                  Cancel
+                </Button>
+              </CardFooter>
+            </Card>
+          </div>
+          <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+            <div className="flex gap-2">
+              <SubmitButton
+                className="flex-1"
+                pendingLabel="Submitting"
+                disabled={submitDisabled}
+              >
+                Submit task
+              </SubmitButton>
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href="/tasks" />}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <DialogFooter className="border-t pt-4">
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+          <SubmitButton pendingLabel="Submitting…" disabled={submitDisabled}>
+            Submit task
+          </SubmitButton>
+        </DialogFooter>
+      )}
     </form>
   )
 }
@@ -470,110 +611,188 @@ function TaskTable({
       <Table aria-label={label}>
         <TableHeader>
           <TableRow>
-            <TableHead>Task</TableHead>
-            {platform ? <TableHead>Namespace</TableHead> : null}
-            <TableHead>Agent</TableHead>
-            <TableHead>Credential</TableHead>
-            <TableHead>Usage</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Submitted</TableHead>
-            {showActions ? <TableHead>Action</TableHead> : null}
+            <TableHead className="w-full min-w-0">Task</TableHead>
+            {platform ? (
+              <TableHead className="hidden w-36 lg:table-cell">
+                Namespace
+              </TableHead>
+            ) : null}
+            <TableHead className="w-28 whitespace-nowrap">Status</TableHead>
+            <TableHead className="hidden w-36 lg:table-cell">Agent</TableHead>
+            <TableHead className="hidden w-36 lg:table-cell">
+              Submitted
+            </TableHead>
+            <TableHead className="hidden w-36 xl:table-cell">
+              Workspace
+            </TableHead>
+            <TableHead className="hidden w-32 2xl:table-cell">
+              Credential
+            </TableHead>
+            <TableHead className="hidden w-28 2xl:table-cell">Usage</TableHead>
+            {showActions ? (
+              <TableHead className="w-12 text-right">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            ) : null}
           </TableRow>
         </TableHeader>
         <TableBody>
           {tasks.map((task) => (
             <TableRow key={task.id}>
-              <TableCell>
-                <div className="max-w-[32rem] min-w-44">
+              <TableCell className="min-w-0 whitespace-normal">
+                <div className="min-w-0">
                   <Link
-                    className="font-medium hover:underline"
+                    className="line-clamp-2 font-medium hover:underline"
                     href={`/tasks/${encodeURIComponent(task.id)}`}
+                    title={task.prompt}
                   >
-                    {task.workspaceName || "Scratch workspace"}
+                    {taskTitle(task)}
                   </Link>
-                  <span className="block truncate font-mono text-xs text-muted-foreground">
+                  <span
+                    className="block truncate font-mono text-xs text-muted-foreground"
+                    title={task.id}
+                  >
                     {task.id}
-                  </span>
-                  <span className="mt-1 line-clamp-2 text-xs whitespace-normal text-muted-foreground">
-                    {task.prompt}
                   </span>
                 </div>
               </TableCell>
               {platform ? (
-                <TableCell>{task.namespace?.trim() || "-"}</TableCell>
+                <TableCell className="hidden min-w-0 truncate lg:table-cell">
+                  {task.namespace?.trim() || "-"}
+                </TableCell>
               ) : null}
               <TableCell>
-                <div>
+                <StatusBadge status={task.status} />
+              </TableCell>
+              <TableCell className="hidden min-w-0 lg:table-cell">
+                <div className="min-w-0">
                   {task.agentId ? (
                     <Link
-                      className="hover:underline"
+                      className="block truncate hover:underline"
                       href={`/agents/${encodeURIComponent(task.agentId)}`}
+                      title={task.agentName || "Unnamed agent"}
                     >
                       {task.agentName || "Unnamed agent"}
                     </Link>
                   ) : (
-                    task.agentName || "-"
+                    <span className="block truncate">
+                      {task.agentName || "-"}
+                    </span>
                   )}
                   {task.modelName ? (
-                    <span className="block text-xs text-muted-foreground">
+                    <span
+                      className="block truncate text-xs text-muted-foreground"
+                      title={task.modelName}
+                    >
                       {task.modelName}
                     </span>
                   ) : null}
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden min-w-0 lg:table-cell">
+                <div className="min-w-0 text-muted-foreground">
+                  <span
+                    className="block truncate"
+                    title={
+                      task.createdAt
+                        ? new Date(task.createdAt).toLocaleString()
+                        : undefined
+                    }
+                  >
+                    {task.createdAt ? formatRelativeTime(task.createdAt) : "-"}
+                  </span>
+                  {attributionLabel(task) ? (
+                    <span
+                      className="block truncate text-xs"
+                      title={attributionLabel(task)}
+                    >
+                      {attributionLabel(task)}
+                    </span>
+                  ) : null}
+                </div>
+              </TableCell>
+              <TableCell className="hidden min-w-0 xl:table-cell">
+                {task.workspaceName ? (
+                  <span
+                    className="block truncate font-mono text-xs"
+                    title={task.workspaceName}
+                  >
+                    {task.workspaceName}
+                  </span>
+                ) : (
+                  <span className="block truncate text-muted-foreground">
+                    Scratch workspace
+                  </span>
+                )}
+              </TableCell>
+              <TableCell className="hidden 2xl:table-cell">
                 <CredentialName
                   binding={task}
                   id={task.credentialId}
                   fallback="-"
                 />
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden 2xl:table-cell">
                 <div className="font-mono text-xs whitespace-nowrap text-muted-foreground">
                   <div>{formatTaskTokens(task)} tok</div>
                   {task.usedCostCents || task.maxCostCents ? (
                     <div>{formatTaskCost(task)}</div>
                   ) : null}
-                  {task.usedTurns || task.maxTurns ? (
-                    <div>
-                      {task.usedTurns ?? 0}
-                      {task.maxTurns ? `/${task.maxTurns}` : ""}{" "}
-                      {task.usedTurns === 1 && !task.maxTurns
-                        ? "turn"
-                        : "turns"}
-                    </div>
-                  ) : null}
-                </div>
-              </TableCell>
-              <TableCell>
-                <StatusBadge status={task.status} />
-              </TableCell>
-              <TableCell>
-                <div className="whitespace-nowrap text-muted-foreground">
-                  <span>
-                    {task.createdAt
-                      ? new Date(task.createdAt).toLocaleString()
-                      : "-"}
-                  </span>
-                  {attributionLabel(task) ? (
-                    <span className="block text-xs">
-                      by {attributionLabel(task)}
-                    </span>
-                  ) : null}
                 </div>
               </TableCell>
               {showActions ? (
                 <TableCell className="text-right">
-                  {activeStatuses.has(task.status.toLowerCase()) &&
-                  canCancelTask(task) ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onCancel(task.id)}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Actions for ${task.id}`}
+                        />
+                      }
                     >
-                      Cancel
-                    </Button>
-                  ) : null}
+                      <DotsThreeIcon weight="bold" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem
+                          render={
+                            <Link
+                              href={`/tasks/${encodeURIComponent(task.id)}`}
+                            />
+                          }
+                        >
+                          View
+                        </DropdownMenuItem>
+                        {task.agentId ? (
+                          <DropdownMenuItem
+                            render={
+                              <Link
+                                href={`/agents/${encodeURIComponent(task.agentId)}`}
+                              />
+                            }
+                          >
+                            Agent
+                          </DropdownMenuItem>
+                        ) : null}
+                      </DropdownMenuGroup>
+                      {activeStatuses.has(task.status.toLowerCase()) &&
+                      canCancelTask(task) ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuGroup>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() => onCancel(task.id)}
+                            >
+                              Cancel
+                            </DropdownMenuItem>
+                          </DropdownMenuGroup>
+                        </>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               ) : null}
             </TableRow>
@@ -609,6 +828,8 @@ export function TasksConsole({
   const [tasks, setTasks] = useState(initialTasks)
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [createOpen, setCreateOpen] = useState(initialCreateOpen)
+  const [search, setSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState("all")
   const [target, setTarget] = useState<string | null>(null)
   const [cancelBusy, setCancelBusy] = useState(false)
   const [paging, setPaging] = useState(false)
@@ -626,14 +847,32 @@ export function TasksConsole({
     setPagination({ pageIndex: 0, pageSize })
   }
 
+  const visibleTasks = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return tasks.filter((task) => {
+      if (statusFilter !== "all" && task.status !== statusFilter) return false
+      if (!term) return true
+      return [task.prompt, task.id, task.agentName, task.workspaceName]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(term)
+    })
+  }, [search, statusFilter, tasks])
+  const hasActiveFilter = Boolean(search.trim() || statusFilter !== "all")
   const activeTasks = useMemo(
-    () => tasks.filter((task) => activeStatuses.has(task.status.toLowerCase())),
-    [tasks]
+    () =>
+      visibleTasks.filter((task) =>
+        activeStatuses.has(task.status.toLowerCase())
+      ),
+    [visibleTasks]
   )
   const finishedTasks = useMemo(
     () =>
-      tasks.filter((task) => !activeStatuses.has(task.status.toLowerCase())),
-    [tasks]
+      visibleTasks.filter(
+        (task) => !activeStatuses.has(task.status.toLowerCase())
+      ),
+    [visibleTasks]
   )
   const pageCount = Math.max(1, Math.ceil(finishedTasks.length / pageSize))
   const canCancelTask = (task: TaskRow) =>
@@ -745,18 +984,70 @@ export function TasksConsole({
 
       {!platform && (
         <>
-          <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-3xl font-medium tracking-tight">Tasks</h1>
-            </div>
+          <header className="flex flex-wrap items-end justify-between gap-4">
+            <h1 className="text-3xl font-medium tracking-tight">Tasks</h1>
             <Button
               className="sm:shrink-0"
+              nativeButton={false}
               disabled={paging}
-              onClick={() => setCreateOpen(true)}
+              render={<Link href="/tasks/new" />}
             >
+              <PlusIcon data-icon="inline-start" aria-hidden="true" />
               Submit task
             </Button>
           </header>
+          {(hasActiveFilter || tasks.length > 0) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <InputGroup className="w-full sm:max-w-xs">
+                <InputGroupAddon>
+                  <MagnifyingGlassIcon aria-hidden="true" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  aria-label="Search tasks"
+                  placeholder="Search tasks"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </InputGroup>
+              <Select
+                items={statusItems}
+                value={statusFilter}
+                onValueChange={(next) => {
+                  if (next) setStatusFilter(next)
+                }}
+              >
+                <SelectTrigger
+                  className="w-full sm:w-44"
+                  aria-label="Filter by status"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {Object.entries(statusItems).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              {hasActiveFilter ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearch("")
+                    setStatusFilter("all")
+                  }}
+                >
+                  Clear
+                </Button>
+              ) : null}
+            </div>
+          )}
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:w-[calc(100%-2rem)] sm:max-w-2xl">
               <DialogHeader>
@@ -778,9 +1069,11 @@ export function TasksConsole({
 
       <section className="min-w-0">
         {initialLoadFailed ? (
-          <Button variant="outline" onClick={() => router.refresh()}>
-            Retry loading tasks
-          </Button>
+          <LoadError
+            title="Could not load tasks"
+            message="Check your connection or retry."
+            onRetry={() => router.refresh()}
+          />
         ) : tasks.length ? (
           <div className="grid min-w-0 gap-8">
             {activeTasks.length > 0 && (

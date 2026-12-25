@@ -10,6 +10,29 @@ import {
 import { attributionLabel } from "@/lib/credential-label"
 import type { credentialSchema } from "@/lib/schemas"
 import { useRouter } from "next/navigation"
+import { useEffect, useMemo, useState } from "react"
+import {
+  DotsThreeIcon,
+  MagnifyingGlassIcon,
+  PlusIcon,
+} from "@phosphor-icons/react"
+import { CopyButton } from "@/components/copy-button"
+import { LoadError } from "@/components/load-error"
+import { Badge } from "@/components/ui/badge"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { formatRelativeTime } from "@/lib/relative-time"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,7 +43,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { useState } from "react"
 import Image from "next/image"
 import { GitHubMark } from "@/components/github-mark"
 import { Button } from "@/components/ui/button"
@@ -62,6 +84,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
+import { buddyClient } from "@/lib/buddy-client"
 
 type Credential = z.infer<typeof credentialSchema>
 export type CredentialItem = Credential
@@ -238,6 +261,7 @@ export function CredentialsConsole({
   const [gitValue, setGitValue] = useState("")
   const [target, setTarget] = useState<Credential | null>(null)
   const [busy, setBusy] = useState(false)
+  const [agentUsage, setAgentUsage] = useState<Record<string, number>>({})
   const [providerOpen, setProviderOpen] = useState(false)
   const [gitOpen, setGitOpen] = useState(false)
   const [editing, setEditing] = useState<Credential | null>(null)
@@ -252,6 +276,54 @@ export function CredentialsConsole({
   const [editErrors, setEditErrors] = useState<CredentialErrors>({})
   const [providerErrors, setProviderErrors] = useState<CredentialErrors>({})
   const [gitErrors, setGitErrors] = useState<CredentialErrors>({})
+  const [kind, setKind] = useState<"provider" | "git">("provider")
+  const [search, setSearch] = useState("")
+  const [serviceFilter, setServiceFilter] = useState("all")
+  const providerCount = items.filter((item) => !item.repository).length
+  const gitCount = items.filter((item) => item.repository).length
+  const filteredItems = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return items.filter((item) => {
+      if (kind === "git" && !item.repository) return false
+      if (kind === "provider" && item.repository) return false
+      if (serviceFilter !== "all" && item.service !== serviceFilter)
+        return false
+      if (!term) return true
+      return [
+        item.name,
+        item.service,
+        item.repository,
+        item.defaultModel,
+        item.baseUrl,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(term)
+    })
+  }, [items, kind, search, serviceFilter])
+  useEffect(() => {
+    let current = true
+    void buddyClient("agents", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return
+        const data = (await response.json()) as {
+          agents?: { credentialId?: string | null }[]
+        }
+        if (!current) return
+        const counts: Record<string, number> = {}
+        for (const agent of data.agents ?? []) {
+          if (agent.credentialId) {
+            counts[agent.credentialId] = (counts[agent.credentialId] ?? 0) + 1
+          }
+        }
+        setAgentUsage(counts)
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [])
 
   function clearProviderError(key: keyof CredentialErrors) {
     setProviderErrors((current) => {
@@ -1075,46 +1147,152 @@ export function CredentialsConsole({
           )}
         </DialogContent>
       </Dialog>
-      {canManageNamespace && (
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:justify-end">
-          <Button
-            className="w-full sm:w-auto"
-            variant="outline"
-            onClick={() => setGitOpen(true)}
-          >
-            Add Git token
-          </Button>
-          <Button
-            className="w-full sm:w-auto"
-            onClick={() => setProviderOpen(true)}
-          >
-            Add provider key
-          </Button>
-        </div>
-      )}
+      <Tabs
+        value={kind}
+        onValueChange={(next) => {
+          if (next === "provider" || next === "git") {
+            setKind(next)
+            setServiceFilter("all")
+          }
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="provider">
+            Provider keys{" "}
+            <span className="ml-1.5 font-mono text-xs text-muted-foreground tabular-nums">
+              {providerCount}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value="git">
+            Git tokens{" "}
+            <span className="ml-1.5 font-mono text-xs text-muted-foreground tabular-nums">
+              {gitCount}
+            </span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {items.length > 0 ? (
+          <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+            <InputGroup className="w-full min-w-0 sm:max-w-xs sm:flex-1">
+              <InputGroupAddon>
+                <MagnifyingGlassIcon aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label="Search credentials"
+                placeholder="Search credentials"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </InputGroup>
+            <Select
+              items={
+                kind === "git"
+                  ? { all: "All types", github: "GitHub" }
+                  : {
+                      all: "All types",
+                      openai: "OpenAI",
+                      anthropic: "Anthropic",
+                    }
+              }
+              value={serviceFilter}
+              onValueChange={(next) => {
+                if (next) setServiceFilter(next)
+              }}
+            >
+              <SelectTrigger
+                className="w-full sm:w-36"
+                aria-label="Filter by API type"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="all">All types</SelectItem>
+                  {kind === "git" ? (
+                    <SelectItem value="github">GitHub</SelectItem>
+                  ) : (
+                    <>
+                      <SelectItem value="openai">OpenAI</SelectItem>
+                      <SelectItem value="anthropic">Anthropic</SelectItem>
+                    </>
+                  )}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        ) : (
+          <div />
+        )}
+        {canManageNamespace ? (
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:justify-end">
+            <Button
+              className="w-full sm:w-auto"
+              variant="outline"
+              onClick={() => setGitOpen(true)}
+            >
+              <PlusIcon data-icon="inline-start" aria-hidden="true" />
+              Add Git token
+            </Button>
+            <Button
+              className="w-full sm:w-auto"
+              onClick={() => setProviderOpen(true)}
+            >
+              <PlusIcon data-icon="inline-start" aria-hidden="true" />
+              Add provider key
+            </Button>
+          </div>
+        ) : null}
+      </div>
       {loadFailed ? (
-        <Button variant="outline" onClick={() => router.refresh()}>
-          Retry loading credentials
-        </Button>
-      ) : items.length ? (
-        <div className="min-w-0 border">
-          <Table aria-label="Credentials" className="min-w-[46rem]">
+        <LoadError
+          title="Could not load credentials"
+          message="Check your connection or retry."
+          onRetry={() => router.refresh()}
+        />
+      ) : filteredItems.length ? (
+        <div className="min-w-0 overflow-x-auto border">
+          <Table aria-label="Credentials" className="table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead>Service</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Details</TableHead>
-                <TableHead>Updated</TableHead>
+                <TableHead className="w-16 whitespace-nowrap sm:w-44">
+                  API type
+                </TableHead>
+                <TableHead className="w-full min-w-0">Name</TableHead>
+                <TableHead className="hidden w-56 lg:table-cell">
+                  Details
+                </TableHead>
+                <TableHead className="hidden w-28 xl:table-cell">
+                  Used by
+                </TableHead>
+                <TableHead className="w-20">Expires</TableHead>
+                <TableHead className="hidden w-40 xl:table-cell">
+                  Updated
+                </TableHead>
                 {canManageNamespace && (
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead className="w-12 text-right">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 )}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((item) => (
+              {filteredItems.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell className="min-w-28 pr-6">
-                    <span className="inline-flex items-center gap-1.5">
+                  <TableCell className="pr-2 sm:pr-6">
+                    <span
+                      className="inline-flex items-center gap-1.5"
+                      title={
+                        item.service === "openai"
+                          ? "OpenAI"
+                          : item.service === "anthropic"
+                            ? "Anthropic"
+                            : item.service === "github"
+                              ? "GitHub"
+                              : item.service
+                      }
+                    >
                       {item.service === "openai" ? (
                         <Image
                           className="dark:invert"
@@ -1138,60 +1316,128 @@ export function CredentialsConsole({
                           aria-hidden="true"
                         />
                       ) : null}
-                      {item.service === "openai"
-                        ? "OpenAI"
-                        : item.service === "anthropic"
-                          ? "Anthropic"
-                          : item.service === "github"
-                            ? "GitHub"
-                            : item.service}
+                      <span className="sr-only sm:hidden">{item.service}</span>
+                      <span className="hidden sm:inline">
+                        {item.service === "openai"
+                          ? "OpenAI"
+                          : item.service === "anthropic"
+                            ? "Anthropic"
+                            : item.service === "github"
+                              ? "GitHub"
+                              : item.service}
+                      </span>
                     </span>
                   </TableCell>
-                  <TableCell className="max-w-60 min-w-48 wrap-anywhere whitespace-normal">
+                  <TableCell
+                    className="min-w-0 truncate"
+                    title={item.name ?? undefined}
+                  >
                     {item.name ?? "-"}
                   </TableCell>
-                  <TableCell className="max-w-72 min-w-44 wrap-anywhere whitespace-normal text-muted-foreground">
+                  <TableCell className="hidden min-w-0 wrap-anywhere whitespace-normal text-muted-foreground lg:table-cell">
                     <span className="block">
                       {item.repository ?? item.defaultModel ?? "-"}
                     </span>
-                    {item.baseUrl && (
-                      <span className="block text-xs">{item.baseUrl}</span>
+                    {item.baseUrl ? (
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className="block truncate text-xs">
+                          {item.baseUrl}
+                        </span>
+                        <CopyButton value={item.baseUrl} label="Endpoint" />
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap xl:table-cell">
+                    <span className="block">
+                      {(agentUsage[item.id] ?? 0).toLocaleString()}{" "}
+                      {(agentUsage[item.id] ?? 0) === 1 ? "agent" : "agents"}
+                    </span>
+                    {item.lastUsedAt ? (
+                      <span
+                        className="block text-xs text-muted-foreground"
+                        title={new Date(item.lastUsedAt).toLocaleString()}
+                      >
+                        Used {formatRelativeTime(item.lastUsedAt)}
+                      </span>
+                    ) : (
+                      <span className="block text-xs text-muted-foreground">
+                        Never used
+                      </span>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {item.expiresAt ? (
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <span title={new Date(item.expiresAt).toLocaleString()}>
+                          {new Date(item.expiresAt).toLocaleDateString()}
+                        </span>
+                        {(() => {
+                          const time = Date.parse(item.expiresAt)
+                          if (!Number.isFinite(time)) return null
+                          const remainingDays = Math.ceil(
+                            (time - Date.now()) / (24 * 60 * 60 * 1000)
+                          )
+                          if (remainingDays <= 0)
+                            return <Badge variant="destructive">Expired</Badge>
+                          if (remainingDays <= 14)
+                            return (
+                              <Badge variant="outline">{`In ${remainingDays}d`}</Badge>
+                            )
+                          return null
+                        })()}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Never</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden xl:table-cell">
                     <span>
                       {item.updatedAt
                         ? new Date(item.updatedAt).toLocaleString()
                         : "-"}
                     </span>
-                    {attributionLabel(item) && (
+                    {attributionLabel(item) ? (
                       <span className="block text-xs text-muted-foreground">
                         by {attributionLabel(item)}
                       </span>
-                    )}
+                    ) : null}
                   </TableCell>
                   {canManageNamespace && (
                     <TableCell className="text-right">
-                      <div className="inline-flex items-center justify-end gap-2">
-                        {!item.repository && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => openEdit(item)}
-                          >
-                            Edit
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => setTarget(item)}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Actions for ${item.repository || item.name || item.id}`}
+                              disabled={busy}
+                            />
+                          }
                         >
-                          Remove
-                        </Button>
-                      </div>
+                          <DotsThreeIcon weight="bold" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {!item.repository ? (
+                            <>
+                              <DropdownMenuItem
+                                disabled={busy}
+                                onClick={() => openEdit(item)}
+                              >
+                                Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                            </>
+                          ) : null}
+                          <DropdownMenuItem
+                            variant="destructive"
+                            disabled={busy}
+                            onClick={() => setTarget(item)}
+                          >
+                            Remove
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   )}
                 </TableRow>
@@ -1202,10 +1448,16 @@ export function CredentialsConsole({
       ) : (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>No credentials configured</EmptyTitle>
-            <EmptyDescription>
-              Add a provider key or Git token.
-            </EmptyDescription>
+            <EmptyTitle>
+              {search.trim() || serviceFilter !== "all"
+                ? "No matching credentials"
+                : "No credentials configured"}
+            </EmptyTitle>
+            {!search.trim() && serviceFilter === "all" ? (
+              <EmptyDescription>
+                Add a provider key or Git token.
+              </EmptyDescription>
+            ) : null}
           </EmptyHeader>
         </Empty>
       )}
