@@ -134,7 +134,7 @@ export default async function MarketplacePage({
             <input type="hidden" name="tag" value={selectedTag} />
           ) : null}
           <label className="sr-only" htmlFor="marketplace-search">
-            Search by name or summary
+            Search agent profiles
           </label>
           <InputGroup className="w-full min-w-0 sm:max-w-md">
             <InputGroupAddon>
@@ -160,7 +160,7 @@ export default async function MarketplacePage({
               Clear
             </Button>
           ) : (
-            <Button type="submit" className="sr-only">
+            <Button type="submit" className="w-full sm:w-auto">
               Search
             </Button>
           )}
