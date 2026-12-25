@@ -1,6 +1,8 @@
 import { MarketplaceCompatibility } from "@/components/marketplace-compatibility"
+import { MarketplaceListingAvatar } from "@/components/marketplace-listing-avatar"
 import Link from "next/link"
 import { redirect } from "next/navigation"
+import { StorefrontIcon } from "@phosphor-icons/react/dist/ssr"
 
 import { ListingMenu } from "@/components/marketplace-listing-menu"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -12,6 +14,7 @@ import {
   Empty,
   EmptyDescription,
   EmptyHeader,
+  EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
 import {
@@ -19,6 +22,7 @@ import {
   type MarketplaceDraft,
 } from "@/lib/marketplace/admin"
 import { buddyParsed } from "@/lib/buddy"
+import { getProfileImageUrl } from "@/lib/profile-images"
 import { agentListSchema, whoamiSchema } from "@/lib/schemas"
 import { namespaceHeader } from "@/lib/namespace"
 import { sourceChanges } from "@/lib/marketplace/comparison"
@@ -32,9 +36,11 @@ export const metadata = { title: "Manage listings" }
 function DraftCard({
   draft,
   staleCount = 0,
+  avatarUrl,
 }: {
   draft: MarketplaceDraft & { liveVersion: string | null }
   staleCount?: number
+  avatarUrl?: string | null
 }) {
   const editing = draft.status === "draft"
   const published = draft.status === "published"
@@ -62,47 +68,51 @@ function DraftCard({
   return (
     <Card className="@container min-w-0">
       <CardContent className="flex flex-col gap-4 @min-[44rem]:flex-row @min-[44rem]:items-center">
-        <div className="grid min-w-0 flex-1 gap-2 wrap-anywhere">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-medium">
-              {draft.liveVersion ? (
-                <Link
-                  href={"/marketplace/" + draft.slug}
-                  className="underline-offset-4 hover:underline"
-                >
-                  {draft.name}
-                </Link>
-              ) : (
-                draft.name
-              )}
-            </h2>
-            <div className="flex items-center gap-2">
-              <Badge variant="secondary">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <MarketplaceListingAvatar name={draft.name} src={avatarUrl} />
+          <div className="grid min-w-0 flex-1 gap-2 wrap-anywhere">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-medium">
+                {draft.liveVersion ? (
+                  <Link
+                    href={"/marketplace/" + draft.slug}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {draft.name}
+                  </Link>
+                ) : (
+                  draft.name
+                )}
+              </h2>
+              <Badge variant={published ? "success" : "outline"}>
                 {editing ? "Draft" : published ? "Published" : "Withdrawn"}
               </Badge>
-              <code className="font-mono text-xs">v{draft.version}</code>
+              <Badge variant="outline" className="font-mono">
+                v{draft.version}
+              </Badge>
+              {editing && draft.liveVersion ? (
+                <Badge variant="outline">Live v{draft.liveVersion}</Badge>
+              ) : null}
             </div>
-            {editing && draft.liveVersion ? (
-              <Badge variant="outline">Live v{draft.liveVersion}</Badge>
-            ) : null}
-          </div>
-          <p className="line-clamp-2 max-w-prose text-sm text-muted-foreground">
-            {draft.summary}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <MarketplaceCompatibility ids={draft.harness_ids} />
-            {draft.tags.map((tag) => (
-              <span key={tag} className="text-muted-foreground">
-                #{tag}
-              </span>
-            ))}
+            <p className="line-clamp-2 max-w-prose text-sm text-muted-foreground">
+              {draft.summary}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <MarketplaceCompatibility ids={draft.harness_ids} />
+              {draft.tags.map((tag) => (
+                <Badge key={tag} variant="outline">
+                  #{tag}
+                </Badge>
+              ))}
+            </div>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 @min-[44rem]:justify-end">
           <Button
             nativeButton={false}
             render={<Link href={primary.href} />}
             variant={staleCount || editing ? "default" : "outline"}
+            className="min-w-0 flex-1 @min-[44rem]:flex-none"
           >
             {primary.label}
           </Button>
@@ -193,6 +203,20 @@ export default async function MarketplaceManagePage({
         )
     }
   }
+  const avatars = new Map<string, string | null>()
+  await Promise.all(
+    drafts.map(async (draft) => {
+      if (!draft.source_agent_id) return
+      avatars.set(
+        draft.id,
+        await getProfileImageUrl(
+          "agent",
+          namespace,
+          draft.source_agent_id
+        ).catch(() => null)
+      )
+    })
+  )
   const { status, created, error } = await searchParams
   const notice =
     created || status === "created"
@@ -220,6 +244,7 @@ export default async function MarketplaceManagePage({
         <Button
           nativeButton={false}
           render={<Link href="/marketplace/manage/new" />}
+          className="w-full sm:w-auto"
         >
           Publish an agent
         </Button>
@@ -245,12 +270,16 @@ export default async function MarketplaceManagePage({
               key={draft.id}
               draft={draft}
               staleCount={staleCounts.get(draft.slug)}
+              avatarUrl={avatars.get(draft.id)}
             />
           ))}
         </section>
       ) : (
-        <Empty className="border">
+        <Empty className="min-h-56 border">
           <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <StorefrontIcon />
+            </EmptyMedia>
             <EmptyTitle>No listings yet</EmptyTitle>
             <EmptyDescription>
               Choose an agent to save your first draft.

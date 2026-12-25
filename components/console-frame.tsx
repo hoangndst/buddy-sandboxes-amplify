@@ -561,15 +561,12 @@ function ConsoleSidebar({
 function ConsoleMain({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const fullWidth = isFullWidth(pathname)
-  const marketplaceChrome = pathname.startsWith("/marketplace")
   return (
     <SidebarInset
       className={
         fullWidth
           ? "flex h-[calc(100svh-1rem)] min-h-0 min-w-0 flex-col overflow-hidden"
-          : marketplaceChrome
-            ? "flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
-            : "flex min-h-svh min-w-0 flex-col"
+          : "flex min-h-svh min-w-0 flex-col"
       }
     >
       <Button
@@ -581,44 +578,27 @@ function ConsoleMain({ children }: { children: React.ReactNode }) {
       >
         Skip to content
       </Button>
-      {marketplaceChrome ? (
-        <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 overflow-x-auto">
-          <div className="flex min-w-0 items-center gap-2 px-4">
-            <SidebarTrigger className="-ml-1" />
-            <Separator
-              orientation="vertical"
-              className="mr-2 data-vertical:h-4 data-vertical:self-auto"
-            />
-            <RouteBreadcrumb />
-          </div>
-        </header>
-      ) : (
-        <>
-          <header className="flex h-12 min-w-0 shrink-0 items-center justify-between gap-2 px-4">
-            <div className="no-scrollbar flex min-w-0 items-center gap-3 overflow-x-auto">
-              <SidebarTrigger className="-ml-1 shrink-0" />
-              <Separator
-                orientation="vertical"
-                className="data-vertical:h-4 data-vertical:self-auto"
-              />
-              <RouteBreadcrumb />
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <ConsoleCommandMenu />
-            </div>
-          </header>
-          <Separator />
-        </>
-      )}
+      <header className="flex h-12 min-w-0 shrink-0 items-center justify-between gap-2 px-4">
+        <div className="no-scrollbar flex min-w-0 items-center gap-3 overflow-x-auto">
+          <SidebarTrigger className="-ml-1 shrink-0" />
+          <Separator
+            orientation="vertical"
+            className="data-vertical:h-4 data-vertical:self-auto"
+          />
+          <RouteBreadcrumb />
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <ConsoleCommandMenu />
+        </div>
+      </header>
+      <Separator />
       <div
         id="main-content"
         tabIndex={-1}
         className={
           fullWidth
             ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 lg:px-6"
-            : marketplaceChrome
-              ? "mx-auto min-h-0 w-full max-w-[1680px] min-w-0 flex-1 overflow-y-auto px-4 py-6 lg:px-8 2xl:px-10"
-              : "mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-4 py-6 lg:px-8 2xl:px-10"
+            : "mx-auto w-full max-w-[1680px] min-w-0 flex-1 px-4 py-6 lg:px-8 2xl:px-10"
         }
       >
         {children}
@@ -654,7 +634,6 @@ export function ConsoleFrame({
   publicOnly?: boolean
   children: React.ReactNode
 }) {
-  const pathname = usePathname()
   const identity: SidebarIdentity | undefined =
     publicOnly || !user || !namespace
       ? undefined
@@ -671,13 +650,7 @@ export function ConsoleFrame({
         }
   return (
     <BreadcrumbOverrideProvider>
-      <SidebarProvider
-        className={
-          pathname.startsWith("/marketplace")
-            ? "h-svh min-h-0 overflow-hidden"
-            : undefined
-        }
-      >
+      <SidebarProvider>
         <ConsoleSidebar
           identity={identity}
           pending={pending}

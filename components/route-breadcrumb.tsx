@@ -25,7 +25,11 @@ const labels: Record<string, string> = {
   executions: "Executions",
   namespace: "Namespace",
   marketplace: "Marketplace",
+  manage: "Manage listings",
   new: "Create",
+  install: "Add",
+  preview: "Preview listing",
+  compare: "Compare source",
   overview: "Overview",
   platform: "Platform",
   resources: "Platform resources",
@@ -83,7 +87,9 @@ function sandboxTrail(segments: string[]) {
 
 export function RouteBreadcrumb() {
   const pathname = usePathname()
-  const tab = useSearchParams().get("tab")
+  const searchParams = useSearchParams()
+  const tab = searchParams.get("tab")
+  const sourceAgentId = searchParams.get("sourceAgentId")
   const override = useBreadcrumbOverride()?.override
   if (override) return <>{override}</>
 
@@ -119,14 +125,20 @@ export function RouteBreadcrumb() {
                   ? "Create skill"
                   : segment === "new" && segments[0] === "agents"
                     ? "Create agent"
-                    : (labels[segment] ??
-                      decodeSegment(
-                        segments[0] === "marketplace" && index === 1
-                          ? segment.replace(/-[a-f0-9]{8}$/, "")
-                          : segment
-                      )
-                        .replace(/[-_]+/g, " ")
-                        .replace(/\b\w/g, (letter) => letter.toUpperCase()))
+                    : segment === "new" &&
+                        segments[0] === "marketplace" &&
+                        segments[1] === "manage"
+                      ? sourceAgentId
+                        ? "Review public profile"
+                        : "Publish an agent"
+                      : (labels[segment] ??
+                        decodeSegment(
+                          segments[0] === "marketplace" && index === 1
+                            ? segment.replace(/-[a-f0-9]{8}$/, "")
+                            : segment
+                        )
+                          .replace(/[-_]+/g, " ")
+                          .replace(/\b\w/g, (letter) => letter.toUpperCase()))
           const current = index === segments.length - 1
           const linkable = linkableRoutes.has(href)
 

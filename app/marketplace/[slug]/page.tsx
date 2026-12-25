@@ -1,5 +1,4 @@
 import { MarketplaceProfile } from "@/components/marketplace-profile"
-import { PlusIcon } from "@phosphor-icons/react/dist/ssr"
 import { sourceChanges } from "@/lib/marketplace/comparison"
 import {
   canManageMarketplaceNamespace,
@@ -8,8 +7,16 @@ import {
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
+import { BreadcrumbOverride } from "@/components/breadcrumb-override"
 import { ToastOnMount } from "@/components/toast-on-mount"
-
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -84,38 +91,56 @@ export default async function MarketplaceAgentPage({
   }
 
   return (
-    <MarketplaceProfile
-      listing={listing}
-      actions={
-        <Button
-          nativeButton={false}
-          render={
-            <Link
-              href={`/marketplace/${encodeURIComponent(listing.slug)}/install`}
-            />
-          }
-        >
-          <PlusIcon data-icon="inline-start" />
-          Add
-        </Button>
-      }
-      ownerAction={
-        updateSourceAgentId ? (
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={
-              <Link href={"/marketplace/manage/compare/" + listing.slug} />
-            }
-          >
-            {staleCount === 1
-              ? "Compare 1 change"
-              : staleCount
-                ? `Compare ${staleCount} changes`
-                : "Compare source"}
-          </Button>
-        ) : null
-      }
-    />
+    <>
+      <BreadcrumbOverride>
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link href="/marketplace" />}>
+                Marketplace
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbPage className="truncate">
+                {listing.name}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </BreadcrumbOverride>
+      <MarketplaceProfile
+        listing={listing}
+        actions={
+          <>
+            {updateSourceAgentId ? (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={
+                  <Link href={"/marketplace/manage/compare/" + listing.slug} />
+                }
+              >
+                {staleCount === 1
+                  ? "Compare 1 change"
+                  : staleCount
+                    ? `Compare ${staleCount} changes`
+                    : "Compare source"}
+              </Button>
+            ) : null}
+            <Button
+              nativeButton={false}
+              render={
+                <Link
+                  href={`/marketplace/${encodeURIComponent(listing.slug)}/install`}
+                />
+              }
+            >
+              Add
+            </Button>
+          </>
+        }
+      />
+    </>
   )
 }

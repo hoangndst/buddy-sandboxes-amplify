@@ -84,6 +84,7 @@ type AgentFormProps = {
   agent?: AgentFormAgent
   initialValues?: Partial<AgentFormInitialValues>
   marketplaceInstall?: boolean
+  cancelHref?: string
   harnesses?: AgentFormHarness[]
   credentials?: ProviderCredential[]
   canManage?: boolean
@@ -109,6 +110,7 @@ function MarketplaceAgentForm({
   credentials = [],
   canManage = false,
   namespace = "",
+  cancelHref = "/agents",
 }: AgentFormProps) {
   const [state, formAction, pending] = useActionState(
     createMarketplaceAgent,
@@ -153,7 +155,11 @@ function MarketplaceAgentForm({
       ) : null}
       <FieldGroup>
         <FieldSet className="min-w-0">
-          <FieldLegend>Agent</FieldLegend>
+          <FieldLegend>Agent configuration</FieldLegend>
+          <p className="text-sm text-muted-foreground">
+            Customize the agent name, runtime, credential, model, and
+            instructions before adding it to your namespace.
+          </p>
           <Field>
             <FieldLabel htmlFor="agent-name">Name</FieldLabel>
             <Input
@@ -363,13 +369,13 @@ function MarketplaceAgentForm({
               className="w-full"
               disabled={pending || !harnessId}
             >
-              {pending ? "Saving…" : "Add"}
+              {pending ? "Saving…" : "Add agent"}
             </Button>
             <Button
               className="w-full"
               variant="outline"
               nativeButton={false}
-              render={<Link href="/agents" />}
+              render={<Link href={cancelHref} />}
             >
               Cancel
             </Button>
@@ -383,12 +389,12 @@ function MarketplaceAgentForm({
             className="flex-1"
             disabled={pending || !harnessId}
           >
-            {pending ? "Saving…" : "Add"}
+            {pending ? "Saving…" : "Add agent"}
           </Button>
           <Button
             variant="outline"
             nativeButton={false}
-            render={<Link href="/agents" />}
+            render={<Link href={cancelHref} />}
           >
             Cancel
           </Button>

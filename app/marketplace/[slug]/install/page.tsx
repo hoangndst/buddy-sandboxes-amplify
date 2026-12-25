@@ -3,7 +3,16 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 
 import { AgentForm } from "@/components/agent-form"
+import { BreadcrumbOverride } from "@/components/breadcrumb-override"
 import { ToastOnMount } from "@/components/toast-on-mount"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import {
   Empty,
   EmptyDescription,
@@ -78,6 +87,7 @@ export default async function InstallMarketplaceAgentPage({
     identity.data.activeNamespace || identity.data.namespace || ""
   const namespaceLabel = identity.data.activeNamespaceDisplayName || namespace
   const canInstall = canManageMarketplaceNamespace(identity.data, namespace)
+  const profileHref = `/marketplace/${encodeURIComponent(listing.slug)}`
   if (!canInstall) {
     return (
       <main className="mx-auto w-full max-w-3xl min-w-0 wrap-anywhere">
@@ -95,9 +105,7 @@ export default async function InstallMarketplaceAgentPage({
           </EmptyHeader>
           <Button
             nativeButton={false}
-            render={
-              <Link href={`/marketplace/${encodeURIComponent(listing.slug)}`} />
-            }
+            render={<Link href={profileHref} />}
             variant="outline"
           >
             Back to profile
@@ -123,9 +131,7 @@ export default async function InstallMarketplaceAgentPage({
         </header>
         <Button
           nativeButton={false}
-          render={
-            <Link href={`/marketplace/${encodeURIComponent(listing.slug)}`} />
-          }
+          render={<Link href={profileHref} />}
           variant="outline"
         >
           Back to profile
@@ -155,29 +161,50 @@ export default async function InstallMarketplaceAgentPage({
       : []
 
   return (
-    <main className="mx-auto w-full max-w-3xl min-w-0 wrap-anywhere">
-      <header className="mb-8 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+    <main className="mx-auto w-full max-w-6xl min-w-0 wrap-anywhere">
+      <BreadcrumbOverride>
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList className="flex-nowrap whitespace-nowrap">
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link href="/marketplace" />}>
+                Marketplace
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbLink render={<Link href={profileHref} />}>
+                <span className="truncate">{listing.name}</span>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Add</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </BreadcrumbOverride>
+      <header className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="flex min-w-0 flex-col gap-2">
           <h1 className="text-3xl font-medium tracking-tight text-balance">
             Review and add agent
           </h1>
           <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-            Add {listing.name} to <strong>{namespaceLabel}</strong>. Choose your
-            own credentials and model.
+            Add {listing.name} to {namespaceLabel}. Choose your own credentials
+            and model.
           </p>
         </div>
         <Button
           nativeButton={false}
-          render={
-            <Link href={`/marketplace/${encodeURIComponent(listing.slug)}`} />
-          }
+          render={<Link href={profileHref} />}
           variant="outline"
+          className="w-full sm:w-auto"
         >
           Cancel
         </Button>
       </header>
       <AgentForm
         marketplaceInstall
+        cancelHref={profileHref}
         initialValues={{
           name: listing.name,
           description: listing.description,
