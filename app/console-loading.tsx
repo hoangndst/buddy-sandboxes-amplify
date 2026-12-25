@@ -55,7 +55,7 @@ function Content({ view }: { view: View }) {
     case "detail":
     case "execution":
       return (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
           <Card>
             <CardContent>
               <TextSkeleton label="Loading content" />
@@ -100,16 +100,23 @@ export function ConsoleLoading({ view, label }: { view: View; label: string }) {
       role="status"
       aria-label={label}
       className={cn("mx-auto w-full", {
+        "max-w-7xl":
+          view === "overview" || view === "list" || view === "detail",
         "max-w-3xl": view === "settings" || view === "form",
         "max-w-5xl": view === "tokens",
       })}
     >
       <div aria-hidden="true">
-        <div className="mb-6 grid gap-3">
-          <Skeleton className="h-9 w-52 max-w-full" />
-          {view !== "settings" && view !== "terminal" && (
-            <Skeleton className="h-4 w-2/3 max-w-md" />
-          )}
+        <div className="mb-8 flex items-end justify-between gap-4">
+          <div className="grid gap-2">
+            <Skeleton className="h-9 w-48 max-w-full" />
+            {view !== "settings" && view !== "terminal" && view !== "list" ? (
+              <Skeleton className="h-4 w-64 max-w-full" />
+            ) : null}
+          </div>
+          {view === "list" || view === "overview" ? (
+            <Skeleton className="h-8 w-32 shrink-0" />
+          ) : null}
         </div>
         <Content view={view} />
       </div>

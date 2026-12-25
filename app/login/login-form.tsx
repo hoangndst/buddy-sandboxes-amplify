@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from "react"
 import { GitHubMark } from "@/components/github-mark"
 import { Button } from "@/components/ui/button"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldSeparator,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 
 const githubMessages: Record<string, string> = {
@@ -24,11 +25,9 @@ const githubMessages: Record<string, string> = {
 }
 
 export function LoginForm({
-  children,
   returnTo = "/",
   githubError,
 }: {
-  children: React.ReactNode
   returnTo?: string
   githubError?: string
 }) {
@@ -99,62 +98,57 @@ export function LoginForm({
   }
 
   return (
-    <Card className="w-full">
-      <CardHeader className="items-center text-center">
-        {children}
-        <h1
-          id="login-title"
-          data-slot="card-title"
-          className="mt-2 font-heading text-sm font-medium"
-        >
-          Sign in
-        </h1>
-        <CardDescription>Use GitHub or a Buddy config token.</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          className="w-full"
-          disabled={githubBusy || busy}
-          onClick={() => void continueWithGitHub()}
-        >
-          <GitHubMark data-icon="inline-start" aria-hidden="true" />
-          {githubBusy ? "Connecting to GitHub…" : "Login with GitHub"}
-        </Button>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="h-px flex-1 bg-border" />
-          <span>or use a token</span>
-          <span className="h-px flex-1 bg-border" />
+    <form onSubmit={submit}>
+      <FieldGroup>
+        <div className="flex flex-col gap-1">
+          <h1 id="login-title" className="text-2xl font-medium tracking-tight">
+            Sign in
+          </h1>
+          <FieldDescription>
+            Use your GitHub account to access your namespaces.
+          </FieldDescription>
         </div>
-        <form onSubmit={submit}>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="token">API token</FieldLabel>
-              <Input
-                id="token"
-                name="token"
-                type="password"
-                autoComplete="off"
-                required
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
-                placeholder="bbt_…"
-              />
-            </Field>
-            <Field>
-              <Button
-                className="w-full"
-                type="submit"
-                disabled={busy || githubBusy}
-              >
-                {busy ? "Signing in…" : "Sign in with token"}
-              </Button>
-            </Field>
-          </FieldGroup>
-        </form>
-      </CardContent>
-    </Card>
+        <Field>
+          <Button
+            type="button"
+            size="lg"
+            disabled={githubBusy || busy}
+            onClick={() => void continueWithGitHub()}
+          >
+            {githubBusy ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <GitHubMark data-icon="inline-start" aria-hidden="true" />
+            )}
+            {githubBusy ? "Connecting to GitHub…" : "Continue with GitHub"}
+          </Button>
+        </Field>
+        <FieldSeparator>or use a token</FieldSeparator>
+        <Field>
+          <FieldLabel htmlFor="token">Buddy config token</FieldLabel>
+          <Input
+            id="token"
+            name="token"
+            type="password"
+            autoComplete="off"
+            required
+            value={token}
+            onChange={(event) => setToken(event.target.value)}
+            placeholder="bbt_…"
+          />
+        </Field>
+        <Field>
+          <Button type="submit" variant="outline" disabled={busy || githubBusy}>
+            {busy && <Spinner data-icon="inline-start" />}
+            {busy ? "Signing in…" : "Sign in with token"}
+          </Button>
+        </Field>
+        <FieldDescription>
+          Using the CLI? Run{" "}
+          <code className="font-mono text-foreground">buddy-sbx login</code> and
+          approve the request in your browser.
+        </FieldDescription>
+      </FieldGroup>
+    </form>
   )
 }

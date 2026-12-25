@@ -68,6 +68,38 @@ export const sandboxSchema = z.object({
   labels: z.record(z.string(), z.string()).nullish(),
 })
 
+export const sandboxDiagnosticsSchema = z.object({
+  sandboxName: z.string().optional(),
+  namespace: z.string().optional(),
+  podName: text,
+  podPhase: text,
+  containers: z
+    .array(
+      z.object({
+        name: z.string(),
+        kind: z.string(),
+        state: z.string(),
+        ready: z.boolean(),
+        restartCount: z.number(),
+        reason: text,
+        message: text,
+        exitCode: z.number().nullish(),
+      })
+    )
+    .nullish(),
+  events: z
+    .array(
+      z.object({
+        type: z.string(),
+        reason: z.string(),
+        message: z.string(),
+        count: z.number(),
+        lastSeen: text,
+      })
+    )
+    .nullish(),
+})
+
 export const sandboxListSchema = z.object({
   items: z.array(sandboxSchema).nullish(),
   total: count,
@@ -82,6 +114,15 @@ export const overviewSchema = z.object({
   agentsTotal: z.number(),
   credentialsTotal: z.number(),
   recentSandboxes: z.array(sandboxSchema).nullish(),
+  series24h: z
+    .array(
+      z.object({
+        timestamp: z.string(),
+        tasks: z.number(),
+        tokens: z.number(),
+      })
+    )
+    .nullish(),
 })
 
 export const taskSchema = z.object({
@@ -113,6 +154,7 @@ export const taskSchema = z.object({
   userId: text,
   createdBy: text,
   createdByDisplayName: text,
+  threadId: text,
 })
 
 export const taskListSchema = z.object({
@@ -170,6 +212,9 @@ export const agentSchema = z.object({
   createdByDisplayName: text,
   createdAt: text,
   updatedAt: text,
+  threadCount: count,
+  taskCount: count,
+  lastActiveAt: text,
 })
 
 export const agentListSchema = z.object({
@@ -187,6 +232,7 @@ export const threadSchema = z.object({
   warmState: text,
   idleExpiresAt: text,
   updatedAt: text,
+  warmSandboxName: text,
 })
 
 export const threadListSchema = z.object({
@@ -228,6 +274,18 @@ export const credentialSchema = z.object({
   updatedBy: text,
   updatedByDisplayName: text,
   updatedAt: text,
+  lastUsedAt: z.string().nullish(),
+  expiresAt: z.string().nullish(),
+  apiMode: text,
+  discoveredCapabilities: z
+    .object({
+      chatCompletions: text,
+      responsesApi: text,
+      supportedApiModes: z.array(z.string()).nullish(),
+      recommendedApiMode: text,
+      probedAt: text,
+    })
+    .nullish(),
 })
 
 export const credentialListSchema = z.object({
@@ -390,6 +448,8 @@ export const harnessSchema = z.object({
   enabled: z.boolean().optional(),
   builtin: z.boolean().optional(),
   provider: text,
+  supportedApiModes: z.array(z.string()).nullish(),
+  preferredApiMode: text,
 })
 
 export const harnessListSchema = z.object({

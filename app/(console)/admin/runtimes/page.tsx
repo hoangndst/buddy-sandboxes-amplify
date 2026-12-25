@@ -3,7 +3,7 @@ import { buddyParsed, load } from "@/lib/buddy"
 import { adminHarnessListSchema, adminHarnessSchema } from "@/lib/admin-views"
 import { z } from "zod"
 
-import { RequestFailed } from "../gate"
+import { failConsoleLoad } from "@/components/load-error"
 
 export const metadata = { title: "Runtimes" }
 
@@ -27,9 +27,7 @@ export default async function AdminRuntimesPage() {
   const result = await load(() =>
     buddyParsed("admin/harnesses", adminHarnessListSchema)
   )
-  if ("error" in result) {
-    return <RequestFailed error={result.error} />
-  }
+  if ("error" in result) failConsoleLoad(result)
   const harnesses = (result.data.items ?? []).map(toHarness)
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0">

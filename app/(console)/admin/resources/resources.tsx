@@ -1,13 +1,17 @@
 "use client"
 
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 
-import { AgentsConsole, type AgentRow } from "@/components/agents-console"
-import { TasksConsole, type TaskRow } from "@/components/tasks-console"
+import { AgentsConsole } from "@/components/agents-console"
+import { TasksConsole } from "@/components/tasks-console"
 import { StatusBadge } from "@/components/status-badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { formatRelativeTime } from "@/lib/relative-time"
+import { sandboxDisplayStatus } from "@/lib/sandbox-status"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -30,6 +34,8 @@ export type ResourceSandbox = {
   name: string
   image?: string | null
   phase?: string | null
+  suspensionPhase?: string | null
+  suspend?: boolean | null
   createdAt?: string | null
 }
 
@@ -38,28 +44,36 @@ export function Resources({
   namespace,
   choices,
   sandboxes,
-  agents,
-  agentsError,
-  tasks,
+  userFilter = "",
+  limit = "25",
 }: {
   tab: "tasks" | "agents" | "sandboxes"
   namespace: string
   choices: { value: string; label: string }[]
   sandboxes: ResourceSandbox[] | null
-  agents: AgentRow[] | null
-  agentsError: { error: string; status: number } | null
-  tasks: TaskRow[] | null
+  userFilter?: string
+  limit?: string
 }) {
   const router = useRouter()
+  const [user, setUser] = useState(userFilter)
+  const [pageLimit, setPageLimit] = useState(limit)
   const options =
     tab === "sandboxes"
       ? choices
       : [{ value: "*", label: "All namespaces" }, ...choices]
+  const pageSize = Math.min(99, Math.max(1, Number(limit) || 25))
 
-  function navigate(next: string, scope: string) {
+  function navigate(
+    next: string,
+    scope: string,
+    creator = userFilter,
+    count = limit
+  ) {
     const params = new URLSearchParams()
     if (next !== "sandboxes") params.set("tab", next)
     if (scope && scope !== "*") params.set("namespace", scope)
+    if (next !== "sandboxes" && creator) params.set("user", creator)
+    if (next !== "sandboxes") params.set("limit", count)
     router.push(params.size ? `/admin/resources?${params}` : "/admin/resources")
   }
 
@@ -105,9 +119,45 @@ export function Resources({
           </Select>
         ) : null}
       </div>
+      {tab !== "sandboxes" ? (
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            navigate(tab, namespace, user.trim(), pageLimit)
+          }}
+        >
+          <FieldGroup className="flex-row flex-wrap">
+            <Field className="w-full sm:w-64">
+              <FieldLabel htmlFor="resource-user">Creator user ID</FieldLabel>
+              <Input
+                id="resource-user"
+                placeholder="All users"
+                value={user}
+                onChange={(event) => setUser(event.target.value)}
+              />
+            </Field>
+            <Field className="w-28">
+              <FieldLabel htmlFor="resource-limit">Page size</FieldLabel>
+              <Input
+                id="resource-limit"
+                type="number"
+                min={1}
+                max={99}
+                required
+                value={pageLimit}
+                onChange={(event) => setPageLimit(event.target.value)}
+              />
+            </Field>
+          </FieldGroup>
+          <Button type="submit" variant="outline">
+            Apply filters
+          </Button>
+        </form>
+      ) : null}
       <TabsContent value="sandboxes" className="min-w-0">
         {!namespace ? (
-          <Empty>
+          <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>No namespaces available</EmptyTitle>
             </EmptyHeader>
@@ -117,29 +167,50 @@ export function Resources({
             Retry loading sandboxes
           </Button>
         ) : sandboxes.length ? (
-          <div className="min-w-0 border">
-            <Table aria-label="Sandboxes">
+          <div className="min-w-0 overflow-x-auto border">
+            <Table aria-label="Sandboxes" className="table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Image</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Created</TableHead>
+                  <TableHead className="w-full min-w-0">Name</TableHead>
+                  <TableHead className="hidden w-56 lg:table-cell">
+                    Image
+                  </TableHead>
+                  <TableHead className="w-28">Status</TableHead>
+                  <TableHead className="hidden w-24 md:table-cell">
+                    Created
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {sandboxes.map((item) => (
                   <TableRow key={item.name}>
-                    <TableCell>{item.name}</TableCell>
-                    <TableCell className="max-w-80 wrap-anywhere whitespace-normal">
-                      {item.image || "-"}
+                    <TableCell
+                      className="min-w-0 truncate font-medium"
+                      title={item.name}
+                    >
+                      {item.name}
+                    </TableCell>
+                    <TableCell
+                      className="hidden truncate text-muted-foreground lg:table-cell"
+                      title={item.image || undefined}
+                    >
+                      {item.image
+                        ? item.image.split("/").pop() || item.image
+                        : "-"}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={item.phase} />
+                      <StatusBadge status={sandboxDisplayStatus(item)} />
                     </TableCell>
-                    <TableCell>
+                    <TableCell
+                      className="hidden whitespace-nowrap text-muted-foreground md:table-cell"
+                      title={
+                        item.createdAt
+                          ? new Date(item.createdAt).toLocaleString()
+                          : undefined
+                      }
+                    >
                       {item.createdAt
-                        ? new Date(item.createdAt).toLocaleDateString()
+                        ? formatRelativeTime(item.createdAt)
                         : "-"}
                     </TableCell>
                   </TableRow>
@@ -148,7 +219,7 @@ export function Resources({
             </Table>
           </div>
         ) : (
-          <Empty>
+          <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>No sandboxes in this namespace</EmptyTitle>
             </EmptyHeader>
@@ -157,33 +228,24 @@ export function Resources({
       </TabsContent>
       <TabsContent value="agents" className="min-w-0">
         {tab === "agents" ? (
-          agents === null ? (
-            <div className="flex min-w-0 flex-col items-start gap-3">
-              <Alert variant="destructive">
-                <AlertTitle>Could not load agents</AlertTitle>
-                <AlertDescription>
-                  {agentsError?.error ?? "The request failed."} (HTTP{" "}
-                  {agentsError?.status ?? "unknown"})
-                </AlertDescription>
-              </Alert>
-              <Button variant="outline" onClick={() => router.refresh()}>
-                Retry loading agents
-              </Button>
-            </div>
-          ) : (
-            <AgentsConsole agents={agents} platform />
-          )
+          <AgentsConsole
+            key={`${namespace}:${userFilter}:${limit}`}
+            namespace={namespace}
+            userFilter={userFilter}
+            platform
+            pageLimit={pageSize}
+          />
         ) : null}
       </TabsContent>
       <TabsContent value="tasks" className="min-w-0">
         {tab === "tasks" ? (
-          tasks === null ? (
-            <Button variant="outline" onClick={() => router.refresh()}>
-              Retry loading tasks
-            </Button>
-          ) : (
-            <TasksConsole key={namespace} tasks={tasks} agents={[]} platform />
-          )
+          <TasksConsole
+            key={`${namespace}:${userFilter}:${limit}`}
+            namespace={namespace}
+            userFilter={userFilter}
+            limit={limit}
+            platform
+          />
         ) : null}
       </TabsContent>
     </Tabs>

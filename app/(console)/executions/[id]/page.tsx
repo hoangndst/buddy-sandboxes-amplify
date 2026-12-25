@@ -6,7 +6,8 @@ import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { ExecutionDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { ExecutionActivity } from "@/components/execution-activity"
-import { loadError } from "@/components/load-error"
+import { failConsoleLoad } from "@/components/load-error"
+import { LocalTime } from "@/components/local-time"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -27,6 +28,9 @@ const activeStatuses = new Set([
   "scheduled",
   "running",
   "verifying",
+  "waking",
+  "waiting_for_input",
+  "waiting_for_input_detached",
 ])
 
 export default async function ExecutionPage({
@@ -41,12 +45,7 @@ export default async function ExecutionPage({
   const result = await load(() =>
     buddyParsed(`executions/${encoded}`, executionSchema)
   )
-  if ("error" in result) {
-    return loadError(result, {
-      retryHref: `/executions/${encoded}`,
-      retryLabel: "Retry loading execution",
-    })
-  }
+  if ("error" in result) failConsoleLoad(result)
   const execution = result.data
   if (!execution.id) notFound()
 
@@ -56,7 +55,7 @@ export default async function ExecutionPage({
 
   const details = [
     { label: "Execution", value: execution.id },
-    { label: "Task", value: execution.taskId ?? "-" },
+    { label: "Task", value: execution.taskId },
     { label: "Sandbox", value: execution.sandboxName ?? "-" },
     {
       label: "Resolved credential",
@@ -67,6 +66,7 @@ export default async function ExecutionPage({
           fallback="-"
         />
       ),
+      wide: true,
     },
     { label: "Exit code", value: String(execution.exitCode ?? "-") },
     {
@@ -80,21 +80,27 @@ export default async function ExecutionPage({
     },
     {
       label: "Created",
-      value: execution.createdAt
-        ? new Date(execution.createdAt).toLocaleString()
-        : "-",
+      value: execution.createdAt ? (
+        <LocalTime value={execution.createdAt} />
+      ) : (
+        "-"
+      ),
     },
     {
       label: "Started",
-      value: execution.startedAt
-        ? new Date(execution.startedAt).toLocaleString()
-        : "-",
+      value: execution.startedAt ? (
+        <LocalTime value={execution.startedAt} />
+      ) : (
+        "-"
+      ),
     },
     {
       label: "Completed",
-      value: execution.completedAt
-        ? new Date(execution.completedAt).toLocaleString()
-        : "-",
+      value: execution.completedAt ? (
+        <LocalTime value={execution.completedAt} />
+      ) : (
+        "-"
+      ),
     },
     ...(execution.errorMessage
       ? [{ label: "Error", value: execution.errorMessage, wide: true }]
@@ -106,13 +112,11 @@ export default async function ExecutionPage({
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-4">
-      {execution.taskId ? (
-        <ExecutionDetailBreadcrumb
-          taskId={execution.taskId}
-          workspaceLabel={execution.workspaceName || "Scratch workspace"}
-          attemptNumber={execution.attemptNumber}
-        />
-      ) : null}
+      <ExecutionDetailBreadcrumb
+        taskId={execution.taskId ?? ""}
+        workspaceLabel={execution.workspaceName || "Scratch workspace"}
+        attemptNumber={execution.attemptNumber}
+      />
       <header className="flex shrink-0 flex-wrap items-center gap-3">
         <h1 className="text-3xl font-medium tracking-tight">
           Execution {execution.attemptNumber}
@@ -128,6 +132,7 @@ export default async function ExecutionPage({
             id={execution.id}
             live={isActive}
             initialStatus={execution.status}
+            debugDetails
           />
         }
         response={

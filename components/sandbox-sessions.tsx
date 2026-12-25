@@ -296,29 +296,36 @@ export function SandboxSessions({
               Retry loading sessions
             </Button>
           ) : sessions.length ? (
-            <div className="overflow-x-auto">
-              <Table className="min-w-[640px]">
+            <div className="min-w-0 overflow-x-auto">
+              <Table className="table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Command</TableHead>
-                    <TableHead>State</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead className="w-full min-w-0">Command</TableHead>
+                    <TableHead className="w-24">State</TableHead>
+                    <TableHead className="hidden w-36 md:table-cell">
+                      Created
+                    </TableHead>
+                    <TableHead className="w-28 text-right sm:w-40">
+                      Actions
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {sessions.map((session) => (
                     <TableRow key={session.id}>
-                      <TableCell>
-                        <span className="block max-w-96 truncate font-mono text-xs">
+                      <TableCell className="min-w-0">
+                        <span
+                          className="block truncate font-mono text-xs"
+                          title={session.command.join(" ")}
+                        >
                           {session.command.join(" ")}
                         </span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="block truncate text-xs text-muted-foreground">
                           {session.workingDir} ({session.id})
                         </span>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge status={session.state} />
                           {session.exitCode !== undefined && (
                             <span className="text-xs text-muted-foreground">
@@ -327,11 +334,11 @@ export function SandboxSessions({
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
+                      <TableCell className="hidden whitespace-nowrap text-muted-foreground md:table-cell">
                         {new Date(session.createdAt).toLocaleString()}
                       </TableCell>
                       <TableCell>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                           <Button
                             nativeButton={false}
                             size="sm"
@@ -342,7 +349,10 @@ export function SandboxSessions({
                               />
                             }
                           >
-                            Open stream
+                            <span className="sm:hidden">Open</span>
+                            <span className="hidden sm:inline">
+                              Open stream
+                            </span>
                           </Button>
                           {["running", "pending"].includes(session.state) && (
                             <AlertDialog

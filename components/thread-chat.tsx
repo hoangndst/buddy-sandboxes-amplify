@@ -188,7 +188,6 @@ function ThreadComposer({
     if (!wasPending.current) return
     wasPending.current = false
     if (state?.error) {
-      toast.add({ title: state.error, type: "error" })
       return
     }
     onDraftChange("")
@@ -196,7 +195,13 @@ function ThreadComposer({
   }, [pending, state, onDraftChange, router])
 
   return (
-    <PromptInput ref={formRef} action={action} id="thread-composer">
+    <PromptInput
+      ref={formRef}
+      action={action}
+      className="w-full"
+      id="thread-composer"
+      noValidate
+    >
       <input type="hidden" name="threadId" value={threadId} />
       <PromptInputBody>
         <PromptInputTextarea
@@ -289,6 +294,7 @@ export function ThreadChat({
   turns,
   details,
   header,
+  headerActions,
 }: {
   threadId: string
   agentName?: string | null
@@ -296,13 +302,13 @@ export function ThreadChat({
   turns: ThreadTurn[]
   details: ReactNode
   header: ReactNode
+  headerActions?: ReactNode
 }) {
   const [draft, setDraft] = useState("")
   const assistant = agentName?.trim() || "Assistant"
   const busyTurn = turns.find((turn) => {
-    return (
-      !turn.completedAt && isActiveStatus(turn.executionStatus || turn.status)
-    )
+    const status = turn.status.toLowerCase()
+    return !turn.completedAt && isActiveStatus(status)
   })
 
   return (
@@ -311,35 +317,38 @@ export function ThreadChat({
         <div
           className={cn(
             chatColumn,
-            "flex shrink-0 items-center justify-between gap-3 border-b pb-3"
+            "flex shrink-0 flex-wrap items-center justify-between gap-3 border-b pb-3"
           )}
         >
           <div className="min-w-0 flex-1">{header}</div>
-          <Sheet>
-            <SheetTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  aria-label="Thread details"
-                />
-              }
-            >
-              <InfoIcon data-icon="inline-start" aria-hidden="true" />
-              Details
-            </SheetTrigger>
-            <SheetContent className="w-[min(24rem,calc(100vw-1rem))] max-w-none overflow-y-auto p-0 sm:max-w-none">
-              <SheetHeader className="border-b">
-                <SheetTitle>Thread details</SheetTitle>
-                <SheetDescription>
-                  Rename, metadata, and thread actions.
-                </SheetDescription>
-              </SheetHeader>
-              <div className="p-4">{details}</div>
-            </SheetContent>
-          </Sheet>
+          <div className="flex shrink-0 items-center gap-2">
+            {headerActions}
+            <Sheet>
+              <SheetTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    aria-label="Thread details"
+                  />
+                }
+              >
+                <InfoIcon data-icon="inline-start" aria-hidden="true" />
+                <span className="hidden sm:inline">Details</span>
+              </SheetTrigger>
+              <SheetContent className="w-[min(24rem,calc(100vw-1rem))] max-w-none overflow-y-auto p-0 sm:max-w-none">
+                <SheetHeader className="border-b">
+                  <SheetTitle>Thread details</SheetTitle>
+                  <SheetDescription>
+                    Rename, metadata, and thread actions.
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="p-4">{details}</div>
+              </SheetContent>
+            </Sheet>
+          </div>
         </div>
 
         <div className="relative min-h-0 flex-1 overflow-hidden">

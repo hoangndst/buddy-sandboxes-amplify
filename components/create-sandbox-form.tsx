@@ -1,6 +1,8 @@
 "use client"
 
 import { CredentialSelect } from "@/components/credential-select"
+import { ControlSkeleton } from "@/components/loading-content"
+import { loadClientJson } from "@/lib/client-load"
 import type { ProviderCredential } from "@/lib/credential-label"
 import { startTransition, useActionState, useEffect, useState } from "react"
 import { createSandbox } from "@/app/actions/resources"
@@ -14,19 +16,32 @@ import {
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import {
+  Card,
+  CardAction,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { shortSandboxImage } from "@/lib/sandbox-image"
+import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field"
+import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
+import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import {
   Select,
   SelectContent,
@@ -97,12 +112,28 @@ function envEntries(
   return values.filter(({ name }) => name)
 }
 
+function SectionLegend({ step, title }: { step: number; title: string }) {
+  return (
+    <FieldLegend className="flex items-center gap-2">
+      <Badge variant="outline" className="font-mono tabular-nums">
+        {step}
+      </Badge>
+      {title}
+    </FieldLegend>
+  )
+}
+
 export function CreateSandboxForm({
-  credentials: providerCredentials = [],
+  credentials: initialCredentials,
+  namespace = "",
 }: {
   credentials?: ProviderCredential[]
+  namespace?: string
 }) {
   const [state, dispatch, pending] = useActionState(createSandbox, null)
+  const [providerCredentials, setProviderCredentials] = useState<
+    ProviderCredential[] | undefined
+  >(initialCredentials)
   const [name, setName] = useState("")
   const [imageChoice, setImageChoice] = useState("codex")
   const [customImage, setCustomImage] = useState("")
@@ -110,6 +141,7 @@ export function CreateSandboxForm({
   const [credentialId, setCredentialId] = useState("")
   const [gitUrl, setGitUrl] = useState("")
   const [revision, setRevision] = useState("")
+  const [mountPath, setMountPath] = useState("/workspace")
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [creationID, setCreationID] = useState("")
   const [model, setModel] = useState("")
@@ -134,10 +166,31 @@ export function CreateSandboxForm({
     imageChoice === "custom"
       ? customImage
       : images[imageChoice as keyof typeof images]
-  const availableCredentials = providerCredentials.filter(
+  const availableCredentials = (providerCredentials ?? []).filter(
     (item) =>
       item.service === provider && item.scope !== "sandbox" && Boolean(item.id)
   )
+
+  useEffect(() => {
+    if (initialCredentials) return
+    let current = true
+    loadClientJson<{ items?: ProviderCredential[] }>("credentials")
+      .then((data) => {
+        if (current) setProviderCredentials(data.items ?? [])
+      })
+      .catch((cause: unknown) => {
+        if (!current) return
+        setProviderCredentials([])
+        toast.add({
+          title: "Could not load provider credentials",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      current = false
+    }
+  }, [initialCredentials])
 
   useEffect(() => {
     if (state?.error) {
@@ -284,10 +337,10 @@ export function CreateSandboxForm({
         ...(provider !== "none" ? { credentialId } : {}),
         command: ["/bin/sh", "-c"],
         args: ["trap : TERM INT; sleep infinity & wait"],
-        workingDir: "/workspace",
+        workingDir: mountPath.trim() || "/workspace",
         workspace: {
           ephemeral: true,
-          mountPath: "/workspace",
+          mountPath: mountPath.trim() || "/workspace",
           ...(gitUrl
             ? { git: { url: gitUrl, ...(revision ? { revision } : {}) } }
             : {}),
@@ -309,28 +362,29 @@ export function CreateSandboxForm({
 
   return (
     <>
-      <form onSubmit={submit}>
-        <FieldGroup className="max-w-3xl">
-          <Field>
-            <FieldLabel htmlFor="name">Sandbox name</FieldLabel>
-            <Input
-              id="name"
-              autoComplete="off"
-              required
-              pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?"
-              maxLength={63}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="payments-dev"
-            />
-            <FieldDescription>
-              Use lowercase letters, numbers, and hyphens. Start and end with a
-              letter or number.
-            </FieldDescription>
-          </Field>
-
+      <form
+        onSubmit={submit}
+        className="grid min-w-0 gap-8 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
+      >
+        <FieldGroup className="min-w-0">
           <FieldSet>
-            <FieldLegend>Agent image</FieldLegend>
+            <SectionLegend step={1} title="Image" />
+            <Field>
+              <FieldLabel htmlFor="name">Sandbox name</FieldLabel>
+              <Input
+                id="name"
+                autoComplete="off"
+                required
+                pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?"
+                maxLength={63}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="payments-dev"
+              />
+              <FieldDescription>
+                Lowercase letters, numbers, and hyphens.
+              </FieldDescription>
+            </Field>
             <ToggleGroup
               aria-label="Agent image"
               value={[imageChoice]}
@@ -351,7 +405,7 @@ export function CreateSandboxForm({
               orientation="horizontal"
               variant="outline"
               spacing={2}
-              className="grid w-full max-w-3xl grid-cols-2 gap-2 sm:grid-cols-3"
+              className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3"
             >
               <ToggleGroupItem
                 value="codex"
@@ -457,6 +511,57 @@ export function CreateSandboxForm({
                 />
               </Field>
             )}
+          </FieldSet>
+
+          <Separator />
+
+          <FieldSet>
+            <SectionLegend step={2} title="Workspace" />
+            <FieldDescription>Storage is ephemeral.</FieldDescription>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="mount-path">Mount path</FieldLabel>
+                <Input
+                  id="mount-path"
+                  autoComplete="off"
+                  className="font-mono"
+                  value={mountPath}
+                  onChange={(event) => setMountPath(event.target.value)}
+                  placeholder="/workspace"
+                />
+                <FieldDescription>Also the working directory.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="git">Repository URL</FieldLabel>
+                <Input
+                  id="git"
+                  type="url"
+                  autoComplete="url"
+                  value={gitUrl}
+                  onChange={(event) => setGitUrl(event.target.value)}
+                  placeholder="https://github.com/team/project.git"
+                />
+                <FieldDescription>Cloned into the mount path.</FieldDescription>
+              </Field>
+              {gitUrl && (
+                <Field>
+                  <FieldLabel htmlFor="revision">Branch or revision</FieldLabel>
+                  <Input
+                    id="revision"
+                    autoComplete="off"
+                    value={revision}
+                    onChange={(event) => setRevision(event.target.value)}
+                    placeholder="main"
+                  />
+                </Field>
+              )}
+            </div>
+          </FieldSet>
+
+          <Separator />
+
+          <FieldSet>
+            <SectionLegend step={3} title="Credential" />
             <Field>
               <FieldLabel htmlFor="provider">Model provider</FieldLabel>
               <Select
@@ -525,27 +630,26 @@ export function CreateSandboxForm({
                   </SelectGroup>
                 </SelectContent>
               </Select>
-              <FieldDescription>
-                Codex, OpenCode, and Hermes default to OpenAI; Claude Code
-                defaults to Anthropic. Change this for another supported
-                provider. Custom defaults to None.
-              </FieldDescription>
             </Field>
             {provider !== "none" && (
               <Field>
                 <FieldLabel htmlFor="credential-id">
                   Provider credential
                 </FieldLabel>
-                <CredentialSelect
-                  id="credential-id"
-                  value={credentialId}
-                  onChange={setCredentialId}
-                  credentials={availableCredentials}
-                  className="w-full sm:max-w-sm"
-                />
-                <FieldDescription>
-                  If no keys are available, add one under Credentials.
-                </FieldDescription>
+                {providerCredentials === undefined ? (
+                  <ControlSkeleton
+                    id="credential-id"
+                    label="Loading credentials"
+                  />
+                ) : (
+                  <CredentialSelect
+                    id="credential-id"
+                    value={credentialId}
+                    onChange={setCredentialId}
+                    credentials={availableCredentials}
+                    className="w-full sm:max-w-sm"
+                  />
+                )}
               </Field>
             )}
           </FieldSet>
@@ -553,35 +657,35 @@ export function CreateSandboxForm({
           <Separator />
 
           <FieldSet>
-            <FieldLegend>Repository</FieldLegend>
+            <SectionLegend step={4} title="Network" />
             <FieldDescription>
-              The repository is cloned at startup.
+              More rules under Advanced options.
             </FieldDescription>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="git">Repository URL</FieldLabel>
-                <Input
-                  id="git"
-                  type="url"
-                  autoComplete="url"
-                  value={gitUrl}
-                  onChange={(event) => setGitUrl(event.target.value)}
-                  placeholder="https://github.com/team/project.git"
-                />
-              </Field>
-              {gitUrl && (
-                <Field>
-                  <FieldLabel htmlFor="revision">Branch or revision</FieldLabel>
-                  <Input
-                    id="revision"
-                    autoComplete="off"
-                    value={revision}
-                    onChange={(event) => setRevision(event.target.value)}
-                    placeholder="main"
-                  />
-                </Field>
-              )}
-            </div>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="network-web">Web access</FieldLabel>
+                <FieldDescription>Outbound HTTP and HTTPS.</FieldDescription>
+              </FieldContent>
+              <Switch
+                id="network-web"
+                checked={network.allowInternetWeb}
+                onCheckedChange={(checked) =>
+                  updateNetwork("allowInternetWeb", String(checked))
+                }
+              />
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="network-dns">DNS</FieldLabel>
+              </FieldContent>
+              <Switch
+                id="network-dns"
+                checked={network.allowDNS}
+                onCheckedChange={(checked) =>
+                  updateNetwork("allowDNS", String(checked))
+                }
+              />
+            </Field>
           </FieldSet>
 
           <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
@@ -590,14 +694,16 @@ export function CreateSandboxForm({
                 <Button
                   type="button"
                   variant="ghost"
-                  className="w-full justify-between px-0 sm:max-w-3xl"
+                  className="w-full justify-between px-0"
                   aria-expanded={advancedOpen}
                 />
               }
             >
-              Advanced options <CaretDownIcon aria-hidden="true" />
+              Advanced options{" "}
+              <CaretDownIcon data-icon="inline-end" aria-hidden="true" />
             </CollapsibleTrigger>
-            <CollapsibleContent className="mt-5 border-t pt-5">
+            <CollapsibleContent className="mt-5 flex flex-col gap-5">
+              <Separator />
               <FieldGroup>
                 <FieldSet>
                   <FieldLegend>Runtime</FieldLegend>
@@ -943,20 +1049,6 @@ export function CreateSandboxForm({
                           "Allowed",
                         ],
                         [
-                          "allowInternetWeb",
-                          "Web access",
-                          network.allowInternetWeb,
-                          "Blocked",
-                          "Allowed",
-                        ],
-                        [
-                          "allowDNS",
-                          "DNS",
-                          network.allowDNS,
-                          "Blocked",
-                          "Allowed",
-                        ],
-                        [
                           "blockClusterInternal",
                           "Cluster internal access",
                           network.blockClusterInternal,
@@ -1059,7 +1151,8 @@ export function CreateSandboxForm({
                 <FieldSet>
                   <FieldLegend>MCP servers</FieldLegend>
                   {mcpServers.map((server, index) => (
-                    <FieldGroup className="border-t pt-4" key={`mcp-${index}`}>
+                    <FieldGroup key={`mcp-${index}`}>
+                      <Separator />
                       <div className="flex items-center justify-between gap-2">
                         <FieldLabel>Server {index + 1}</FieldLabel>
                         <Button
@@ -1531,24 +1624,106 @@ export function CreateSandboxForm({
               </FieldGroup>
             </CollapsibleContent>
           </Collapsible>
-          <div className="flex flex-wrap justify-end gap-2">
+        </FieldGroup>
+        <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Summary</CardTitle>
+              <CardAction className="max-w-32 truncate font-mono text-xs text-muted-foreground">
+                {name || "unnamed"}
+              </CardAction>
+            </CardHeader>
+            <CardContent className="max-xl:pb-(--card-spacing)">
+              <dl className="flex flex-col gap-3 text-xs">
+                {(
+                  [
+                    ["Image", image ? shortSandboxImage(image) : "Not set"],
+                    [
+                      "Storage",
+                      `Ephemeral, ${mountPath.trim() || "/workspace"}`,
+                    ],
+                    [
+                      "Credential",
+                      provider === "none"
+                        ? "None"
+                        : (availableCredentials.find(
+                            (item) => item.id === credentialId
+                          )?.name ?? "Not selected"),
+                    ],
+                    [
+                      "Network",
+                      [
+                        network.allowInternetWeb && "Web",
+                        network.allowDNS && "DNS",
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || "Isolated",
+                    ],
+                  ] as [string, string][]
+                ).map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                  >
+                    <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                    <dd
+                      className="min-w-0 font-mono wrap-anywhere sm:text-right"
+                      title={value}
+                    >
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </CardContent>
+            <CardFooter className="hidden flex-col gap-2 xl:flex">
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={
+                  pending || !image || (provider !== "none" && !credentialId)
+                }
+              >
+                {pending ? <Spinner data-icon="inline-start" /> : null}
+                {pending ? "Creating sandbox…" : "Create sandbox"}
+              </Button>
+              <Button
+                className="w-full"
+                nativeButton={false}
+                variant="outline"
+                render={<Link href="/sandboxes" />}
+              >
+                Cancel
+              </Button>
+            </CardFooter>
+          </Card>
+          {namespace ? (
+            <p className="truncate text-center font-mono text-xs text-muted-foreground">
+              Creates in {namespace}
+            </p>
+          ) : null}
+        </div>
+        <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+          <div className="flex gap-2">
             <Button
               type="submit"
+              className="flex-1"
               disabled={
                 pending || !image || (provider !== "none" && !credentialId)
               }
             >
+              {pending ? <Spinner data-icon="inline-start" /> : null}
               {pending ? "Creating sandbox…" : "Create sandbox"}
             </Button>
             <Button
-              nativeButton={false}
               variant="outline"
+              nativeButton={false}
               render={<Link href="/sandboxes" />}
             >
               Cancel
             </Button>
           </div>
-        </FieldGroup>
+        </div>
       </form>
     </>
   )

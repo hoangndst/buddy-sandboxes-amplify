@@ -27,4 +27,9 @@ export type ProviderCredential = {
   name?: string
   scope: string
   defaultModel?: string
+  baseUrl?: string
+  apiMode?: string
+  discoveredCapabilities?: {
+    supportedApiModes?: string[] | null
+  }
 }

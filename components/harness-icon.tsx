@@ -9,10 +9,15 @@ const logos: Record<string, string> = {
   "claude-code": "/assets/claude.svg",
   opencode: "/assets/opencode.svg",
   hermes: "/assets/hermes.svg",
+  antigravity: "/assets/antigravity.svg",
+  agy: "/assets/antigravity.svg",
 }
 
+const colorIcons = new Set(["claude", "claude-code", "antigravity", "agy"])
+
 export function HarnessIcon({ id }: { id: string }) {
-  const src = logos[id.toLowerCase()]
+  const key = id.toLowerCase()
+  const src = logos[key]
   if (!src) {
     return <CubeIcon aria-hidden className="size-[18px]" />
   }
@@ -24,7 +29,7 @@ export function HarnessIcon({ id }: { id: string }) {
       height={18}
       unoptimized
       className={
-        id === "claude-code"
+        colorIcons.has(key)
           ? "size-[18px] shrink-0 object-contain"
           : "size-[18px] shrink-0 object-contain dark:invert"
       }

@@ -286,12 +286,12 @@ export function NamespaceSwitcher({
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
-            disabled={busy || pending || creating}
+            disabled={busy || pending}
             render={
               <SidebarMenuButton
                 size="lg"
                 tooltip={label}
-                aria-label={`Namespace: ${label}${role ? `, ${role}` : ""}`}
+                aria-label={undefined}
                 className="data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground"
               />
             }
@@ -314,6 +314,7 @@ export function NamespaceSwitcher({
                   {role}
                 </span>
               ) : null}
+              <span className="sr-only">Switch namespace</span>
             </div>
             <CaretUpDownIcon
               className="ml-auto shrink-0 text-muted-foreground"
@@ -374,7 +375,7 @@ export function NamespaceSwitcher({
               render={
                 <Link
                   href="/namespace/settings"
-                  onClick={() => setOpenMobile(false)}
+                  onNavigate={() => setOpenMobile(false)}
                 />
               }
             >

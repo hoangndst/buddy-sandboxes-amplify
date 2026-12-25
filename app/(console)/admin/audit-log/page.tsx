@@ -29,13 +29,11 @@ export default async function AdminAuditPage({
       <h1 className="text-3xl font-medium tracking-tight">
         Administration audit log
       </h1>
-      {unavailable ? (
-        <p role="status">Could not load namespaces from user accounts.</p>
-      ) : null}
+      {unavailable ? <p role="status">Could not load namespaces.</p> : null}
       {namespace ? (
         <AuditLog key={namespace} namespace={namespace} namespaces={options} />
       ) : (
-        <Empty>
+        <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>No namespaces available</EmptyTitle>
           </EmptyHeader>

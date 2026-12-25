@@ -27,7 +27,7 @@ export function SubmitButton({
       disabled={pending || disabled}
       className={cn("self-start", className)}
     >
-      {pending && !pendingLabel ? <Spinner data-icon="inline-start" /> : null}
+      {pending ? <Spinner data-icon="inline-start" /> : null}
       {pending && pendingLabel ? pendingLabel : children}
     </Button>
   )

@@ -2,22 +2,31 @@
 
 import Link from "next/link"
 import type { ComponentProps } from "react"
-
-import { Badge } from "@/components/ui/badge"
 import {
+  ArchiveIcon,
   CheckCircleIcon,
   ClockIcon,
+  MinusCircleIcon,
   PauseCircleIcon,
+  ProhibitIcon,
+  QuestionIcon,
   SpinnerIcon,
   XCircleIcon,
 } from "@phosphor-icons/react"
+
+import { Badge } from "@/components/ui/badge"
 import { statusPresentation } from "@/lib/status"
+
+function statusKey(status?: string | null) {
+  return (status?.trim() || "").toLowerCase().replace(/[\s_-]+/g, "")
+}
 
 export function StatusIcon({
   status,
   ...props
 }: { status?: string | null } & ComponentProps<typeof CheckCircleIcon>) {
   const kind = statusPresentation(status).kind
+  const key = statusKey(status)
   const Icon =
     kind === "running"
       ? SpinnerIcon
@@ -29,8 +38,14 @@ export function StatusIcon({
             ? XCircleIcon
             : kind === "paused"
               ? PauseCircleIcon
-              : null
-  return Icon ? (
+              : key === "disabled"
+                ? ProhibitIcon
+                : key === "archived"
+                  ? ArchiveIcon
+                  : key === "skipped"
+                    ? MinusCircleIcon
+                    : QuestionIcon
+  return (
     <Icon
       aria-hidden="true"
       {...props}
@@ -40,38 +55,7 @@ export function StatusIcon({
           : undefined
       }
     />
-  ) : null
-}
-
-const tone = (status: string) => {
-  switch (status.trim().toLowerCase()) {
-    case "succeeded":
-    case "running":
-    case "connected":
-    case "ready":
-    case "success":
-    case "completed":
-    case "enabled":
-      return "border-emerald-600/20 bg-emerald-600/10 text-emerald-800 dark:text-emerald-400"
-    case "pending":
-    case "queued":
-    case "starting":
-    case "scheduled":
-    case "creating":
-    case "connecting":
-      return "border-amber-600/20 bg-amber-500/10 text-amber-800 dark:text-amber-400"
-    case "failed":
-    case "error":
-    case "canceled":
-    case "cancelled":
-    case "terminated":
-    case "disconnected":
-    case "budgetexceeded":
-    case "testtamperingdetected":
-      return "border-destructive/20 bg-destructive/10 text-destructive"
-    default:
-      return "border-border text-muted-foreground"
-  }
+  )
 }
 
 export function StatusBadge({
@@ -85,22 +69,15 @@ export function StatusBadge({
   href?: string
   title?: string
 }) {
-  const value = status?.trim() || "Unknown"
-  const formatted = value
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-  const display = label?.toLowerCase().startsWith(value.toLowerCase())
-    ? formatted + label.slice(value.length)
-    : (label ?? formatted)
+  const presentation = statusPresentation(status)
   return (
     <Badge
-      variant="outline"
-      className={tone(value)}
+      variant={presentation.tone}
       title={title}
       render={href ? <Link href={href} /> : undefined}
     >
-      <StatusIcon status={value} data-icon="inline-start" />
-      {display}
+      <StatusIcon status={status} data-icon="inline-start" />
+      {label ?? presentation.label}
     </Badge>
   )
 }

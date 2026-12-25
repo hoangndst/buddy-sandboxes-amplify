@@ -13,7 +13,5 @@ export function canSuspendSandbox(sandbox: SuspendInput) {
     Boolean(sandbox.workspace?.persistentVolumeClaim?.readOnly)
   if (sandbox.workspaceRef) return !readOnly
   if (sandbox.workspace?.persistentVolumeClaim?.claimName) return !readOnly
-  return Boolean(
-    sandbox.workspace && sandbox.workspace.ephemeral === false && !readOnly
-  )
+  return Boolean(sandbox.workspace && !sandbox.workspace.ephemeral)
 }

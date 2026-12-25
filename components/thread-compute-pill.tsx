@@ -82,18 +82,18 @@ function computePresentation(
       }
     case "suspending":
       return { status: "suspending" }
-    case "sleeping":
+    case "waiting_for_input_detached":
+      return {
+        status: "waiting_for_input_detached",
+        href: sandboxHref,
+        title: "Wakes when you reply",
+      }
     case "idle_cold":
+    case "sleeping":
       return {
         status: "sleeping",
         href: sandboxHref,
         title: sandboxHref ? "Open sandbox" : undefined,
-      }
-    case "waiting_for_input_detached":
-      return {
-        status: "waiting_for_input_detached",
-        label: "Parked ($0) · wakes on reply",
-        title: "The sandbox is parked while the thread waits for a reply",
       }
     default:
       return { status: "ready" }

@@ -2,15 +2,44 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useActionState, useMemo, useRef, useState } from "react"
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import {
+  CaretDownIcon,
+  DotsThreeIcon,
+  MagnifyingGlassIcon,
+  PlusIcon,
+} from "@phosphor-icons/react"
 
-import { cancelTask, createTask, loadTasks } from "@/app/actions/resources"
+import { cancelTask, createTask } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
 import { CredentialSelect } from "@/components/credential-select"
+import { LoadError } from "@/components/load-error"
+import { ControlSkeleton, TableSkeleton } from "@/components/loading-content"
+import { loadClientJson } from "@/lib/client-load"
 import { MarkdownField } from "@/components/markdown-field"
 import { SubmitButton } from "@/components/submit-button"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { toast } from "@/components/ui/toast"
+import { formatRelativeTime } from "@/lib/relative-time"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,21 +51,32 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { StatusBadge } from "@/components/status-badge"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import {
   Empty,
-  EmptyDescription,
+  EmptyContent,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressTrack,
+} from "@/components/ui/progress"
 import {
   Field,
   FieldDescription,
@@ -54,6 +94,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
 import {
   Table,
   TableBody,
@@ -69,6 +110,9 @@ import {
   type ProviderCredential,
 } from "@/lib/credential-label"
 import { resolveHarnessProvider } from "@/lib/harness-provider"
+import { inWorkspace } from "@/lib/agent-workspace"
+import { buddyClient, buddyClientError } from "@/lib/buddy-client"
+import { Spinner } from "@/components/ui/spinner"
 
 export type TaskRow = Attribution & {
   id: string
@@ -102,18 +146,60 @@ export type TaskAgent = {
   credentialId?: string
   credentialName?: string
   credentialService?: string
+  ownerKind?: string | null
+  ownerNamespace?: string | null
 }
 
 export type TaskCredential = ProviderCredential
 
-const activeStatuses = new Set(["pending", "running", "queued"])
+const activeStatuses = new Set([
+  "pending",
+  "running",
+  "queued",
+  "waiting_for_input",
+  "verifying",
+])
 const batchSize = 100
 
-function formatTaskTokens(task: TaskRow): string {
-  const total =
+const statusItems = {
+  all: "All statuses",
+  pending: "Pending",
+  running: "Running",
+  waiting_for_input: "Waiting for input",
+  verifying: "Verifying",
+  succeeded: "Succeeded",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  BudgetExceeded: "Budget exceeded",
+  TestTamperingDetected: "Tampering detected",
+} as const
+
+function taskTitle(task: TaskRow) {
+  const prompt = task.prompt.trim().replace(/\s+/g, " ")
+  return prompt || task.workspaceName || "Scratch workspace"
+}
+
+function taskTokenTotal(task: TaskRow) {
+  return (
     (task.usedInputTokens ?? 0) +
     (task.usedOutputTokens ?? 0) +
     (task.usedCachedTokens ?? 0)
+  )
+}
+
+function SectionLegend({ step, title }: { step: number; title: string }) {
+  return (
+    <FieldLegend className="flex items-center gap-2">
+      <Badge variant="outline" className="font-mono tabular-nums">
+        {step}
+      </Badge>
+      {title}
+    </FieldLegend>
+  )
+}
+
+function formatTaskTokens(task: TaskRow): string {
+  const total = taskTokenTotal(task)
   if (total === 0 && !task.maxTotalTokens) return "-"
   return task.maxTotalTokens
     ? `${total.toLocaleString()} / ${task.maxTotalTokens.toLocaleString()}`
@@ -122,23 +208,33 @@ function formatTaskTokens(task: TaskRow): string {
 
 function formatTaskCost(task: TaskRow): string {
   const used = task.usedCostCents ?? 0
-  if (used === 0 && !task.maxCostCents) return "-"
-  const usedStr = `$${(used / 100).toFixed(4)}`
+  const totalTokens = taskTokenTotal(task)
+  if (used === 0 && !task.maxCostCents)
+    return totalTokens > 0 ? "Not tracked" : "-"
+  const usedStr = used === 0 ? "Not tracked" : `$${(used / 100).toFixed(4)}`
   return task.maxCostCents
     ? `${usedStr} / $${(task.maxCostCents / 100).toFixed(2)}`
     : usedStr
 }
 
-function TaskSubmitForm({
-  agents,
-  credentials,
-  onCancel,
+export function TaskSubmitForm({
+  agents: seededAgents,
+  credentials: seededCredentials,
+  namespace = "",
+  canManageNamespace = false,
 }: {
-  agents: TaskAgent[]
-  credentials: TaskCredential[]
-  onCancel: () => void
+  agents?: TaskAgent[]
+  credentials?: TaskCredential[]
+  namespace?: string
+  canManageNamespace?: boolean
 }) {
-  const enabledAgents = agents.filter((agent) => agent.enabled !== false)
+  const [agents, setAgents] = useState<TaskAgent[] | undefined>(seededAgents)
+  const [credentials, setCredentials] = useState<TaskCredential[] | undefined>(
+    seededCredentials
+  )
+  const loadedAgents = agents ?? []
+  const loadedCredentials = credentials ?? []
+  const enabledAgents = loadedAgents.filter((agent) => agent.enabled !== false)
   const defaultAgent =
     enabledAgents.find((agent) => agent.enabled !== false)?.id ?? ""
   const [agentId, setAgentId] = useState(defaultAgent)
@@ -155,6 +251,64 @@ function TaskSubmitForm({
   const submissionRef = useRef<{ payload: string; key: string } | null>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
   const [state, action] = useActionState(createTask, null)
+  useEffect(() => {
+    if (!state?.error) return
+    toast.add({
+      title: "Could not submit task",
+      description: state.error,
+      type: "error",
+    })
+  }, [state])
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [checkingProvider, setCheckingProvider] = useState(false)
+
+  useEffect(() => {
+    if (seededAgents && seededCredentials) return
+    const controller = new AbortController()
+    if (!seededCredentials) {
+      loadClientJson<{ items?: TaskCredential[] }>("credentials", {
+        signal: controller.signal,
+      })
+        .then((data) => {
+          if (!controller.signal.aborted) setCredentials(data.items ?? [])
+        })
+        .catch((cause: unknown) => {
+          if (controller.signal.aborted) return
+          setCredentials([])
+          toast.add({
+            title: "Could not load provider credentials",
+            description: cause instanceof Error ? cause.message : undefined,
+            type: "error",
+          })
+        })
+    }
+    if (!seededAgents) {
+      loadClientJson<{ agents?: TaskAgent[]; items?: TaskAgent[] }>("agents", {
+        signal: controller.signal,
+      })
+        .then((data) => {
+          if (controller.signal.aborted) return
+          const items = (data.agents ?? data.items ?? []).filter((agent) =>
+            inWorkspace(agent, namespace)
+          )
+          setAgents(items)
+          setAgentId(
+            (id) =>
+              id || items.find((agent) => agent.enabled !== false)?.id || ""
+          )
+        })
+        .catch((cause: unknown) => {
+          if (controller.signal.aborted) return
+          setAgents([])
+          toast.add({
+            title: "Could not load agents",
+            description: cause instanceof Error ? cause.message : undefined,
+            type: "error",
+          })
+        })
+    }
+    return () => controller.abort()
+  }, [namespace, seededAgents, seededCredentials])
 
   function prepareIdempotencyKey() {
     const parsedOracle = testOracle
@@ -184,7 +338,7 @@ function TaskSubmitForm({
 
   const selectedAgent = enabledAgents.find((agent) => agent.id === agentId)
   const inherited = selectedAgent?.credentialId
-    ? credentials.find((item) => item.id === selectedAgent.credentialId)
+    ? loadedCredentials.find((item) => item.id === selectedAgent.credentialId)
     : undefined
   const agentCredentialLabel = selectedAgent?.credentialId
     ? [
@@ -200,7 +354,7 @@ function TaskSubmitForm({
     : undefined
   const selectedHarness = selectedAgent?.harnessId.toLowerCase() ?? ""
   const agentProvider = resolveHarnessProvider(selectedAgent?.harnessId ?? "")
-  const taskCredentials = credentials.filter(
+  const taskCredentials = loadedCredentials.filter(
     (item) =>
       item.id !== selectedAgent?.credentialId &&
       (item.service === "openai" || item.service === "anthropic") &&
@@ -213,46 +367,104 @@ function TaskSubmitForm({
     "claude-code",
     "opencode",
     "hermes",
+    "antigravity",
+    "agy",
   ].includes(selectedHarness)
   const needsCredential = Boolean(
     selectedAgent && !selectedAgent.credentialId && knownProviderHarness
   )
+  const effectiveCredentialId =
+    credentialId || selectedAgent?.credentialId || ""
+
+  async function checkProviderCompatibility() {
+    if (!effectiveCredentialId || checkingProvider) return
+    setCheckingProvider(true)
+    try {
+      const response = await buddyClient("credentials/test-connection", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ credentialId: effectiveCredentialId }),
+      })
+      if (!response.ok) throw new Error(await buddyClientError(response))
+      const result = (await response.json()) as {
+        responsesApi?: string
+      }
+      if (result.responsesApi === "supported") {
+        toast.add({ title: "Codex provider check passed", type: "success" })
+      } else if (result.responsesApi === "unsupported") {
+        toast.add({
+          title: "This provider does not support Codex",
+          description: "Codex requires the Responses API.",
+          type: "warning",
+        })
+      } else {
+        toast.add({
+          title: "Could not confirm Codex support",
+          description: "Check the credential and try again.",
+          type: "warning",
+        })
+      }
+    } catch (cause) {
+      toast.add({
+        title: "Provider check failed",
+        description: cause instanceof Error ? cause.message : undefined,
+        type: "error",
+      })
+    } finally {
+      setCheckingProvider(false)
+    }
+  }
+
+  const summaryRows: [string, string][] = [
+    ["Agent", selectedAgent?.name || "None"],
+    ["Workspace", workspaceName.trim() || "Scratch"],
+    [
+      "Credential",
+      credentialId
+        ? loadedCredentials.find((item) => item.id === credentialId)?.name ||
+          credentialId
+        : selectedAgent?.credentialId
+          ? "Agent default"
+          : "None",
+    ],
+    ["Model", modelName.trim() || "Agent default"],
+    ["Attempts", maxAttempts || "1"],
+  ]
+  const submitDisabled =
+    !prompt.trim() ||
+    !agentId ||
+    !enabledAgents.some((agent) => agent.enabled !== false) ||
+    (needsCredential && !credentialId)
 
   return (
     <form
-      className="flex min-h-0 flex-1 flex-col"
+      className="grid min-w-0 gap-6 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
       action={action}
       onSubmit={prepareIdempotencyKey}
     >
       <input ref={keyInputRef} type="hidden" name="idempotencyKey" value="" />
-      <div className="min-h-0 flex-1 overflow-y-auto pr-2">
-        <FieldGroup className="pb-4">
-          <Field>
-            <FieldLabel htmlFor="task-workspace">
-              Workspace name (optional)
-            </FieldLabel>
-            <Input
-              id="task-workspace"
-              name="workspaceName"
-              value={workspaceName}
-              onChange={(event) => setWorkspaceName(event.target.value)}
-              placeholder="Leave blank for scratch workspace"
-            />
-          </Field>
-          <MarkdownField
-            id="task-prompt"
-            name="prompt"
-            label="Prompt"
-            value={prompt}
-            onChange={setPrompt}
-            rows={5}
-            required
-          />
+      <div className="min-w-0">
+        <FieldGroup>
           <FieldSet className="min-w-0">
-            <FieldLegend>Task options</FieldLegend>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="task-agent">Agent</FieldLabel>
+            <SectionLegend step={1} title="Prompt" />
+            <MarkdownField
+              id="task-prompt"
+              name="prompt"
+              label="Prompt"
+              value={prompt}
+              onChange={setPrompt}
+              rows={8}
+              required
+            />
+          </FieldSet>
+          <Separator />
+          <FieldSet className="min-w-0">
+            <SectionLegend step={2} title="Agent" />
+            <Field>
+              <FieldLabel htmlFor="task-agent">Agent</FieldLabel>
+              {agents === undefined ? (
+                <ControlSkeleton id="task-agent" label="Loading agents" />
+              ) : (
                 <Select
                   value={agentId}
                   onValueChange={(value) => {
@@ -280,31 +492,59 @@ function TaskSubmitForm({
                     </SelectGroup>
                   </SelectContent>
                 </Select>
-                <input type="hidden" name="agentId" value={agentId} />
+              )}
+              <input type="hidden" name="agentId" value={agentId} />
+              {!enabledAgents.length ? (
                 <FieldDescription>
-                  {enabledAgents.length
-                    ? "Select the agent for this task."
-                    : "Create an agent before submitting a task."}
+                  Create an agent before submitting a task.
                 </FieldDescription>
-              </Field>
+              ) : null}
+            </Field>
+          </FieldSet>
+          <Separator />
+          <FieldSet className="min-w-0">
+            <SectionLegend step={3} title="Workspace" />
+            <Field>
+              <FieldLabel htmlFor="task-workspace">Workspace name</FieldLabel>
+              <Input
+                id="task-workspace"
+                name="workspaceName"
+                value={workspaceName}
+                onChange={(event) => setWorkspaceName(event.target.value)}
+                placeholder="Scratch"
+                autoComplete="off"
+              />
+              <FieldDescription>
+                Leave blank for a scratch workspace.
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="task-branch">Target branch</FieldLabel>
+              <Input
+                id="task-branch"
+                name="targetBranch"
+                value={targetBranch}
+                onChange={(event) => setTargetBranch(event.target.value)}
+                autoComplete="off"
+              />
+            </Field>
+          </FieldSet>
+          <Separator />
+          <FieldSet className="min-w-0">
+            <SectionLegend step={4} title="Access" />
+            {selectedAgent &&
+            (selectedHarness !== "shell" || selectedAgent.credentialId) ? (
               <Field>
-                <FieldLabel htmlFor="task-branch">
-                  Target branch (optional)
+                <FieldLabel htmlFor="task-credential">
+                  Provider credential
+                  {needsCredential ? "" : " override"}
                 </FieldLabel>
-                <Input
-                  id="task-branch"
-                  name="targetBranch"
-                  value={targetBranch}
-                  onChange={(event) => setTargetBranch(event.target.value)}
-                />
-              </Field>
-              {selectedAgent &&
-              (selectedHarness !== "shell" || selectedAgent.credentialId) ? (
-                <Field>
-                  <FieldLabel htmlFor="task-credential">
-                    Provider credential
-                    {needsCredential ? "" : " override (optional)"}
-                  </FieldLabel>
+                {credentials === undefined ? (
+                  <ControlSkeleton
+                    id="task-credential"
+                    label="Loading credentials"
+                  />
+                ) : (
                   <CredentialSelect
                     id="task-credential"
                     value={credentialId}
@@ -315,125 +555,211 @@ function TaskSubmitForm({
                       selectedAgent?.credentialId ? selectedAgent : undefined
                     }
                   />
-                  {credentialId ? (
-                    <input
-                      type="hidden"
-                      name="credentialId"
-                      value={credentialId}
-                    />
-                  ) : null}
+                )}
+                {credentialId ? (
+                  <input
+                    type="hidden"
+                    name="credentialId"
+                    value={credentialId}
+                  />
+                ) : null}
+                {needsCredential && !taskCredentials.length ? (
                   <FieldDescription>
-                    {needsCredential
-                      ? taskCredentials.length
-                        ? "Select a credential to run this task."
-                        : "Add a compatible provider credential under Credentials."
-                      : "Defaults to the agent’s credential."}
+                    Add a compatible provider credential under Credentials.
                   </FieldDescription>
-                </Field>
-              ) : null}
-              <Field>
-                <FieldLabel htmlFor="task-model">
-                  Model override (optional)
-                </FieldLabel>
-                <Input
-                  id="task-model"
-                  name="modelName"
-                  value={modelName}
-                  onChange={(event) => setModelName(event.target.value)}
-                  placeholder="Use agent or credential default"
-                />
+                ) : null}
               </Field>
-              <Field>
-                <FieldLabel htmlFor="task-attempts">
-                  Maximum attempts (optional)
-                </FieldLabel>
-                <Input
-                  id="task-attempts"
-                  name="maxAttempts"
-                  type="number"
-                  min="1"
-                  value={maxAttempts}
-                  onChange={(event) => setMaxAttempts(event.target.value)}
-                />
-              </Field>
-            </div>
-          </FieldSet>
-          <FieldSet className="min-w-0">
-            <FieldLegend>Limits &amp; test oracle (optional)</FieldLegend>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field>
-                <FieldLabel htmlFor="task-max-tokens">Max tokens</FieldLabel>
-                <Input
-                  id="task-max-tokens"
-                  name="maxTotalTokens"
-                  type="number"
-                  min="1"
-                  value={maxTotalTokens}
-                  onChange={(event) => setMaxTotalTokens(event.target.value)}
-                  placeholder="Unlimited"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="task-max-cost">
-                  Max cost (cents)
-                </FieldLabel>
-                <Input
-                  id="task-max-cost"
-                  name="maxCostCents"
-                  type="number"
-                  min="1"
-                  value={maxCostCents}
-                  onChange={(event) => setMaxCostCents(event.target.value)}
-                  placeholder="Unlimited"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="task-max-turns">Max turns</FieldLabel>
-                <Input
-                  id="task-max-turns"
-                  name="maxTurns"
-                  type="number"
-                  min="1"
-                  value={maxTurns}
-                  onChange={(event) => setMaxTurns(event.target.value)}
-                  placeholder="Unlimited"
-                />
-              </Field>
-            </div>
+            ) : null}
+            {canManageNamespace &&
+            selectedHarness === "codex" &&
+            effectiveCredentialId ? (
+              <Button
+                className="w-fit"
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={checkingProvider}
+                onClick={() => void checkProviderCompatibility()}
+              >
+                {checkingProvider ? <Spinner data-icon="inline-start" /> : null}
+                {checkingProvider ? "Checking" : "Check provider support"}
+              </Button>
+            ) : null}
             <Field>
-              <FieldLabel htmlFor="task-test-oracle">
-                Test oracle patterns (optional)
-              </FieldLabel>
+              <FieldLabel htmlFor="task-model">Model override</FieldLabel>
               <Input
-                id="task-test-oracle"
-                name="testOracle"
-                value={testOracle}
-                onChange={(event) => setTestOracle(event.target.value)}
-                placeholder="tests/, *_test.go"
+                id="task-model"
+                name="modelName"
+                value={modelName}
+                onChange={(event) => setModelName(event.target.value)}
+                placeholder="Agent or credential default"
+                autoComplete="off"
+                className="font-mono sm:max-w-sm"
               />
             </Field>
           </FieldSet>
-          {state?.error ? (
-            <Alert variant="destructive">
-              <AlertDescription>{state.error}</AlertDescription>
-            </Alert>
-          ) : null}
+          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <CollapsibleTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full justify-between px-0"
+                  aria-expanded={advancedOpen}
+                />
+              }
+            >
+              Advanced options
+              <CaretDownIcon data-icon="inline-end" aria-hidden="true" />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-5 flex flex-col gap-5">
+              <Separator />
+              <FieldSet className="min-w-0">
+                <FieldLegend>Limits</FieldLegend>
+                <Field>
+                  <FieldLabel htmlFor="task-attempts">
+                    Maximum attempts
+                  </FieldLabel>
+                  <Input
+                    id="task-attempts"
+                    name="maxAttempts"
+                    type="number"
+                    min="1"
+                    value={maxAttempts}
+                    onChange={(event) => setMaxAttempts(event.target.value)}
+                    className="sm:max-w-sm"
+                  />
+                </Field>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <Field>
+                    <FieldLabel htmlFor="task-max-tokens">
+                      Max tokens
+                    </FieldLabel>
+                    <Input
+                      id="task-max-tokens"
+                      name="maxTotalTokens"
+                      type="number"
+                      min="1"
+                      value={maxTotalTokens}
+                      onChange={(event) =>
+                        setMaxTotalTokens(event.target.value)
+                      }
+                      placeholder="Unlimited"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="task-max-cost">
+                      Max cost (cents)
+                    </FieldLabel>
+                    <Input
+                      id="task-max-cost"
+                      name="maxCostCents"
+                      type="number"
+                      min="1"
+                      value={maxCostCents}
+                      onChange={(event) => setMaxCostCents(event.target.value)}
+                      placeholder="Unlimited"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="task-max-turns">Max turns</FieldLabel>
+                    <Input
+                      id="task-max-turns"
+                      name="maxTurns"
+                      type="number"
+                      min="1"
+                      value={maxTurns}
+                      onChange={(event) => setMaxTurns(event.target.value)}
+                      placeholder="Unlimited"
+                    />
+                  </Field>
+                </div>
+                <Field>
+                  <FieldLabel htmlFor="task-test-oracle">
+                    Test oracle patterns
+                  </FieldLabel>
+                  <Input
+                    id="task-test-oracle"
+                    name="testOracle"
+                    value={testOracle}
+                    onChange={(event) => setTestOracle(event.target.value)}
+                    placeholder="tests/, *_test.go"
+                    className="font-mono"
+                  />
+                </Field>
+              </FieldSet>
+            </CollapsibleContent>
+          </Collapsible>
         </FieldGroup>
       </div>
-      <DialogFooter className="border-t pt-4">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <SubmitButton
-          pendingLabel="Submitting…"
-          disabled={
-            !enabledAgents.some((agent) => agent.enabled !== false) ||
-            (needsCredential && !credentialId)
-          }
-        >
-          Submit task
-        </SubmitButton>
-      </DialogFooter>
+      <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Summary</CardTitle>
+            <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
+              {selectedAgent?.name || "No agent"}
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <dl className="flex flex-col gap-3 text-xs">
+              {summaryRows.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                >
+                  <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                  <dd
+                    className="min-w-0 font-mono wrap-anywhere sm:text-right"
+                    title={value}
+                  >
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+          <CardFooter className="hidden flex-col gap-2 xl:flex">
+            <SubmitButton
+              className="w-full"
+              pendingLabel="Submitting"
+              disabled={submitDisabled}
+            >
+              Submit task
+            </SubmitButton>
+            <Button
+              className="w-full"
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/tasks" />}
+            >
+              Cancel
+            </Button>
+          </CardFooter>
+        </Card>
+        {namespace ? (
+          <p className="truncate text-center font-mono text-xs text-muted-foreground">
+            Runs in {namespace}
+          </p>
+        ) : null}
+      </div>
+      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+        <div className="flex gap-2">
+          <SubmitButton
+            className="flex-1"
+            pendingLabel="Submitting"
+            disabled={submitDisabled}
+          >
+            Submit task
+          </SubmitButton>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/tasks" />}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
     </form>
   )
 }
@@ -457,7 +783,7 @@ function TaskTable({
 }) {
   if (!tasks.length) {
     return (
-      <Empty className="border-y">
+      <Empty className="border">
         <EmptyHeader>
           <EmptyTitle>{emptyTitle}</EmptyTitle>
         </EmptyHeader>
@@ -466,71 +792,149 @@ function TaskTable({
   }
 
   return (
-    <div className="min-w-0 border">
-      <Table aria-label={label}>
+    <div className="min-w-0 overflow-x-auto border">
+      <Table className="table-fixed" aria-label={label}>
         <TableHeader>
           <TableRow>
-            <TableHead>Task</TableHead>
-            {platform ? <TableHead>Namespace</TableHead> : null}
-            <TableHead>Agent</TableHead>
-            <TableHead>Credential</TableHead>
-            <TableHead>Usage</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Submitted</TableHead>
-            {showActions ? <TableHead>Action</TableHead> : null}
+            <TableHead className="w-full min-w-0">Task</TableHead>
+            {platform ? (
+              <TableHead className="hidden w-36 lg:table-cell xl:w-44">
+                Namespace
+              </TableHead>
+            ) : null}
+            <TableHead className="w-28 whitespace-nowrap">Status</TableHead>
+            <TableHead className="hidden w-36 lg:table-cell xl:w-44">
+              Agent
+            </TableHead>
+            <TableHead className="hidden w-36 lg:table-cell lg:w-40">
+              Submitted
+            </TableHead>
+            <TableHead className="hidden w-36 xl:table-cell">
+              Workspace
+            </TableHead>
+            <TableHead className="hidden w-32 2xl:table-cell">
+              Credential
+            </TableHead>
+            <TableHead className="hidden w-28 2xl:table-cell">Usage</TableHead>
+            {showActions ? (
+              <TableHead className="w-12 text-right">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            ) : null}
           </TableRow>
         </TableHeader>
         <TableBody>
           {tasks.map((task) => (
             <TableRow key={task.id}>
-              <TableCell>
-                <div className="max-w-[32rem] min-w-44">
+              <TableCell className="min-w-0 whitespace-normal">
+                <div className="min-w-0">
                   <Link
-                    className="font-medium hover:underline"
+                    className="line-clamp-2 font-medium hover:underline"
                     href={`/tasks/${encodeURIComponent(task.id)}`}
+                    title={task.prompt}
                   >
-                    {task.workspaceName || "Scratch workspace"}
+                    {taskTitle(task)}
                   </Link>
-                  <span className="block truncate font-mono text-xs text-muted-foreground">
+                  <span
+                    className="block truncate font-mono text-xs text-muted-foreground"
+                    title={task.id}
+                  >
                     {task.id}
-                  </span>
-                  <span className="mt-1 line-clamp-2 text-xs whitespace-normal text-muted-foreground">
-                    {task.prompt}
                   </span>
                 </div>
               </TableCell>
               {platform ? (
-                <TableCell>{task.namespace?.trim() || "-"}</TableCell>
+                <TableCell className="hidden min-w-0 truncate lg:table-cell">
+                  {task.namespace?.trim() || "-"}
+                </TableCell>
               ) : null}
               <TableCell>
-                <div>
+                <StatusBadge status={task.status} />
+              </TableCell>
+              <TableCell className="hidden min-w-0 lg:table-cell">
+                <div className="min-w-0">
                   {task.agentId ? (
                     <Link
-                      className="hover:underline"
+                      className="block truncate hover:underline"
                       href={`/agents/${encodeURIComponent(task.agentId)}`}
+                      title={task.agentName || "Unnamed agent"}
                     >
                       {task.agentName || "Unnamed agent"}
                     </Link>
                   ) : (
-                    task.agentName || "-"
+                    <span className="block truncate">
+                      {task.agentName || "-"}
+                    </span>
                   )}
                   {task.modelName ? (
-                    <span className="block text-xs text-muted-foreground">
+                    <span
+                      className="block truncate text-xs text-muted-foreground"
+                      title={task.modelName}
+                    >
                       {task.modelName}
                     </span>
                   ) : null}
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden min-w-0 lg:table-cell">
+                <div className="min-w-0 text-muted-foreground">
+                  <span
+                    className="block truncate"
+                    title={
+                      task.createdAt
+                        ? new Date(task.createdAt).toLocaleString()
+                        : undefined
+                    }
+                  >
+                    {task.createdAt ? formatRelativeTime(task.createdAt) : "-"}
+                  </span>
+                  {attributionLabel(task) ? (
+                    <span
+                      className="block truncate text-xs"
+                      title={attributionLabel(task)}
+                    >
+                      {attributionLabel(task)}
+                    </span>
+                  ) : null}
+                </div>
+              </TableCell>
+              <TableCell className="hidden min-w-0 xl:table-cell">
+                {task.workspaceName ? (
+                  <span
+                    className="block truncate font-mono text-xs"
+                    title={task.workspaceName}
+                  >
+                    {task.workspaceName}
+                  </span>
+                ) : (
+                  <span className="block truncate text-muted-foreground">
+                    Scratch workspace
+                  </span>
+                )}
+              </TableCell>
+              <TableCell className="hidden 2xl:table-cell">
                 <CredentialName
                   binding={task}
                   id={task.credentialId}
                   fallback="-"
                 />
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden 2xl:table-cell">
                 <div className="font-mono text-xs whitespace-nowrap text-muted-foreground">
                   <div>{formatTaskTokens(task)} tok</div>
+                  {task.maxTotalTokens ? (
+                    <Progress
+                      className="mt-1 w-24"
+                      value={Math.min(
+                        100,
+                        (taskTokenTotal(task) / task.maxTotalTokens) * 100
+                      )}
+                    >
+                      <ProgressTrack>
+                        <ProgressIndicator />
+                      </ProgressTrack>
+                    </Progress>
+                  ) : null}
                   {task.usedCostCents || task.maxCostCents ? (
                     <div>{formatTaskCost(task)}</div>
                   ) : null}
@@ -545,35 +949,59 @@ function TaskTable({
                   ) : null}
                 </div>
               </TableCell>
-              <TableCell>
-                <StatusBadge status={task.status} />
-              </TableCell>
-              <TableCell>
-                <div className="whitespace-nowrap text-muted-foreground">
-                  <span>
-                    {task.createdAt
-                      ? new Date(task.createdAt).toLocaleString()
-                      : "-"}
-                  </span>
-                  {attributionLabel(task) ? (
-                    <span className="block text-xs">
-                      by {attributionLabel(task)}
-                    </span>
-                  ) : null}
-                </div>
-              </TableCell>
               {showActions ? (
                 <TableCell className="text-right">
-                  {activeStatuses.has(task.status.toLowerCase()) &&
-                  canCancelTask(task) ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onCancel(task.id)}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Actions for ${task.id}`}
+                        />
+                      }
                     >
-                      Cancel
-                    </Button>
-                  ) : null}
+                      <DotsThreeIcon weight="bold" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem
+                          render={
+                            <Link
+                              href={`/tasks/${encodeURIComponent(task.id)}`}
+                            />
+                          }
+                        >
+                          View
+                        </DropdownMenuItem>
+                        {task.agentId ? (
+                          <DropdownMenuItem
+                            render={
+                              <Link
+                                href={`/agents/${encodeURIComponent(task.agentId)}`}
+                              />
+                            }
+                          >
+                            Agent
+                          </DropdownMenuItem>
+                        ) : null}
+                      </DropdownMenuGroup>
+                      {activeStatuses.has(task.status.toLowerCase()) &&
+                      canCancelTask(task) ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuGroup>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() => onCancel(task.id)}
+                            >
+                              Cancel
+                            </DropdownMenuItem>
+                          </DropdownMenuGroup>
+                        </>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               ) : null}
             </TableRow>
@@ -587,53 +1015,160 @@ function TaskTable({
 export function TasksConsole({
   tasks: initialTasks,
   hasMore: initialHasMore = false,
-  agents,
-  credentials = [],
   platform = false,
   userId = "",
   canManageNamespace = false,
-  initialCreateOpen = false,
   initialLoadFailed = false,
+  total: initialTotal = null,
+  namespace = "",
+  userFilter = "",
+  limit = "50",
 }: {
-  tasks: TaskRow[]
+  tasks?: TaskRow[]
   hasMore?: boolean
-  agents: TaskAgent[]
-  credentials?: TaskCredential[]
   platform?: boolean
   userId?: string
   canManageNamespace?: boolean
-  initialCreateOpen?: boolean
   initialLoadFailed?: boolean
+  total?: number | null
+  namespace?: string
+  userFilter?: string
+  limit?: string
 }) {
   const router = useRouter()
-  const [tasks, setTasks] = useState(initialTasks)
+  const clientLoad = initialTasks === undefined
+  const [tasks, setTasks] = useState<TaskRow[] | null | undefined>(
+    initialTasks ?? (initialLoadFailed ? null : clientLoad ? undefined : [])
+  )
   const [hasMore, setHasMore] = useState(initialHasMore)
-  const [createOpen, setCreateOpen] = useState(initialCreateOpen)
+  const [search, setSearch] = useState("")
+  const [appliedSearch, setAppliedSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState("all")
   const [target, setTarget] = useState<string | null>(null)
   const [cancelBusy, setCancelBusy] = useState(false)
   const [paging, setPaging] = useState(false)
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const [total, setTotal] = useState<number | null>(initialTotal)
+  const [nextCursor, setNextCursor] = useState("")
+  const [cursors, setCursors] = useState([""])
+  const requestGenRef = useRef(0)
+  const cursor = cursors.at(-1) ?? ""
   const [seed, setSeed] = useState({
     tasks: initialTasks,
     hasMore: initialHasMore,
   })
   const { pageIndex, pageSize } = pagination
 
-  if (seed.tasks !== initialTasks || seed.hasMore !== initialHasMore) {
+  if (
+    !clientLoad &&
+    (seed.tasks !== initialTasks || seed.hasMore !== initialHasMore)
+  ) {
     setSeed({ tasks: initialTasks, hasMore: initialHasMore })
-    setTasks(initialTasks)
+    setTasks(initialTasks ?? [])
     setHasMore(initialHasMore)
     setPagination({ pageIndex: 0, pageSize })
   }
 
+  const refresh = useCallback(async () => {
+    const gen = ++requestGenRef.current
+    const query = new URLSearchParams({
+      limit: platform ? limit : String(batchSize),
+    })
+    if (!platform) query.set("offset", "0")
+    if (cursor) query.set("cursor", cursor)
+    if (platform && userFilter) query.set("user", userFilter)
+    if (namespace && namespace !== "*") {
+      query.set("namespace", namespace)
+    }
+    if (appliedSearch) query.set("q", appliedSearch)
+    if (statusFilter !== "all") query.set("status", statusFilter)
+    if (platform && !cursor) query.set("includeTotal", "true")
+    const data = await loadClientJson<{
+      tasks?: TaskRow[]
+      nextCursor?: string
+      total?: number
+    }>(`${platform ? "admin/tasks" : "tasks"}?${query}`)
+    if (requestGenRef.current !== gen) return
+    const rows = data.tasks ?? []
+    setTasks(rows)
+    setNextCursor(data.nextCursor ?? "")
+    setHasMore(platform ? Boolean(data.nextCursor) : rows.length === batchSize)
+    if (typeof data.total === "number") setTotal(data.total)
+    else if (!cursor) setTotal(null)
+    setPagination((current) => ({ ...current, pageIndex: 0 }))
+  }, [
+    appliedSearch,
+    cursor,
+    limit,
+    namespace,
+    platform,
+    statusFilter,
+    userFilter,
+  ])
+
+  useEffect(() => {
+    if (!clientLoad) return
+    const trimmed = search.trim()
+    if (!trimmed) return
+    const timer = setTimeout(() => {
+      setAppliedSearch((current) => {
+        if (current !== trimmed) {
+          setTasks(undefined)
+          setCursors([""])
+        }
+        return trimmed
+      })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [clientLoad, search])
+
+  useEffect(() => {
+    if (!clientLoad) return
+    Promise.resolve()
+      .then(() => refresh())
+      .catch((cause: unknown) => {
+        setTasks(null)
+        toast.add({
+          title: "Could not load tasks",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      requestGenRef.current += 1
+    }
+  }, [clientLoad, refresh])
+
+  const loadedTasks = useMemo(() => tasks ?? [], [tasks])
+  const visibleTasks = useMemo(() => {
+    if (clientLoad) return loadedTasks
+    const term = search.trim().toLowerCase()
+    return loadedTasks.filter((task) => {
+      if (statusFilter !== "all" && task.status !== statusFilter) return false
+      if (!term) return true
+      return [task.prompt, task.id, task.agentName, task.workspaceName]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(term)
+    })
+  }, [clientLoad, loadedTasks, search, statusFilter])
+  const hasActiveFilter = Boolean(
+    appliedSearch || search.trim() || statusFilter !== "all"
+  )
   const activeTasks = useMemo(
-    () => tasks.filter((task) => activeStatuses.has(task.status.toLowerCase())),
-    [tasks]
+    () =>
+      visibleTasks.filter((task) =>
+        activeStatuses.has(task.status.toLowerCase())
+      ),
+    [visibleTasks]
   )
   const finishedTasks = useMemo(
     () =>
-      tasks.filter((task) => !activeStatuses.has(task.status.toLowerCase())),
-    [tasks]
+      visibleTasks.filter(
+        (task) => !activeStatuses.has(task.status.toLowerCase())
+      ),
+    [visibleTasks]
   )
   const pageCount = Math.max(1, Math.ceil(finishedTasks.length / pageSize))
   const canCancelTask = (task: TaskRow) =>
@@ -650,34 +1185,50 @@ export function TasksConsole({
     if (hasMore && finishedTasks.length <= end) {
       setPaging(true)
       try {
-        const rows = new Map(tasks.map((task) => [task.id, task]))
+        const rows = new Map(loadedTasks.map((task) => [task.id, task]))
         let count = finishedTasks.length
-        let offset = tasks.length
+        let offset = loadedTasks.length
+        let cursor = nextCursor
         let more = true
         while (more && count <= end) {
-          const result = await loadTasks(offset)
-          if ("error" in result) {
-            toast.add({
-              title: "Could not load older tasks",
-              description: result.error,
-              type: "error",
-            })
-            return
+          const query = new URLSearchParams({
+            limit: platform ? limit : String(batchSize),
+          })
+          if (!platform) query.set("offset", String(offset))
+          if (cursor) query.set("cursor", cursor)
+          if (platform && userFilter) query.set("user", userFilter)
+          if (namespace && namespace !== "*") {
+            query.set("namespace", namespace)
           }
-          const batch = result.tasks ?? []
+          if (appliedSearch) query.set("q", appliedSearch)
+          if (statusFilter !== "all") query.set("status", statusFilter)
+          const data = await loadClientJson<{
+            tasks?: TaskRow[]
+            nextCursor?: string
+          }>(`${platform ? "admin/tasks" : "tasks"}?${query}`)
+          const batch = data.tasks ?? []
+          cursor = data.nextCursor ?? ""
           offset += batch.length
-          more = batch.length === batchSize
+          more = platform ? Boolean(cursor) : batch.length === batchSize
           const before = rows.size
           for (const task of batch) {
             if (rows.has(task.id)) continue
-            rows.set(task.id, task as TaskRow)
+            rows.set(task.id, task)
             if (!activeStatuses.has(task.status.toLowerCase())) count++
           }
           if (rows.size === before) more = false
         }
         setTasks([...rows.values()])
+        setNextCursor(cursor)
         setHasMore(more)
         nextIndex = Math.min(index, Math.max(0, Math.ceil(count / size) - 1))
+      } catch (cause: unknown) {
+        toast.add({
+          title: "Could not load older tasks",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+        return
       } finally {
         setPaging(false)
       }
@@ -686,7 +1237,7 @@ export function TasksConsole({
   }
 
   return (
-    <div className="grid min-w-0 gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <AlertDialog
         open={Boolean(target)}
         onOpenChange={(open) => {
@@ -723,7 +1274,20 @@ export function TasksConsole({
                     title: "Task cancellation requested",
                     type: "success",
                   })
-                  router.refresh()
+                  if (clientLoad) {
+                    setTasks(undefined)
+                    void refresh().catch((cause: unknown) => {
+                      setTasks(null)
+                      toast.add({
+                        title: "Could not load tasks",
+                        description:
+                          cause instanceof Error ? cause.message : undefined,
+                        type: "error",
+                      })
+                    })
+                  } else {
+                    router.refresh()
+                  }
                 } finally {
                   setCancelBusy(false)
                   setTarget(null)
@@ -744,44 +1308,115 @@ export function TasksConsole({
       </AlertDialog>
 
       {!platform && (
-        <>
-          <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-3xl font-medium tracking-tight">Tasks</h1>
-            </div>
-            <Button
-              className="sm:shrink-0"
-              disabled={paging}
-              onClick={() => setCreateOpen(true)}
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <h1 className="text-3xl font-medium tracking-tight">Tasks</h1>
+          <Button nativeButton={false} render={<Link href="/tasks/new" />}>
+            <PlusIcon data-icon="inline-start" aria-hidden="true" />
+            Submit task
+          </Button>
+        </header>
+      )}
+      {(hasActiveFilter || loadedTasks.length > 0) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <InputGroup className="w-full sm:max-w-xs">
+            <InputGroupAddon>
+              <MagnifyingGlassIcon aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              aria-label="Search tasks"
+              placeholder="Search tasks"
+              value={search}
+              onChange={(event) => {
+                const next = event.target.value
+                setSearch(next)
+                if (!next.trim() && appliedSearch) {
+                  setTasks(undefined)
+                  setCursors([""])
+                  setAppliedSearch("")
+                }
+              }}
+            />
+          </InputGroup>
+          <Select
+            items={statusItems}
+            value={statusFilter}
+            onValueChange={(next) => {
+              if (next && next !== statusFilter) {
+                if (clientLoad) setTasks(undefined)
+                setStatusFilter(next)
+                setPagination((current) => ({ ...current, pageIndex: 0 }))
+              }
+            }}
+          >
+            <SelectTrigger
+              className="w-full sm:w-44"
+              aria-label="Filter by status"
             >
-              Submit task
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {Object.entries(statusItems).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          {hasActiveFilter ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                const willRefetch = Boolean(
+                  appliedSearch || statusFilter !== "all"
+                )
+                setSearch("")
+                setAppliedSearch("")
+                setStatusFilter("all")
+                if (clientLoad && willRefetch) setTasks(undefined)
+                setPagination((current) => ({ ...current, pageIndex: 0 }))
+              }}
+            >
+              Clear
             </Button>
-          </header>
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:w-[calc(100%-2rem)] sm:max-w-2xl">
-              <DialogHeader>
-                <DialogTitle>Submit a task</DialogTitle>
-                <DialogDescription>
-                  Choose a workspace or start with an empty one.
-                </DialogDescription>
-              </DialogHeader>
-              <TaskSubmitForm
-                key={createOpen ? "open" : "closed"}
-                agents={agents}
-                credentials={credentials}
-                onCancel={() => setCreateOpen(false)}
-              />
-            </DialogContent>
-          </Dialog>
-        </>
+          ) : null}
+          {total !== null ? (
+            <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
+              {total.toLocaleString()} total
+            </span>
+          ) : null}
+        </div>
       )}
 
       <section className="min-w-0">
-        {initialLoadFailed ? (
-          <Button variant="outline" onClick={() => router.refresh()}>
-            Retry loading tasks
-          </Button>
-        ) : tasks.length ? (
+        {tasks === undefined ? (
+          <TableSkeleton label="Loading tasks" />
+        ) : tasks === null || initialLoadFailed ? (
+          <LoadError
+            title="Could not load tasks"
+            message="Check your connection or retry."
+            onRetry={() => {
+              if (clientLoad) {
+                setTasks(undefined)
+                void refresh().catch((cause: unknown) => {
+                  setTasks(null)
+                  toast.add({
+                    title: "Could not load tasks",
+                    description:
+                      cause instanceof Error ? cause.message : undefined,
+                    type: "error",
+                  })
+                })
+              } else {
+                router.refresh()
+              }
+            }}
+          />
+        ) : loadedTasks.length ? (
           <div className="grid min-w-0 gap-8">
             {activeTasks.length > 0 && (
               <section
@@ -789,9 +1424,9 @@ export function TasksConsole({
                 aria-labelledby="active-tasks-heading"
               >
                 <div className="mb-3 flex items-baseline justify-between gap-3">
-                  <h3 id="active-tasks-heading" className="text-sm font-medium">
+                  <h2 id="active-tasks-heading" className="text-sm font-medium">
                     Active runs
-                  </h3>
+                  </h2>
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">
                     {activeTasks.length}
                   </span>
@@ -811,16 +1446,24 @@ export function TasksConsole({
               className="flex min-w-0 flex-col gap-3"
               aria-labelledby="task-history-heading"
             >
-              <h3 id="task-history-heading" className="text-sm font-medium">
+              <h2 id="task-history-heading" className="text-sm font-medium">
                 History
-              </h3>
+                <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
+                  {finishedTasks.length}
+                  {hasMore ? "+" : ""}
+                </span>
+              </h2>
               <TaskTable
                 tasks={historyPage}
                 platform={platform}
-                showActions={false}
+                showActions={!platform}
                 canCancelTask={canCancelTask}
                 onCancel={setTarget}
-                emptyTitle="No finished runs"
+                emptyTitle={
+                  hasActiveFilter
+                    ? "No matching finished runs"
+                    : "No finished runs"
+                }
                 label="Task history"
               />
               {(finishedTasks.length > 0 || hasMore) && (
@@ -881,7 +1524,7 @@ export function TasksConsole({
                         void showHistoryPage(pageIndex + 1, pageSize)
                       }
                     >
-                      {paging ? "Loading…" : "Next"}
+                      {paging ? "Loading" : "Next"}
                     </Button>
                   </div>
                 </div>
@@ -889,15 +1532,23 @@ export function TasksConsole({
             </section>
           </div>
         ) : (
-          <Empty className="border-y">
+          <Empty className="border">
             <EmptyHeader>
-              <EmptyTitle>No tasks yet</EmptyTitle>
-              {!platform && (
-                <EmptyDescription>
-                  Submit a task to start an agent run.
-                </EmptyDescription>
-              )}
+              <EmptyTitle>
+                {hasActiveFilter ? "No matching tasks" : "No tasks yet"}
+              </EmptyTitle>
             </EmptyHeader>
+            {!hasActiveFilter && !platform ? (
+              <EmptyContent>
+                <Button
+                  nativeButton={false}
+                  render={<Link href="/tasks/new" />}
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                  Submit task
+                </Button>
+              </EmptyContent>
+            ) : null}
           </Empty>
         )}
       </section>

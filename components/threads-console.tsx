@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import {
   ChatCircleDotsIcon,
@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -32,7 +31,12 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Choice } from "@/lib/form-choices"
@@ -80,10 +84,10 @@ function agentImageUrl(agentId: string, imageUrls: Record<string, string>) {
 
 function CreateThreadDialog({
   agents,
-  sandboxes,
+  defaultAgentId,
 }: {
   agents: Choice[]
-  sandboxes: Choice[]
+  defaultAgentId: string
 }) {
   const [open, setOpen] = useState(false)
 
@@ -102,16 +106,18 @@ function CreateThreadDialog({
         <PlusIcon data-icon="inline-start" />
         New thread
       </DialogTrigger>
-      <DialogContent className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden sm:max-w-2xl">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>New thread</DialogTitle>
-          <DialogDescription>
-            Name the conversation and choose the agent and workspace.
-          </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto pr-2">
-          <CreateThreadForm agents={agents} sandboxes={sandboxes} />
-        </div>
+        {open ? (
+          <CreateThreadForm
+            key={defaultAgentId}
+            agents={agents}
+            defaultAgentId={defaultAgentId}
+            onCancel={() => setOpen(false)}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   )
@@ -125,7 +131,6 @@ export function ThreadsConsole({
   agents,
   agentImageUrls,
   agentChoices,
-  sandboxes,
 }: {
   threads: ThreadRow[]
   total: number
@@ -134,12 +139,25 @@ export function ThreadsConsole({
   agents: WorkspaceAgent[]
   agentImageUrls: Record<string, string>
   agentChoices: Choice[]
-  sandboxes: Choice[]
 }) {
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<"all" | "active" | "archived">("active")
   const [collapsed, setCollapsed] = useState(false)
+  const collapsedPreference = useRef<boolean | null>(null)
   const [pendingAgentId, setPendingAgentId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const media = window.matchMedia(
+      "(min-width: 768px) and (max-width: 1023px)"
+    )
+    const apply = () => {
+      if (collapsedPreference.current !== null) return
+      setCollapsed(media.matches)
+    }
+    apply()
+    media.addEventListener("change", apply)
+    return () => media.removeEventListener("change", apply)
+  }, [])
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const activeAgent = agents.find((agent) => agent.id === selectedAgentId)
@@ -154,7 +172,7 @@ export function ThreadsConsole({
       if (filter === "active" && thread.status === "archived") return false
       if (filter === "archived" && thread.status !== "archived") return false
       if (!query) return true
-      return [thread.title, thread.id, thread.agentName, thread.workspaceName]
+      return [thread.title, thread.id, thread.agentName]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query))
     })
@@ -192,18 +210,18 @@ export function ThreadsConsole({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col md:flex-row">
       <ThreadListBreadcrumb agentName={displayedAgent?.name} />
       <aside
         aria-label="Agents"
         className={cn(
-          "flex shrink-0 flex-col border-b transition-[width] duration-150 md:border-r md:border-b-0",
+          "flex shrink-0 flex-col transition-[width] duration-150 md:min-h-0",
           collapsed ? "md:w-14" : "md:w-56"
         )}
       >
         <div
           className={cn(
-            "flex items-center px-3 py-2.5 md:border-b",
+            "flex h-12 shrink-0 items-center px-3",
             collapsed ? "md:justify-center md:px-2" : "justify-between"
           )}
         >
@@ -233,31 +251,37 @@ export function ThreadsConsole({
                 collapsed ? "Expand agents panel" : "Collapse agents panel"
               }
               className="hidden text-muted-foreground md:inline-flex"
-              onClick={() => setCollapsed((value) => !value)}
+              onClick={() =>
+                setCollapsed((value) => {
+                  const next = !value
+                  collapsedPreference.current = next
+                  return next
+                })
+              }
             >
               <SidebarSimpleIcon />
             </Button>
           </div>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:gap-0.5 md:overflow-y-auto md:p-2">
+        <Separator className="hidden md:block" />
+        <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:min-h-0 md:flex-1 md:flex-col md:gap-0.5 md:overflow-y-auto md:p-2">
           {agents.map((agent) => {
             const active = displayedAgentId === agent.id
             const count =
               agent.id === selectedAgentId ? total : countsByAgent.get(agent.id)
             return (
-              <button
+              <Button
                 key={agent.id}
                 type="button"
+                size="sm"
+                variant={active ? "secondary" : "ghost"}
                 title={collapsed ? agent.name : undefined}
                 aria-current={active ? "true" : undefined}
                 onClick={() => selectAgent(agent.id)}
                 className={cn(
-                  "flex shrink-0 items-center gap-2.5 rounded-none px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted",
-                  collapsed && "md:justify-center md:px-1.5",
-                  active
-                    ? "bg-muted font-medium text-foreground"
-                    : "text-muted-foreground"
+                  "shrink-0 justify-start text-left",
+                  collapsed && "md:justify-center"
                 )}
               >
                 <Avatar size="sm" className="shrink-0">
@@ -281,14 +305,16 @@ export function ThreadsConsole({
                     ) : null}
                   </>
                 ) : null}
-              </button>
+              </Button>
             )
           })}
         </nav>
       </aside>
+      <Separator className="md:hidden" />
+      <Separator orientation="vertical" className="hidden md:block" />
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+        <header className="flex min-h-12 shrink-0 flex-col items-stretch gap-2 px-4 py-2 lg:h-12 lg:flex-row lg:flex-nowrap lg:items-center lg:gap-3 lg:py-0">
           {displayedAgent ? (
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <Avatar size="sm" className="shrink-0">
@@ -301,10 +327,13 @@ export function ThreadsConsole({
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0">
-                <h1 className="truncate text-sm leading-tight font-medium">
+                <h1
+                  className="text-sm leading-tight font-medium wrap-anywhere"
+                  title={displayedAgent.name}
+                >
                   {displayedAgent.name}
                 </h1>
-                <p className="flex flex-wrap items-center gap-2 truncate text-xs text-muted-foreground">
+                <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-none text-muted-foreground">
                   <span>
                     {harnessNames[displayedAgent.harnessId] ||
                       displayedAgent.harnessId}
@@ -319,10 +348,10 @@ export function ThreadsConsole({
             </div>
           ) : (
             <div className="min-w-0 flex-1">
-              <h1 className="text-sm font-medium">Threads</h1>
+              <h1 className="text-sm leading-tight font-medium">Threads</h1>
             </div>
           )}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {displayedAgent ? (
               <Link
                 href={`/agents/${encodeURIComponent(displayedAgent.id)}`}
@@ -331,21 +360,27 @@ export function ThreadsConsole({
                 Agent details
               </Link>
             ) : null}
-            <CreateThreadDialog agents={agentChoices} sandboxes={sandboxes} />
-          </div>
-        </header>
-
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
-          <div className="relative min-w-0 flex-1 sm:max-w-xs">
-            <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label="Filter threads"
-              placeholder="Search threads..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="h-8 pl-8 text-xs"
+            <CreateThreadDialog
+              agents={agentChoices}
+              defaultAgentId={displayedAgentId}
             />
           </div>
+        </header>
+        <Separator />
+
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+          <InputGroup className="w-full sm:max-w-xs">
+            <InputGroupAddon>
+              <MagnifyingGlassIcon aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              aria-label="Filter threads"
+              placeholder="Search threads"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </InputGroup>
           <Tabs
             value={filter}
             onValueChange={(value) =>
@@ -365,6 +400,7 @@ export function ThreadsConsole({
             </TabsList>
           </Tabs>
         </div>
+        <Separator />
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {isPending ? (
@@ -396,13 +432,19 @@ export function ThreadsConsole({
                   key={thread.id}
                   href={`/threads/${encodeURIComponent(thread.id)}`}
                   prefetch={false}
-                  className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-muted/40"
+                  className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm leading-tight font-medium">
+                    <p
+                      className="text-sm leading-tight font-medium wrap-anywhere"
+                      title={thread.title?.trim() || "Untitled thread"}
+                    >
                       {thread.title?.trim() || "Untitled thread"}
                     </p>
-                    <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                    <p
+                      className="mt-0.5 font-mono text-xs wrap-anywhere text-muted-foreground"
+                      title={thread.workspaceName || thread.id}
+                    >
                       {thread.workspaceName || thread.id}
                     </p>
                   </div>
@@ -436,7 +478,7 @@ export function ThreadsConsole({
                 <EmptyContent>
                   <CreateThreadDialog
                     agents={agentChoices}
-                    sandboxes={sandboxes}
+                    defaultAgentId={displayedAgentId}
                   />
                 </EmptyContent>
               ) : null}

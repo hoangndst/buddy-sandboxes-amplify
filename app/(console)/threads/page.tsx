@@ -1,11 +1,13 @@
 import { ThreadsConsole } from "@/components/threads-console"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { failConsoleLoad } from "@/components/load-error"
 import { buddyParsed, load } from "@/lib/buddy"
 import { resourceId } from "@/lib/names"
 import { threadListSchema } from "@/lib/schemas"
 import { workspaceChoices } from "@/lib/workspace-choices"
 import { sortAgentsByRecentThread } from "@/lib/agent-order"
 import { getAgentProfileImageUrls } from "@/lib/profile-images"
+
+export const metadata = { title: "Threads" }
 
 export default async function ThreadsPage({
   searchParams,
@@ -29,14 +31,7 @@ export default async function ThreadsPage({
       ? load(() => buddyParsed(`threads?${requestedParams}`, threadListSchema))
       : Promise.resolve(null),
   ])
-  if ("error" in choices) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{choices.error}</AlertDescription>
-      </Alert>
-    )
-  }
+  if ("error" in choices) throw new Error(choices.error)
   const agents = sortAgentsByRecentThread(
     choices.agentProfiles,
     "error" in recentThreads ? [] : (recentThreads.data.threads ?? [])
@@ -67,14 +62,7 @@ export default async function ThreadsPage({
       : activeAgent
         ? await load(() => buddyParsed(`threads?${params}`, threadListSchema))
         : { data: { threads: [], total: 0 } }
-  if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
-  }
+  if ("error" in result) failConsoleLoad(result)
   return (
     <ThreadsConsole
       threads={result.data.threads ?? []}
@@ -84,7 +72,6 @@ export default async function ThreadsPage({
       agents={agents}
       agentImageUrls={Object.fromEntries(imageUrls)}
       agentChoices={agentChoices}
-      sandboxes={choices.sandboxes}
     />
   )
 }

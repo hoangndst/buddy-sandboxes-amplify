@@ -360,6 +360,37 @@ export async function deleteAgent(formData: FormData) {
   }
 }
 
+export async function setAgentEnabled(id: string, enabled: boolean) {
+  const parsedId = resourceId.safeParse(id)
+  if (!parsedId.success) return { error: "Invalid agent" }
+  try {
+    const agent = await buddyParsed(
+      `agents/${encodeURIComponent(parsedId.data)}`,
+      agentSchema
+    )
+    const access = await editorAccess()
+    if (
+      !canEditAgent({
+        platformRole: access.platformRole,
+        namespaceRole: access.namespaceRole,
+        activeNamespace: access.activeNamespace,
+        ownerKind: agent.ownerKind,
+        ownerNamespace: agent.ownerNamespace,
+      })
+    ) {
+      return { error: "You cannot edit this agent" }
+    }
+    await mutate(`agents/${encodeURIComponent(parsedId.data)}`, "PATCH", {
+      enabled,
+    })
+  } catch (error) {
+    return failure(error)
+  }
+  revalidatePath("/agents")
+  revalidatePath(`/agents/${parsedId.data}`)
+  return null
+}
+
 export async function updateAgent(
   _state: { error: string } | null,
   formData: FormData
@@ -516,6 +547,14 @@ export async function archiveThread(formData: FormData) {
   revalidatePath(`/threads/${id}`)
 }
 
+export async function restoreThread(formData: FormData) {
+  const id = resourceId.parse(formData.get("id"))
+  await mutate(`threads/${encodeURIComponent(id)}`, "PATCH", {
+    status: "active",
+  })
+  revalidatePath(`/threads/${id}`)
+}
+
 export async function deleteThread(formData: FormData) {
   const id = resourceId.parse(formData.get("id"))
   await mutate(`threads/${encodeURIComponent(id)}`, "DELETE")
@@ -560,6 +599,10 @@ export async function saveCredential(
       .max(120)
       .optional()
       .parse(String(formData.get("authType") ?? "") || undefined)
+    const apiMode = z
+      .enum(["auto", "responses", "chat_completions"])
+      .optional()
+      .parse(String(formData.get("apiMode") ?? "") || undefined)
     await mutate(
       `credentials/${encodeURIComponent(service)}?scope=namespace`,
       "PUT",
@@ -568,6 +611,7 @@ export async function saveCredential(
         name,
         ...(defaultModel ? { defaultModel } : {}),
         ...(baseUrl ? { baseUrl } : {}),
+        ...(service === "openai" && apiMode ? { apiMode } : {}),
         ...(authType ? { authType } : {}),
         requestsPerMinute: optionalLimit(formData.get("requestsPerMinute")),
         tokensPerMinute: optionalLimit(formData.get("tokensPerMinute")),
@@ -592,6 +636,7 @@ export async function updateCredential(
     const defaultModel = String(formData.get("defaultModel") ?? "").trim()
     const baseUrl = String(formData.get("baseUrl") ?? "").trim()
     const authType = String(formData.get("authType") ?? "").trim()
+    const apiMode = String(formData.get("apiMode") ?? "").trim()
     const payload: Record<string, unknown> = {
       name,
       authType,
@@ -601,6 +646,7 @@ export async function updateCredential(
       baseUrl,
       defaultModel,
     }
+    if (apiMode) payload.apiMode = apiMode
     if (valueRaw) payload.value = valueRaw
     await buddy(`credentials?id=${encodeURIComponent(id)}`, {
       method: "PATCH",

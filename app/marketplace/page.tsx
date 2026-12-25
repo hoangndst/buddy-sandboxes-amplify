@@ -1,17 +1,26 @@
+import {
+  MagnifyingGlassIcon,
+  StorefrontIcon,
+} from "@phosphor-icons/react/dist/ssr"
 import { MarketplaceCompatibility } from "@/components/marketplace-compatibility"
+import { MarketplaceListingAvatar } from "@/components/marketplace-listing-avatar"
 import { canManageMarketplaceNamespace } from "@/lib/marketplace/authorization"
 import Link from "next/link"
 
 import { ToastOnMount } from "@/components/toast-on-mount"
 import { Button } from "@/components/ui/button"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
+  EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Badge } from "@/components/ui/badge"
 import { buddyParsed } from "@/lib/buddy"
 import { whoamiSchema } from "@/lib/schemas"
@@ -92,6 +101,10 @@ export default async function MarketplacePage({
     unavailable = true
   }
 
+  const clearHref = selectedTag
+    ? `/marketplace?tag=${encodeURIComponent(selectedTag)}`
+    : "/marketplace"
+
   return (
     <main className="@container mx-auto grid w-full max-w-7xl min-w-0 gap-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -107,13 +120,14 @@ export default async function MarketplacePage({
           nativeButton={false}
           render={<Link href={marketplaceAction.href} />}
           variant="outline"
+          className="w-full sm:w-auto"
         >
           {marketplaceAction.label}
         </Button>
       </header>
       <div className="grid gap-3">
         <form
-          className="flex w-full max-w-2xl items-center gap-2"
+          className="flex w-full max-w-2xl flex-col gap-2 sm:flex-row sm:items-center"
           action="/marketplace"
         >
           {selectedTag ? (
@@ -122,29 +136,39 @@ export default async function MarketplacePage({
           <label className="sr-only" htmlFor="marketplace-search">
             Search agent profiles
           </label>
-          <Input
-            key={query}
-            id="marketplace-search"
-            name="q"
-            defaultValue={query}
-            placeholder="Search by name or summary"
-            maxLength={100}
-          />
-          <Button type="submit">Search</Button>
+          <InputGroup className="w-full min-w-0 sm:max-w-md">
+            <InputGroupAddon>
+              <MagnifyingGlassIcon aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              key={query}
+              id="marketplace-search"
+              name="q"
+              type="search"
+              defaultValue={query}
+              placeholder="Search by name or summary"
+              maxLength={100}
+            />
+          </InputGroup>
           {query ? (
             <Button
               nativeButton={false}
-              render={<Link href="/marketplace" />}
+              render={<Link href={clearHref} />}
               variant="outline"
+              className="w-full sm:w-auto"
             >
               Clear
             </Button>
-          ) : null}
+          ) : (
+            <Button type="submit" className="w-full sm:w-auto">
+              Search
+            </Button>
+          )}
         </form>
         {tags.length ? (
           <nav className="flex flex-wrap gap-2" aria-label="Filter by tag">
             <Badge
-              variant={selectedTag ? "outline" : "secondary"}
+              variant={selectedTag ? "outline" : "default"}
               render={
                 <Link
                   href={
@@ -158,14 +182,14 @@ export default async function MarketplacePage({
               All tags
             </Badge>
             {tags.map((tag) => {
-              const params = new URLSearchParams()
-              if (query) params.set("q", query)
-              params.set("tag", tag)
+              const next = new URLSearchParams()
+              if (query) next.set("q", query)
+              next.set("tag", tag)
               return (
                 <Badge
                   key={tag}
-                  variant={selectedTag === tag ? "secondary" : "outline"}
-                  render={<Link href={`/marketplace?${params.toString()}`} />}
+                  variant={selectedTag === tag ? "default" : "outline"}
+                  render={<Link href={`/marketplace?${next.toString()}`} />}
                   aria-current={selectedTag === tag ? "page" : undefined}
                 >
                   #{tag}
@@ -183,6 +207,9 @@ export default async function MarketplacePage({
           />
           <Empty className="min-h-56 border">
             <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <StorefrontIcon />
+              </EmptyMedia>
               <EmptyTitle>Marketplace unavailable</EmptyTitle>
               <EmptyDescription>
                 Agent profiles could not be loaded. Try again in a moment.
@@ -193,34 +220,38 @@ export default async function MarketplacePage({
       ) : listings.length ? (
         <section
           aria-label="Agent profiles"
-          className="grid min-w-0 grid-cols-1 gap-4 @min-[40rem]:grid-cols-2 @min-[64rem]:grid-cols-3"
+          className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
         >
           {listings.map((listing) => (
             <Card key={listing.slug} className="min-w-0 gap-3 wrap-anywhere">
               <CardHeader className="gap-x-3">
-                <CardTitle className="flex items-center gap-3 text-base">
-                  <Avatar size="default" className="size-10 shrink-0">
-                    <AvatarImage src={listing.avatarUrl ?? undefined} alt="" />
-                    <AvatarFallback>
-                      {listing.name.trim().slice(0, 1).toUpperCase() || "?"}
-                    </AvatarFallback>
-                  </Avatar>
-                  <h2 className="min-w-0 wrap-anywhere">{listing.name}</h2>
+                <CardTitle className="flex min-w-0 items-center gap-3 text-base">
+                  <MarketplaceListingAvatar
+                    name={listing.name}
+                    src={listing.avatarUrl}
+                  />
+                  <span className="grid min-w-0 gap-1">
+                    <h2 className="min-w-0 wrap-anywhere">{listing.name}</h2>
+                    <CardDescription>
+                      By {listing.publisherName}
+                    </CardDescription>
+                  </span>
                 </CardTitle>
-                <CardDescription>By {listing.publisherName}</CardDescription>
                 <CardAction className="max-w-24 text-muted-foreground tabular-nums">
-                  <code className="font-mono text-xs">v{listing.version}</code>
+                  <Badge variant="outline" className="font-mono">
+                    v{listing.version}
+                  </Badge>
                 </CardAction>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col gap-4">
-                <p className="line-clamp-3 text-sm leading-relaxed text-pretty">
+                <p className="line-clamp-3 text-sm leading-relaxed text-pretty text-muted-foreground">
                   {listing.summary}
                 </p>
                 <div className="mt-auto flex flex-wrap gap-1.5">
                   {listing.tags.slice(0, 3).map((tag) => (
                     <Badge
                       key={tag}
-                      variant="secondary"
+                      variant="outline"
                       className="max-w-full whitespace-normal"
                     >
                       #{tag}
@@ -254,6 +285,9 @@ export default async function MarketplacePage({
       ) : (
         <Empty className="min-h-56 border">
           <EmptyHeader>
+            <EmptyMedia variant="icon">
+              {query ? <MagnifyingGlassIcon /> : <StorefrontIcon />}
+            </EmptyMedia>
             <EmptyTitle>
               {query ? "No profiles found" : "No agent profiles yet"}
             </EmptyTitle>
@@ -267,7 +301,7 @@ export default async function MarketplacePage({
       )}
       {!unavailable && (page > 1 || hasNext) ? (
         <nav
-          className="mb-4 flex items-center justify-between"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2"
           aria-label="Marketplace pages"
         >
           <span className="text-sm text-muted-foreground">Page {page}</span>

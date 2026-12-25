@@ -53,6 +53,8 @@ export const adminSandboxSchema = z.object({
   image: text,
   namespace: text,
   createdAt: text,
+  suspensionPhase: text,
+  suspend: z.boolean().nullish(),
 })
 
 export const adminSandboxListSchema = z.object({

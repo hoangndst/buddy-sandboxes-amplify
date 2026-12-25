@@ -125,14 +125,12 @@ export function MarketplaceDraftEditor({
   }
   return (
     <Card className="min-w-0">
-      <CardHeader>
+      <CardHeader className="border-b">
         <CardTitle>
           {updateSlug ? "Prepare listing update" : "Listing details"}
         </CardTitle>
         <CardDescription>
-          {updateSlug
-            ? "Saving changes keeps the draft private."
-            : "Only namespace owners and admins can see the draft."}
+          Source agent: <code className="font-mono">{agent.id}</code>
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -193,12 +191,8 @@ export function MarketplaceDraftEditor({
               <FieldLabel htmlFor="listing-tags-input">Tags</FieldLabel>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 text-sm"
-                  >
-                    <span className="text-muted-foreground">#</span>
-                    {tag}
+                  <Badge key={tag} variant="outline" className="gap-1 pr-1">
+                    #{tag}
                     <Button
                       size="icon-xs"
                       variant="ghost"
@@ -211,7 +205,7 @@ export function MarketplaceDraftEditor({
                     >
                       <XIcon />
                     </Button>
-                  </span>
+                  </Badge>
                 ))}
               </div>
               <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
@@ -318,55 +312,62 @@ export function MarketplaceDraftEditor({
           </FieldGroup>
         </form>
       </CardContent>
-      <CardFooter className="flex flex-wrap justify-end gap-2">
-        {dirty ? (
-          <AlertDialog>
-            <AlertDialogTrigger
-              render={<Button variant="outline" disabled={pending} />}
+      <CardFooter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-muted-foreground">
+          {updateSlug
+            ? "Saving changes keeps the draft private."
+            : "Only namespace owners and admins can see the draft."}
+        </p>
+        <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
+          {dirty ? (
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={<Button variant="outline" disabled={pending} />}
+              >
+                Cancel
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Your last saved draft will stay unchanged.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Keep editing</AlertDialogCancel>
+                  <AlertDialogAction
+                    variant="destructive"
+                    nativeButton={false}
+                    render={<Link href="/marketplace/manage" />}
+                  >
+                    Discard changes
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          ) : (
+            <Button
+              nativeButton={false}
+              render={<Link href="/marketplace/manage" />}
+              variant="outline"
+              disabled={pending}
             >
               Cancel
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Your last saved draft will stay unchanged.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Keep editing</AlertDialogCancel>
-                <AlertDialogAction
-                  variant="destructive"
-                  nativeButton={false}
-                  render={<Link href="/marketplace/manage" />}
-                >
-                  Discard changes
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        ) : (
+            </Button>
+          )}
           <Button
-            nativeButton={false}
-            render={<Link href="/marketplace/manage" />}
-            variant="outline"
+            form="marketplace-listing-form"
+            type="submit"
             disabled={pending}
           >
-            Cancel
+            {pending ? <Spinner data-icon="inline-start" /> : null}
+            {pending
+              ? "Saving draft…"
+              : updateSlug
+                ? "Save update draft"
+                : "Save draft"}
           </Button>
-        )}
-        <Button
-          form="marketplace-listing-form"
-          type="submit"
-          disabled={pending}
-        >
-          {pending ? <Spinner data-icon="inline-start" /> : null}
-          {pending
-            ? "Saving draft…"
-            : updateSlug
-              ? "Save update draft"
-              : "Save draft"}
-        </Button>
+        </div>
       </CardFooter>
     </Card>
   )

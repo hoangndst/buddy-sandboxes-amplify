@@ -36,7 +36,7 @@ export function CredentialName({
           className={service === "openai" ? "dark:invert" : ""}
         />
       ) : null}
-      <span className="truncate">{name}</span>
+      <span className="min-w-0 break-words">{name}</span>
     </span>
   )
 }

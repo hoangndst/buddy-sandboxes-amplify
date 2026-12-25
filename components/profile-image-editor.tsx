@@ -23,7 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
 import { toast } from "@/components/ui/toast"
 import {
@@ -149,7 +148,7 @@ export function ProfileImageEditor({
 
   return (
     <div className={className}>
-      <Input
+      <input
         ref={inputRef}
         type="file"
         accept="image/*"
