@@ -120,6 +120,12 @@ export function SkillForm({
         title: skill ? "Skill updated" : "Skill created",
         type: "success",
       })
+      if (!skill) {
+        setDraft(initial ?? blankSkill)
+        setMode("write")
+      }
+      setError("")
+      setBusy(false)
       router.push(`/skills/${encodeURIComponent(skill?.name ?? name)}`)
       router.refresh()
     } catch (cause) {

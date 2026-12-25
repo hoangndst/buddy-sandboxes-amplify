@@ -66,6 +66,7 @@ export default async function NewSkillPage({
       </header>
       <Separator />
       <SkillForm
+        key={`${single(params.from) ?? ""}:${template ?? ""}:${single(params.source) ?? ""}`}
         initial={initial}
         fromImport={single(params.source) === "import"}
       />

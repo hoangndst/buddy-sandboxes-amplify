@@ -1630,7 +1630,7 @@ export function CreateSandboxForm({
                 {name || "unnamed"}
               </CardAction>
             </CardHeader>
-            <CardContent>
+            <CardContent className="max-xl:pb-(--card-spacing)">
               <dl className="flex flex-col gap-3 text-xs">
                 {(
                   [

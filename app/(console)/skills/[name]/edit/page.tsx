@@ -68,7 +68,7 @@ export default async function EditSkillPage({
         </p>
       </header>
       <Separator />
-      <SkillForm skill={skill} />
+      <SkillForm key={skill.name} skill={skill} />
     </div>
   )
 }
