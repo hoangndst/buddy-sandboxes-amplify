@@ -637,7 +637,10 @@ export function CreateSandboxForm({
                   Provider credential
                 </FieldLabel>
                 {providerCredentials === undefined ? (
-                  <ControlSkeleton label="Loading credentials" />
+                  <ControlSkeleton
+                    id="credential-id"
+                    label="Loading credentials"
+                  />
                 ) : (
                   <CredentialSelect
                     id="credential-id"

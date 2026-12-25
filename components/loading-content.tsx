@@ -46,9 +46,10 @@ export function TextSkeleton({ label }: { label: string }) {
   )
 }
 
-export function ControlSkeleton({ label }: { label: string }) {
+export function ControlSkeleton({ label, id }: { label: string; id?: string }) {
   return (
     <div role="status" aria-label={label}>
+      {id ? <input id={id} disabled className="sr-only" tabIndex={-1} /> : null}
       <Skeleton className="h-8 w-full" />
     </div>
   )

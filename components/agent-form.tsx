@@ -717,7 +717,10 @@ function ConsoleAgentForm({
                 Provider credential (optional)
               </FieldLabel>
               {credentials === undefined ? (
-                <ControlSkeleton label="Loading credentials" />
+                <ControlSkeleton
+                  id="agent-credential"
+                  label="Loading credentials"
+                />
               ) : (
                 <CredentialSelect
                   id="agent-credential"

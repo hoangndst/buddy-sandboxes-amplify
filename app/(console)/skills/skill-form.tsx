@@ -220,7 +220,7 @@ export function SkillForm({
             <FieldLabel htmlFor="skill-content" className="sr-only">
               Instructions
             </FieldLabel>
-            {mode === "write" ? (
+            <div hidden={mode !== "write"}>
               <Textarea
                 id="skill-content"
                 rows={18}
@@ -233,7 +233,8 @@ export function SkillForm({
                 }
                 placeholder="# Code review"
               />
-            ) : (
+            </div>
+            {mode === "preview" ? (
               <Card className="min-h-[28rem]">
                 <CardContent>
                   {draft.content.trim() ? (
@@ -245,7 +246,7 @@ export function SkillForm({
                   )}
                 </CardContent>
               </Card>
-            )}
+            ) : null}
             {tooLarge ? (
               <FieldDescription>Must be under 250 KB.</FieldDescription>
             ) : null}

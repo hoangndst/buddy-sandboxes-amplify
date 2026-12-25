@@ -463,7 +463,7 @@ export function TaskSubmitForm({
             <Field>
               <FieldLabel htmlFor="task-agent">Agent</FieldLabel>
               {agents === undefined ? (
-                <ControlSkeleton label="Loading agents" />
+                <ControlSkeleton id="task-agent" label="Loading agents" />
               ) : (
                 <Select
                   value={agentId}
@@ -540,7 +540,10 @@ export function TaskSubmitForm({
                   {needsCredential ? "" : " override"}
                 </FieldLabel>
                 {credentials === undefined ? (
-                  <ControlSkeleton label="Loading credentials" />
+                  <ControlSkeleton
+                    id="task-credential"
+                    label="Loading credentials"
+                  />
                 ) : (
                   <CredentialSelect
                     id="task-credential"

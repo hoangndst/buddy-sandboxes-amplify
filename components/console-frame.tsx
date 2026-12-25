@@ -8,7 +8,6 @@ import type { ComponentProps } from "react"
 import {
   CaretRightIcon,
   CaretUpDownIcon,
-  ChatsCircleIcon,
   ChatsIcon,
   CubeIcon,
   DesktopIcon,
@@ -281,94 +280,48 @@ function ConsoleSidebar({
   const pathname = usePathname()
   const { state, isMobile, setOpenMobile } = useSidebar()
   const inAdmin = pathname.startsWith("/admin/")
-  const marketplaceChrome = pathname.startsWith("/marketplace")
-  const workspaceItems = (
-    marketplaceChrome
-      ? [
-          {
-            title: "Overview",
-            url: "/",
-            icon: <HouseIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Sandboxes",
-            url: "/sandboxes",
-            icon: <CubeIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Tasks",
-            url: "/tasks",
-            icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Credentials",
-            url: "/credentials",
-            icon: <KeyIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Threads",
-            url: "/threads",
-            icon: <ChatsCircleIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Skills",
-            url: "/skills",
-            icon: <ScrollIcon aria-hidden="true" />,
-          },
-          {
-            title: "Agents",
-            url: "/agents",
-            icon: <RobotIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Marketplace",
-            url: "/marketplace",
-            icon: <StorefrontIcon weight="regular" aria-hidden="true" />,
-          },
-        ]
-      : [
-          {
-            title: "Overview",
-            url: "/",
-            icon: <HouseIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Sandboxes",
-            url: "/sandboxes",
-            icon: <CubeIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Agents",
-            url: "/agents",
-            icon: <RobotIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Threads",
-            url: "/threads",
-            icon: <ChatsIcon aria-hidden="true" />,
-          },
-          {
-            title: "Skills",
-            url: "/skills",
-            icon: <ScrollIcon aria-hidden="true" />,
-          },
-          {
-            title: "Tasks",
-            url: "/tasks",
-            icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Credentials",
-            url: "/credentials",
-            icon: <KeyIcon weight="regular" aria-hidden="true" />,
-          },
-          {
-            title: "Marketplace",
-            url: "/marketplace",
-            icon: <StorefrontIcon weight="regular" aria-hidden="true" />,
-          },
-        ]
-  )
+  const workspaceItems = [
+    {
+      title: "Overview",
+      url: "/",
+      icon: <HouseIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Sandboxes",
+      url: "/sandboxes",
+      icon: <CubeIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Agents",
+      url: "/agents",
+      icon: <RobotIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Threads",
+      url: "/threads",
+      icon: <ChatsIcon aria-hidden="true" />,
+    },
+    {
+      title: "Skills",
+      url: "/skills",
+      icon: <ScrollIcon aria-hidden="true" />,
+    },
+    {
+      title: "Tasks",
+      url: "/tasks",
+      icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Credentials",
+      url: "/credentials",
+      icon: <KeyIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Marketplace",
+      url: "/marketplace",
+      icon: <StorefrontIcon weight="regular" aria-hidden="true" />,
+    },
+  ]
     .filter((item) => !publicOnly || item.url === "/marketplace")
     .map((item) => ({
       ...item,
