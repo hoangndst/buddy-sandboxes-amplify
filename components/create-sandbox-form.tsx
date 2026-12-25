@@ -1,6 +1,8 @@
 "use client"
 
 import { CredentialSelect } from "@/components/credential-select"
+import { ControlSkeleton } from "@/components/loading-content"
+import { loadClientJson } from "@/lib/client-load"
 import type { ProviderCredential } from "@/lib/credential-label"
 import { startTransition, useActionState, useEffect, useState } from "react"
 import { createSandbox } from "@/app/actions/resources"
@@ -122,13 +124,16 @@ function SectionLegend({ step, title }: { step: number; title: string }) {
 }
 
 export function CreateSandboxForm({
-  credentials: providerCredentials = [],
+  credentials: initialCredentials,
   namespace = "",
 }: {
   credentials?: ProviderCredential[]
   namespace?: string
 }) {
   const [state, dispatch, pending] = useActionState(createSandbox, null)
+  const [providerCredentials, setProviderCredentials] = useState<
+    ProviderCredential[] | undefined
+  >(initialCredentials)
   const [name, setName] = useState("")
   const [imageChoice, setImageChoice] = useState("codex")
   const [customImage, setCustomImage] = useState("")
@@ -161,10 +166,31 @@ export function CreateSandboxForm({
     imageChoice === "custom"
       ? customImage
       : images[imageChoice as keyof typeof images]
-  const availableCredentials = providerCredentials.filter(
+  const availableCredentials = (providerCredentials ?? []).filter(
     (item) =>
       item.service === provider && item.scope !== "sandbox" && Boolean(item.id)
   )
+
+  useEffect(() => {
+    if (initialCredentials) return
+    let current = true
+    loadClientJson<{ items?: ProviderCredential[] }>("credentials")
+      .then((data) => {
+        if (current) setProviderCredentials(data.items ?? [])
+      })
+      .catch((cause: unknown) => {
+        if (!current) return
+        setProviderCredentials([])
+        toast.add({
+          title: "Could not load provider credentials",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      current = false
+    }
+  }, [initialCredentials])
 
   useEffect(() => {
     if (state?.error) {
@@ -610,13 +636,17 @@ export function CreateSandboxForm({
                 <FieldLabel htmlFor="credential-id">
                   Provider credential
                 </FieldLabel>
-                <CredentialSelect
-                  id="credential-id"
-                  value={credentialId}
-                  onChange={setCredentialId}
-                  credentials={availableCredentials}
-                  className="w-full sm:max-w-sm"
-                />
+                {providerCredentials === undefined ? (
+                  <ControlSkeleton label="Loading credentials" />
+                ) : (
+                  <CredentialSelect
+                    id="credential-id"
+                    value={credentialId}
+                    onChange={setCredentialId}
+                    credentials={availableCredentials}
+                    className="w-full sm:max-w-sm"
+                  />
+                )}
               </Field>
             )}
           </FieldSet>

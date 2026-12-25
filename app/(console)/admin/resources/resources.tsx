@@ -3,9 +3,8 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 
-import { AgentsConsole, type AgentRow } from "@/components/agents-console"
-import { TasksConsole, type TaskRow } from "@/components/tasks-console"
-import { LoadError } from "@/components/load-error"
+import { AgentsConsole } from "@/components/agents-console"
+import { TasksConsole } from "@/components/tasks-console"
 import { StatusBadge } from "@/components/status-badge"
 import { formatRelativeTime } from "@/lib/relative-time"
 import { Button } from "@/components/ui/button"
@@ -42,8 +41,6 @@ export function Resources({
   namespace,
   choices,
   sandboxes,
-  agents,
-  tasks,
   userFilter = "",
   limit = "25",
 }: {
@@ -51,8 +48,6 @@ export function Resources({
   namespace: string
   choices: { value: string; label: string }[]
   sandboxes: ResourceSandbox[] | null
-  agents: AgentRow[] | null
-  tasks: TaskRow[] | null
   userFilter?: string
   limit?: string
 }) {
@@ -64,11 +59,6 @@ export function Resources({
       ? choices
       : [{ value: "*", label: "All namespaces" }, ...choices]
   const pageSize = Math.min(99, Math.max(1, Number(limit) || 25))
-
-  function matchesCreator(createdBy?: string, userId?: string) {
-    if (!userFilter) return true
-    return createdBy === userFilter || userId === userFilter
-  }
 
   function navigate(
     next: string,
@@ -235,47 +225,24 @@ export function Resources({
       </TabsContent>
       <TabsContent value="agents" className="min-w-0">
         {tab === "agents" ? (
-          agents === null ? (
-            <LoadError
-              title="Could not load agents"
-              message="Check your connection or retry."
-              onRetry={() => router.refresh()}
-            />
-          ) : (
-            <AgentsConsole
-              key={`${namespace}:${userFilter}:${limit}`}
-              agents={agents.filter((agent) => matchesCreator(agent.createdBy))}
-              platform
-              total={
-                agents.filter((agent) => matchesCreator(agent.createdBy)).length
-              }
-              pageLimit={pageSize}
-            />
-          )
+          <AgentsConsole
+            key={`${namespace}:${userFilter}:${limit}`}
+            namespace={namespace}
+            userFilter={userFilter}
+            platform
+            pageLimit={pageSize}
+          />
         ) : null}
       </TabsContent>
       <TabsContent value="tasks" className="min-w-0">
         {tab === "tasks" ? (
-          tasks === null ? (
-            <LoadError
-              title="Could not load tasks"
-              message="Check your connection or retry."
-              onRetry={() => router.refresh()}
-            />
-          ) : (
-            <TasksConsole
-              key={`${namespace}:${userFilter}:${limit}`}
-              tasks={tasks.filter((task) =>
-                matchesCreator(task.createdBy, task.userId)
-              )}
-              platform
-              total={
-                tasks.filter((task) =>
-                  matchesCreator(task.createdBy, task.userId)
-                ).length
-              }
-            />
-          )
+          <TasksConsole
+            key={`${namespace}:${userFilter}:${limit}`}
+            namespace={namespace}
+            userFilter={userFilter}
+            limit={limit}
+            platform
+          />
         ) : null}
       </TabsContent>
     </Tabs>

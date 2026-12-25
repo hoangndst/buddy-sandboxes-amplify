@@ -1,11 +1,9 @@
-import { redirect } from "next/navigation"
-
+import { notFound, redirect } from "next/navigation"
 import { buddyParsed, load } from "@/lib/buddy"
 import { adminSandboxListSchema } from "@/lib/admin-views"
 
 import { adminNamespaces } from "../namespace-options"
 import { Resources } from "./resources"
-import { loadScopedAgents, loadScopedTasks } from "./scope-load"
 
 const namespaceName = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
@@ -65,19 +63,9 @@ export default async function AdminResourcesPage({
           : null
       : null
 
-  const namespaceValues = options.map((item) => item.value)
-
-  const [sandboxes, agents, tasks] = await Promise.all([
-    sandboxPath
-      ? load(() => buddyParsed(sandboxPath, adminSandboxListSchema))
-      : Promise.resolve(null),
-    tab === "agents"
-      ? loadScopedAgents(namespace, namespaceValues)
-      : Promise.resolve(null),
-    tab === "tasks"
-      ? loadScopedTasks(namespace, namespaceValues)
-      : Promise.resolve(null),
-  ])
+  const sandboxes = sandboxPath
+    ? await load(() => buddyParsed(sandboxPath, adminSandboxListSchema))
+    : null
 
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6">
@@ -95,11 +83,11 @@ export default async function AdminResourcesPage({
           sandboxes === null
             ? null
             : "error" in sandboxes
-              ? null
+              ? sandboxes.status === 404
+                ? notFound()
+                : null
               : (sandboxes.data.items ?? [])
         }
-        agents={agents === null ? null : "error" in agents ? null : agents.data}
-        tasks={tasks === null ? null : "error" in tasks ? null : tasks.data}
         userFilter={userFilter}
         limit={limit}
       />

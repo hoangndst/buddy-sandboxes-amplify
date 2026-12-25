@@ -5,7 +5,7 @@ export default function ThreadsLoading() {
     <div
       role="status"
       aria-label="Loading threads"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row"
+      className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden md:flex-row"
     >
       <aside className="flex shrink-0 flex-col border-b md:w-56 md:border-r md:border-b-0">
         <div className="flex h-12 items-center justify-between px-3 md:border-b">

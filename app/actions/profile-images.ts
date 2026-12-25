@@ -6,6 +6,7 @@ import { z } from "zod"
 import {
   createProfileImageUpload,
   finishProfileImageUpload,
+  getAgentProfileImageUrls,
   removeProfileImage,
 } from "@/lib/profile-images"
 import type { ProfileImageTarget } from "@/lib/profile-image-shared"
@@ -95,6 +96,16 @@ export async function completeProfileImageUpload(
     return { imageUrl: imageUrl ?? "" }
   } catch (error) {
     return { error: message(error) }
+  }
+}
+
+export async function loadAgentImageUrls(
+  agents: { id: string; ownerNamespace?: string | null }[]
+): Promise<Record<string, string>> {
+  try {
+    return Object.fromEntries(await getAgentProfileImageUrls(agents))
+  } catch {
+    return {}
   }
 }
 

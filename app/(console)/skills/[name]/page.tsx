@@ -1,8 +1,7 @@
 import Link from "next/link"
-import { notFound } from "next/navigation"
 
 import { BreadcrumbOverride } from "@/components/breadcrumb-override"
-import { LoadError } from "@/components/load-error"
+import { failConsoleLoad } from "@/components/load-error"
 import { StatusBadge } from "@/components/status-badge"
 import {
   Breadcrumb,
@@ -36,14 +35,7 @@ export default async function SkillDetailPage({
 }) {
   const { name } = await params
   const result = await loadSkill(decodeURIComponent(name))
-  if ("error" in result) {
-    if (result.status === 404) notFound()
-    return (
-      <div className="mx-auto w-full max-w-6xl">
-        <LoadError title="Could not load skill" message={result.error} />
-      </div>
-    )
-  }
+  if ("error" in result) failConsoleLoad(result)
   const skill = result.data
   return (
     <article className="mx-auto flex w-full max-w-6xl flex-col gap-6">

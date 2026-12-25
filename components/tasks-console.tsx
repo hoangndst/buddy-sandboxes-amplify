@@ -2,7 +2,14 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useActionState, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import {
   CaretDownIcon,
   DotsThreeIcon,
@@ -10,10 +17,12 @@ import {
   PlusIcon,
 } from "@phosphor-icons/react"
 
-import { cancelTask, createTask, loadTasks } from "@/app/actions/resources"
+import { cancelTask, createTask } from "@/app/actions/resources"
 import { CredentialName } from "@/components/credential-name"
 import { CredentialSelect } from "@/components/credential-select"
 import { LoadError } from "@/components/load-error"
+import { ControlSkeleton, TableSkeleton } from "@/components/loading-content"
+import { loadClientJson } from "@/lib/client-load"
 import { MarkdownField } from "@/components/markdown-field"
 import { SubmitButton } from "@/components/submit-button"
 import {
@@ -101,6 +110,7 @@ import {
   type ProviderCredential,
 } from "@/lib/credential-label"
 import { resolveHarnessProvider } from "@/lib/harness-provider"
+import { inWorkspace } from "@/lib/agent-workspace"
 import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { Spinner } from "@/components/ui/spinner"
 
@@ -136,6 +146,8 @@ export type TaskAgent = {
   credentialId?: string
   credentialName?: string
   credentialService?: string
+  ownerKind?: string | null
+  ownerNamespace?: string | null
 }
 
 export type TaskCredential = ProviderCredential
@@ -206,17 +218,23 @@ function formatTaskCost(task: TaskRow): string {
 }
 
 export function TaskSubmitForm({
-  agents,
-  credentials,
+  agents: seededAgents,
+  credentials: seededCredentials,
   namespace = "",
   canManageNamespace = false,
 }: {
-  agents: TaskAgent[]
-  credentials: TaskCredential[]
+  agents?: TaskAgent[]
+  credentials?: TaskCredential[]
   namespace?: string
   canManageNamespace?: boolean
 }) {
-  const enabledAgents = agents.filter((agent) => agent.enabled !== false)
+  const [agents, setAgents] = useState<TaskAgent[] | undefined>(seededAgents)
+  const [credentials, setCredentials] = useState<TaskCredential[] | undefined>(
+    seededCredentials
+  )
+  const loadedAgents = agents ?? []
+  const loadedCredentials = credentials ?? []
+  const enabledAgents = loadedAgents.filter((agent) => agent.enabled !== false)
   const defaultAgent =
     enabledAgents.find((agent) => agent.enabled !== false)?.id ?? ""
   const [agentId, setAgentId] = useState(defaultAgent)
@@ -243,6 +261,54 @@ export function TaskSubmitForm({
   }, [state])
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [checkingProvider, setCheckingProvider] = useState(false)
+
+  useEffect(() => {
+    if (seededAgents && seededCredentials) return
+    const controller = new AbortController()
+    if (!seededCredentials) {
+      loadClientJson<{ items?: TaskCredential[] }>("credentials", {
+        signal: controller.signal,
+      })
+        .then((data) => {
+          if (!controller.signal.aborted) setCredentials(data.items ?? [])
+        })
+        .catch((cause: unknown) => {
+          if (controller.signal.aborted) return
+          setCredentials([])
+          toast.add({
+            title: "Could not load provider credentials",
+            description: cause instanceof Error ? cause.message : undefined,
+            type: "error",
+          })
+        })
+    }
+    if (!seededAgents) {
+      loadClientJson<{ agents?: TaskAgent[]; items?: TaskAgent[] }>("agents", {
+        signal: controller.signal,
+      })
+        .then((data) => {
+          if (controller.signal.aborted) return
+          const items = (data.agents ?? data.items ?? []).filter((agent) =>
+            inWorkspace(agent, namespace)
+          )
+          setAgents(items)
+          setAgentId(
+            (id) =>
+              id || items.find((agent) => agent.enabled !== false)?.id || ""
+          )
+        })
+        .catch((cause: unknown) => {
+          if (controller.signal.aborted) return
+          setAgents([])
+          toast.add({
+            title: "Could not load agents",
+            description: cause instanceof Error ? cause.message : undefined,
+            type: "error",
+          })
+        })
+    }
+    return () => controller.abort()
+  }, [namespace, seededAgents, seededCredentials])
 
   function prepareIdempotencyKey() {
     const parsedOracle = testOracle
@@ -272,7 +338,7 @@ export function TaskSubmitForm({
 
   const selectedAgent = enabledAgents.find((agent) => agent.id === agentId)
   const inherited = selectedAgent?.credentialId
-    ? credentials.find((item) => item.id === selectedAgent.credentialId)
+    ? loadedCredentials.find((item) => item.id === selectedAgent.credentialId)
     : undefined
   const agentCredentialLabel = selectedAgent?.credentialId
     ? [
@@ -288,7 +354,7 @@ export function TaskSubmitForm({
     : undefined
   const selectedHarness = selectedAgent?.harnessId.toLowerCase() ?? ""
   const agentProvider = resolveHarnessProvider(selectedAgent?.harnessId ?? "")
-  const taskCredentials = credentials.filter(
+  const taskCredentials = loadedCredentials.filter(
     (item) =>
       item.id !== selectedAgent?.credentialId &&
       (item.service === "openai" || item.service === "anthropic") &&
@@ -355,7 +421,7 @@ export function TaskSubmitForm({
     [
       "Credential",
       credentialId
-        ? credentials.find((item) => item.id === credentialId)?.name ||
+        ? loadedCredentials.find((item) => item.id === credentialId)?.name ||
           credentialId
         : selectedAgent?.credentialId
           ? "Agent default"
@@ -396,33 +462,37 @@ export function TaskSubmitForm({
             <SectionLegend step={2} title="Agent" />
             <Field>
               <FieldLabel htmlFor="task-agent">Agent</FieldLabel>
-              <Select
-                value={agentId}
-                onValueChange={(value) => {
-                  if (!value) return
-                  setAgentId(value)
-                  setCredentialId("")
-                }}
-              >
-                <SelectTrigger id="task-agent" className="w-full">
-                  <SelectValue placeholder="Choose an agent">
-                    {(value) =>
-                      value
-                        ? selectedAgent?.name || "Unavailable agent"
-                        : "Choose an agent"
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {enabledAgents.map((agent) => (
-                      <SelectItem key={agent.id} value={agent.id}>
-                        {agent.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              {agents === undefined ? (
+                <ControlSkeleton label="Loading agents" />
+              ) : (
+                <Select
+                  value={agentId}
+                  onValueChange={(value) => {
+                    if (!value) return
+                    setAgentId(value)
+                    setCredentialId("")
+                  }}
+                >
+                  <SelectTrigger id="task-agent" className="w-full">
+                    <SelectValue placeholder="Choose an agent">
+                      {(value) =>
+                        value
+                          ? selectedAgent?.name || "Unavailable agent"
+                          : "Choose an agent"
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {enabledAgents.map((agent) => (
+                        <SelectItem key={agent.id} value={agent.id}>
+                          {agent.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              )}
               <input type="hidden" name="agentId" value={agentId} />
               {!enabledAgents.length ? (
                 <FieldDescription>
@@ -469,16 +539,20 @@ export function TaskSubmitForm({
                   Provider credential
                   {needsCredential ? "" : " override"}
                 </FieldLabel>
-                <CredentialSelect
-                  id="task-credential"
-                  value={credentialId}
-                  onChange={setCredentialId}
-                  credentials={taskCredentials}
-                  defaultLabel={agentCredentialLabel}
-                  defaultBinding={
-                    selectedAgent?.credentialId ? selectedAgent : undefined
-                  }
-                />
+                {credentials === undefined ? (
+                  <ControlSkeleton label="Loading credentials" />
+                ) : (
+                  <CredentialSelect
+                    id="task-credential"
+                    value={credentialId}
+                    onChange={setCredentialId}
+                    credentials={taskCredentials}
+                    defaultLabel={agentCredentialLabel}
+                    defaultBinding={
+                      selectedAgent?.credentialId ? selectedAgent : undefined
+                    }
+                  />
+                )}
                 {credentialId ? (
                   <input
                     type="hidden"
@@ -942,41 +1016,131 @@ export function TasksConsole({
   userId = "",
   canManageNamespace = false,
   initialLoadFailed = false,
-  total = null,
+  total: initialTotal = null,
+  namespace = "",
+  userFilter = "",
+  limit = "50",
 }: {
-  tasks: TaskRow[]
+  tasks?: TaskRow[]
   hasMore?: boolean
   platform?: boolean
   userId?: string
   canManageNamespace?: boolean
   initialLoadFailed?: boolean
   total?: number | null
+  namespace?: string
+  userFilter?: string
+  limit?: string
 }) {
   const router = useRouter()
-  const [tasks, setTasks] = useState(initialTasks)
+  const clientLoad = initialTasks === undefined
+  const [tasks, setTasks] = useState<TaskRow[] | null | undefined>(
+    initialTasks ?? (initialLoadFailed ? null : clientLoad ? undefined : [])
+  )
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [search, setSearch] = useState("")
+  const [appliedSearch, setAppliedSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [target, setTarget] = useState<string | null>(null)
   const [cancelBusy, setCancelBusy] = useState(false)
   const [paging, setPaging] = useState(false)
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const [total, setTotal] = useState<number | null>(initialTotal)
+  const [nextCursor, setNextCursor] = useState("")
+  const [cursors, setCursors] = useState([""])
+  const requestGenRef = useRef(0)
+  const cursor = cursors.at(-1) ?? ""
   const [seed, setSeed] = useState({
     tasks: initialTasks,
     hasMore: initialHasMore,
   })
   const { pageIndex, pageSize } = pagination
 
-  if (seed.tasks !== initialTasks || seed.hasMore !== initialHasMore) {
+  if (
+    !clientLoad &&
+    (seed.tasks !== initialTasks || seed.hasMore !== initialHasMore)
+  ) {
     setSeed({ tasks: initialTasks, hasMore: initialHasMore })
-    setTasks(initialTasks)
+    setTasks(initialTasks ?? [])
     setHasMore(initialHasMore)
     setPagination({ pageIndex: 0, pageSize })
   }
 
+  const refresh = useCallback(async () => {
+    const gen = ++requestGenRef.current
+    const query = new URLSearchParams({
+      limit: platform ? limit : String(batchSize),
+    })
+    if (!platform) query.set("offset", "0")
+    if (cursor) query.set("cursor", cursor)
+    if (platform && userFilter) query.set("user", userFilter)
+    if (namespace && namespace !== "*") {
+      query.set("namespace", namespace)
+    }
+    if (appliedSearch) query.set("q", appliedSearch)
+    if (statusFilter !== "all") query.set("status", statusFilter)
+    if (platform && !cursor) query.set("includeTotal", "true")
+    const data = await loadClientJson<{
+      tasks?: TaskRow[]
+      nextCursor?: string
+      total?: number
+    }>(`${platform ? "admin/tasks" : "tasks"}?${query}`)
+    if (requestGenRef.current !== gen) return
+    const rows = data.tasks ?? []
+    setTasks(rows)
+    setNextCursor(data.nextCursor ?? "")
+    setHasMore(platform ? Boolean(data.nextCursor) : rows.length === batchSize)
+    if (typeof data.total === "number") setTotal(data.total)
+    else if (!cursor) setTotal(null)
+    setPagination((current) => ({ ...current, pageIndex: 0 }))
+  }, [
+    appliedSearch,
+    cursor,
+    limit,
+    namespace,
+    platform,
+    statusFilter,
+    userFilter,
+  ])
+
+  useEffect(() => {
+    if (!clientLoad) return
+    const trimmed = search.trim()
+    if (!trimmed) return
+    const timer = setTimeout(() => {
+      setAppliedSearch((current) => {
+        if (current !== trimmed) {
+          setTasks(undefined)
+          setCursors([""])
+        }
+        return trimmed
+      })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [clientLoad, search])
+
+  useEffect(() => {
+    if (!clientLoad) return
+    Promise.resolve()
+      .then(() => refresh())
+      .catch((cause: unknown) => {
+        setTasks(null)
+        toast.add({
+          title: "Could not load tasks",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      requestGenRef.current += 1
+    }
+  }, [clientLoad, refresh])
+
+  const loadedTasks = useMemo(() => tasks ?? [], [tasks])
   const visibleTasks = useMemo(() => {
+    if (clientLoad) return loadedTasks
     const term = search.trim().toLowerCase()
-    return tasks.filter((task) => {
+    return loadedTasks.filter((task) => {
       if (statusFilter !== "all" && task.status !== statusFilter) return false
       if (!term) return true
       return [task.prompt, task.id, task.agentName, task.workspaceName]
@@ -985,8 +1149,10 @@ export function TasksConsole({
         .toLowerCase()
         .includes(term)
     })
-  }, [search, statusFilter, tasks])
-  const hasActiveFilter = Boolean(search.trim() || statusFilter !== "all")
+  }, [clientLoad, loadedTasks, search, statusFilter])
+  const hasActiveFilter = Boolean(
+    appliedSearch || search.trim() || statusFilter !== "all"
+  )
   const activeTasks = useMemo(
     () =>
       visibleTasks.filter((task) =>
@@ -1016,34 +1182,50 @@ export function TasksConsole({
     if (hasMore && finishedTasks.length <= end) {
       setPaging(true)
       try {
-        const rows = new Map(tasks.map((task) => [task.id, task]))
+        const rows = new Map(loadedTasks.map((task) => [task.id, task]))
         let count = finishedTasks.length
-        let offset = tasks.length
+        let offset = loadedTasks.length
+        let cursor = nextCursor
         let more = true
         while (more && count <= end) {
-          const result = await loadTasks(offset)
-          if ("error" in result) {
-            toast.add({
-              title: "Could not load older tasks",
-              description: result.error,
-              type: "error",
-            })
-            return
+          const query = new URLSearchParams({
+            limit: platform ? limit : String(batchSize),
+          })
+          if (!platform) query.set("offset", String(offset))
+          if (cursor) query.set("cursor", cursor)
+          if (platform && userFilter) query.set("user", userFilter)
+          if (namespace && namespace !== "*") {
+            query.set("namespace", namespace)
           }
-          const batch = result.tasks ?? []
+          if (appliedSearch) query.set("q", appliedSearch)
+          if (statusFilter !== "all") query.set("status", statusFilter)
+          const data = await loadClientJson<{
+            tasks?: TaskRow[]
+            nextCursor?: string
+          }>(`${platform ? "admin/tasks" : "tasks"}?${query}`)
+          const batch = data.tasks ?? []
+          cursor = data.nextCursor ?? ""
           offset += batch.length
-          more = batch.length === batchSize
+          more = platform ? Boolean(cursor) : batch.length === batchSize
           const before = rows.size
           for (const task of batch) {
             if (rows.has(task.id)) continue
-            rows.set(task.id, task as TaskRow)
+            rows.set(task.id, task)
             if (!activeStatuses.has(task.status.toLowerCase())) count++
           }
           if (rows.size === before) more = false
         }
         setTasks([...rows.values()])
+        setNextCursor(cursor)
         setHasMore(more)
         nextIndex = Math.min(index, Math.max(0, Math.ceil(count / size) - 1))
+      } catch (cause: unknown) {
+        toast.add({
+          title: "Could not load older tasks",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+        return
       } finally {
         setPaging(false)
       }
@@ -1089,7 +1271,20 @@ export function TasksConsole({
                     title: "Task cancellation requested",
                     type: "success",
                   })
-                  router.refresh()
+                  if (clientLoad) {
+                    setTasks(undefined)
+                    void refresh().catch((cause: unknown) => {
+                      setTasks(null)
+                      toast.add({
+                        title: "Could not load tasks",
+                        description:
+                          cause instanceof Error ? cause.message : undefined,
+                        type: "error",
+                      })
+                    })
+                  } else {
+                    router.refresh()
+                  }
                 } finally {
                   setCancelBusy(false)
                   setTarget(null)
@@ -1118,7 +1313,7 @@ export function TasksConsole({
           </Button>
         </header>
       )}
-      {(hasActiveFilter || tasks.length > 0) && (
+      {(hasActiveFilter || loadedTasks.length > 0) && (
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <InputGroup className="w-full sm:max-w-xs">
             <InputGroupAddon>
@@ -1129,14 +1324,26 @@ export function TasksConsole({
               aria-label="Search tasks"
               placeholder="Search tasks"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value
+                setSearch(next)
+                if (!next.trim() && appliedSearch) {
+                  setTasks(undefined)
+                  setCursors([""])
+                  setAppliedSearch("")
+                }
+              }}
             />
           </InputGroup>
           <Select
             items={statusItems}
             value={statusFilter}
             onValueChange={(next) => {
-              if (next) setStatusFilter(next)
+              if (next && next !== statusFilter) {
+                if (clientLoad) setTasks(undefined)
+                setStatusFilter(next)
+                setPagination((current) => ({ ...current, pageIndex: 0 }))
+              }
             }}
           >
             <SelectTrigger
@@ -1161,8 +1368,14 @@ export function TasksConsole({
               variant="ghost"
               size="sm"
               onClick={() => {
+                const willRefetch = Boolean(
+                  appliedSearch || statusFilter !== "all"
+                )
                 setSearch("")
+                setAppliedSearch("")
                 setStatusFilter("all")
+                if (clientLoad && willRefetch) setTasks(undefined)
+                setPagination((current) => ({ ...current, pageIndex: 0 }))
               }}
             >
               Clear
@@ -1177,13 +1390,30 @@ export function TasksConsole({
       )}
 
       <section className="min-w-0">
-        {initialLoadFailed ? (
+        {tasks === undefined ? (
+          <TableSkeleton label="Loading tasks" />
+        ) : tasks === null || initialLoadFailed ? (
           <LoadError
             title="Could not load tasks"
             message="Check your connection or retry."
-            onRetry={() => router.refresh()}
+            onRetry={() => {
+              if (clientLoad) {
+                setTasks(undefined)
+                void refresh().catch((cause: unknown) => {
+                  setTasks(null)
+                  toast.add({
+                    title: "Could not load tasks",
+                    description:
+                      cause instanceof Error ? cause.message : undefined,
+                    type: "error",
+                  })
+                })
+              } else {
+                router.refresh()
+              }
+            }}
           />
-        ) : tasks.length ? (
+        ) : loadedTasks.length ? (
           <div className="grid min-w-0 gap-8">
             {activeTasks.length > 0 && (
               <section

@@ -9,13 +9,12 @@ import {
   ArrowLeftIcon,
   CaretRightIcon,
   DownloadSimpleIcon,
-  FileIcon,
-  FolderIcon,
   MagnifyingGlassIcon,
   UploadSimpleIcon,
 } from "@phosphor-icons/react"
 import { Badge } from "@/components/ui/badge"
 import { CopyButton } from "@/components/copy-button"
+import { FileIcon, FolderIcon } from "@/lib/file-icons"
 import { MarkdownContent } from "@/components/markdown-content"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -428,11 +427,7 @@ export function SandboxFiles({
                   )}
                 >
                   <span className="w-4 shrink-0" aria-hidden="true" />
-                  <FileIcon
-                    data-icon="inline-start"
-                    aria-hidden="true"
-                    className="text-muted-foreground"
-                  />
+                  <FileIcon name={entry.name} />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                   {isUnavailable ? (
                     <Badge variant="outline">Link</Badge>
@@ -483,11 +478,7 @@ export function SandboxFiles({
                     aria-hidden="true"
                     className={`shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`}
                   />
-                  <FolderIcon
-                    data-icon="inline-start"
-                    aria-hidden="true"
-                    className="text-muted-foreground"
-                  />
+                  <FolderIcon name={entry.name} open={isExpanded} />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                   {dropTarget === entry.path && (
                     <span className="text-[10px] text-primary">Drop here</span>
@@ -771,7 +762,10 @@ export function SandboxFiles({
                                 key={segPath}
                                 onClick={() => openDirectory(segPath)}
                               >
-                                <FolderIcon className="size-3.5" />
+                                <FolderIcon
+                                  name={segment}
+                                  className="size-3.5"
+                                />
                                 <span className="font-mono text-xs">
                                   {segment}
                                 </span>
@@ -1041,6 +1035,7 @@ export function SandboxFiles({
                   <MarkdownContent
                     content={preview.content ?? ""}
                     className="mx-0 max-w-none text-sm"
+                    allowSafeHtml
                     onOpenRelativeLink={(href) => {
                       const target = selected
                         ? resolveWorkspacePath(selected.path, href)

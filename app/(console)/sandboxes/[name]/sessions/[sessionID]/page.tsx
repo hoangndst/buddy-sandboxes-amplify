@@ -4,7 +4,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/ssr"
 
 import { BrowserTerminal } from "@/components/browser-terminal"
 import { StatusBadge } from "@/components/status-badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { failConsoleLoad } from "@/components/load-error"
 import { Button } from "@/components/ui/button"
 import { buddyParsed, load } from "@/lib/buddy"
 import { resourceId, sandboxName } from "@/lib/names"
@@ -30,22 +30,8 @@ export default async function SandboxSessionPage({
       )
     ),
   ])
-  if ("error" in sandboxResult) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{sandboxResult.error}</AlertDescription>
-      </Alert>
-    )
-  }
-  if ("error" in sessionResult) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{sessionResult.error}</AlertDescription>
-      </Alert>
-    )
-  }
+  if ("error" in sandboxResult) failConsoleLoad(sandboxResult)
+  if ("error" in sessionResult) failConsoleLoad(sessionResult)
   const sandbox = sandboxResult.data
   const session = sessionResult.data
   const running = sandbox.phase?.toLowerCase() === "running"

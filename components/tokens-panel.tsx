@@ -22,6 +22,10 @@ import {
 import { formatRelativeTime } from "@/lib/relative-time"
 
 import { revokeToken } from "@/app/actions/resources"
+import { LoadError } from "@/components/load-error"
+import { TableSkeleton } from "@/components/loading-content"
+import { loadClientJson } from "@/lib/client-load"
+import { tokenListSchema } from "@/lib/schemas"
 import { GitHubMark } from "@/components/github-mark"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -74,32 +78,43 @@ const githubErrors: Record<string, string> = {
 
 const pageSize = 10
 
+function parseTokens(raw: unknown): TokenItem[] {
+  const parsed = tokenListSchema.safeParse(raw)
+  if (parsed.success) return parsed.data
+  return []
+}
+
 export function TokensConsole({
-  tokens,
+  tokens: seededTokens,
   externalIdentities,
   githubLinked,
   githubError,
 }: {
-  tokens: TokenItem[]
+  tokens?: TokenItem[]
   externalIdentities: LinkedAccount[] | null
   githubLinked?: string
   githubError?: string
 }) {
   const router = useRouter()
+  const clientLoad = seededTokens === undefined
+  const [tokens, setTokens] = useState<TokenItem[] | null | undefined>(
+    seededTokens
+  )
   const [target, setTarget] = useState<TokenItem | null>(null)
   const [revokeOthersOpen, setRevokeOthersOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(0)
   const [busy, setBusy] = useState("")
   const term = search.trim().toLowerCase()
+  const loadedTokens = useMemo(() => tokens ?? [], [tokens])
   const sortedTokens = useMemo(() => {
-    return [...tokens].sort((a, b) => {
+    return [...loadedTokens].sort((a, b) => {
       if (Boolean(a.current) !== Boolean(b.current)) return a.current ? -1 : 1
       const aTime = Date.parse(a.lastUsedAt || a.createdAt) || 0
       const bTime = Date.parse(b.lastUsedAt || b.createdAt) || 0
       return bTime - aTime
     })
-  }, [tokens])
+  }, [loadedTokens])
   const filteredTokens = useMemo(() => {
     if (!term) return sortedTokens
     return sortedTokens.filter((token) =>
@@ -112,12 +127,38 @@ export function TokensConsole({
   }, [sortedTokens, term])
   const revocableOthers = useMemo(
     () =>
-      tokens.filter(
+      loadedTokens.filter(
         (token) =>
           !token.current && (token.kind === "session" || token.kind === "cli")
       ),
-    [tokens]
+    [loadedTokens]
   )
+
+  const refreshTokens = async () => {
+    const data = await loadClientJson<unknown>("auth/tokens")
+    setTokens(parseTokens(data))
+  }
+
+  useEffect(() => {
+    if (!clientLoad) return
+    let current = true
+    loadClientJson<unknown>("auth/tokens")
+      .then((data) => {
+        if (current) setTokens(parseTokens(data))
+      })
+      .catch((cause: unknown) => {
+        if (!current) return
+        setTokens(null)
+        toast.add({
+          title: "Could not load API tokens",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      current = false
+    }
+  }, [clientLoad])
   const pageCount = Math.max(1, Math.ceil(filteredTokens.length / pageSize))
   const safePage = Math.min(page, pageCount - 1)
   const visibleTokens = filteredTokens.slice(
@@ -195,7 +236,10 @@ export function TokensConsole({
         title: token.current ? "Signed out" : "Token revoked",
         type: "success",
       })
-      if (!token.current) router.refresh()
+      if (!token.current) {
+        if (clientLoad) await refreshTokens()
+        else router.refresh()
+      }
     })
   }
 
@@ -225,7 +269,8 @@ export function TokensConsole({
       }
       setBusy("")
       setPage(0)
-      router.refresh()
+      if (clientLoad) await refreshTokens()
+      else router.refresh()
     })
   }
 
@@ -398,7 +443,7 @@ export function TokensConsole({
           <h2 id="tokens-table-title" className="text-sm font-medium">
             Active sessions and tokens
             <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
-              {tokens.length}
+              {loadedTokens.length}
             </span>
           </h2>
           {revocableOthers.length > 0 ? (
@@ -417,7 +462,7 @@ export function TokensConsole({
             </Button>
           ) : null}
         </header>
-        {tokens.length > 0 ? (
+        {loadedTokens.length > 0 ? (
           <InputGroup className="w-full sm:max-w-xs">
             <InputGroupAddon>
               <MagnifyingGlassIcon aria-hidden="true" />
@@ -434,7 +479,26 @@ export function TokensConsole({
             />
           </InputGroup>
         ) : null}
-        {visibleTokens.length ? (
+        {tokens === undefined ? (
+          <TableSkeleton label="Loading tokens" />
+        ) : tokens === null ? (
+          <LoadError
+            title="Could not load tokens and sessions"
+            message="Check your connection or retry."
+            onRetry={() => {
+              setTokens(undefined)
+              void refreshTokens().catch((cause: unknown) => {
+                setTokens(null)
+                toast.add({
+                  title: "Could not load API tokens",
+                  description:
+                    cause instanceof Error ? cause.message : undefined,
+                  type: "error",
+                })
+              })
+            }}
+          />
+        ) : visibleTokens.length ? (
           <>
             <div className="flex flex-col gap-3 md:hidden">
               {visibleTokens.map((token) => {

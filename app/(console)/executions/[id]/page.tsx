@@ -6,7 +6,7 @@ import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { ExecutionDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { ExecutionActivity } from "@/components/execution-activity"
-import { loadError } from "@/components/load-error"
+import { failConsoleLoad } from "@/components/load-error"
 import { LocalTime } from "@/components/local-time"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
@@ -45,12 +45,7 @@ export default async function ExecutionPage({
   const result = await load(() =>
     buddyParsed(`executions/${encoded}`, executionSchema)
   )
-  if ("error" in result) {
-    return loadError(result, {
-      retryHref: `/executions/${encoded}`,
-      retryLabel: "Retry loading execution",
-    })
-  }
+  if ("error" in result) failConsoleLoad(result)
   const execution = result.data
   if (!execution.id) notFound()
 

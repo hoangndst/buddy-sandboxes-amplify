@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FileIcon } from "@phosphor-icons/react"
+import { FileIcon } from "@/lib/file-icons"
 
 import { buddyClient } from "@/lib/buddy-client"
 import { cn } from "cn"
@@ -113,14 +113,14 @@ export function WorkspaceImage({
           className
         )}
       >
-        <FileIcon className="size-3.5" />
+        <FileIcon name={path} className="size-3.5" />
         <span>{label}</span>
       </button>
     )
   }
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <FileIcon className="size-3.5" />
+      <FileIcon name={path} className="size-3.5" />
       <span>{failed ? label : `Loading ${label}…`}</span>
     </span>
   )

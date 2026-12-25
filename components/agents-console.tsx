@@ -2,7 +2,14 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useMemo, useState, useTransition } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
 import type { z } from "zod"
 import {
   DotsThreeIcon,
@@ -12,7 +19,10 @@ import {
   SquaresFour,
 } from "@phosphor-icons/react"
 
+import { loadAgentImageUrls } from "@/app/actions/profile-images"
 import { deleteAgent } from "@/app/actions/resources"
+import { TableSkeleton } from "@/components/loading-content"
+import { loadClientJson } from "@/lib/client-load"
 import { ExportAgent } from "@/components/export-agent"
 import { CredentialName } from "@/components/credential-name"
 import { LoadError } from "@/components/load-error"
@@ -98,17 +108,18 @@ function AgentAvatar({
 }
 
 export function AgentsConsole({
-  agents,
+  agents: seededAgents,
   canManage = false,
   canManageNamespace = false,
   namespace = "",
   platform = false,
-  loadFailed = false,
-  imageUrls = {},
-  total = null,
+  loadFailed: seededLoadFailed = false,
+  imageUrls: seededImageUrls = {},
+  total: seededTotal = null,
   pageLimit = 25,
+  userFilter = "",
 }: {
-  agents: AgentRow[]
+  agents?: AgentRow[]
   canManage?: boolean
   canManageNamespace?: boolean
   namespace?: string
@@ -117,22 +128,118 @@ export function AgentsConsole({
   imageUrls?: Record<string, string>
   total?: number | null
   pageLimit?: number
+  userFilter?: string
 }) {
   const router = useRouter()
   const [busy, startTransition] = useTransition()
   const [deleteTarget, setDeleteTarget] = useState<AgentRow | null>(null)
   const [exportTarget, setExportTarget] = useState<AgentRow | null>(null)
   const [search, setSearch] = useState("")
+  const [appliedSearch, setAppliedSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [view, setView] = useState<"table" | "cards">("table")
   const [page, setPage] = useState(0)
+  const [agents, setAgents] = useState<AgentRow[] | null | undefined>(
+    seededAgents
+  )
+  const [loadFailed, setLoadFailed] = useState(seededLoadFailed)
+  const [imageUrls, setImageUrls] = useState(seededImageUrls)
+  const [total, setTotal] = useState<number | null>(seededTotal)
+  const [cursors, setCursors] = useState([""])
+  const [nextCursor, setNextCursor] = useState("")
+  const requestGenRef = useRef(0)
+  const cursor = cursors.at(-1) ?? ""
+  const clientLoad = seededAgents === undefined
 
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const gen = ++requestGenRef.current
+      const query = new URLSearchParams()
+      if (platform) query.set("limit", String(pageLimit))
+      if (platform && namespace && namespace !== "*") {
+        query.set("namespace", namespace)
+      }
+      if (platform && userFilter) query.set("user", userFilter)
+      if (cursor) query.set("cursor", cursor)
+      if (appliedSearch) query.set("q", appliedSearch)
+      if (statusFilter !== "all") query.set("status", statusFilter)
+      if (platform && !cursor) query.set("includeTotal", "true")
+      const qs = query.toString()
+      const path = `${platform ? "admin/agents" : "agents"}${qs ? `?${qs}` : ""}`
+      const data = await loadClientJson<{
+        agents?: AgentRow[]
+        items?: AgentRow[]
+        nextCursor?: string
+        total?: number
+      }>(path, { signal })
+      if (signal?.aborted || requestGenRef.current !== gen) return
+      const rows = data.agents ?? data.items ?? []
+      setAgents(rows)
+      setLoadFailed(false)
+      setNextCursor(data.nextCursor ?? "")
+      if (typeof data.total === "number") setTotal(data.total)
+      else if (!cursor) setTotal(null)
+      setImageUrls(await loadAgentImageUrls(rows))
+    },
+    [
+      appliedSearch,
+      cursor,
+      namespace,
+      pageLimit,
+      platform,
+      statusFilter,
+      userFilter,
+    ]
+  )
+
+  useEffect(() => {
+    if (!clientLoad) return
+    const trimmed = search.trim()
+    if (!trimmed) return
+    const timer = setTimeout(() => {
+      setAppliedSearch((current) => {
+        if (current !== trimmed) {
+          setCursors([""])
+          setAgents(undefined)
+        }
+        return trimmed
+      })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [clientLoad, search])
+
+  useEffect(() => {
+    if (!clientLoad) return
+    const controller = new AbortController()
+    Promise.resolve()
+      .then(() => refresh(controller.signal))
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        setAgents(null)
+        setLoadFailed(true)
+        toast.add({
+          title: "Could not load agents",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      requestGenRef.current += 1
+      controller.abort()
+    }
+  }, [clientLoad, refresh])
+
+  const loadedAgents = useMemo(() => agents ?? [], [agents])
   const filtered = useMemo(() => {
     const scoped = platform
-      ? agents.filter(
-          (agent) => !namespace || agent.ownerNamespace === namespace
+      ? loadedAgents.filter(
+          (agent) =>
+            !namespace ||
+            namespace === "*" ||
+            agent.ownerNamespace === namespace
         )
-      : agents.filter((agent) => inWorkspace(agent, namespace))
+      : loadedAgents.filter((agent) => inWorkspace(agent, namespace))
+    if (clientLoad) return scoped
     const term = search.trim().toLowerCase()
     return scoped.filter((agent) => {
       if (statusFilter === "enabled" && agent.enabled === false) return false
@@ -144,15 +251,29 @@ export function AgentsConsole({
         .toLowerCase()
         .includes(term)
     })
-  }, [agents, namespace, platform, search, statusFilter])
+  }, [
+    appliedSearch,
+    clientLoad,
+    loadedAgents,
+    namespace,
+    platform,
+    search,
+    statusFilter,
+  ])
 
-  const hasActiveFilter = Boolean(search.trim() || statusFilter !== "all")
+  const hasActiveFilter = Boolean(
+    appliedSearch || search.trim() || statusFilter !== "all"
+  )
   const pageSize = Math.min(99, Math.max(1, pageLimit))
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount - 1)
-  const visible = platform
-    ? filtered.slice(currentPage * pageSize, currentPage * pageSize + pageSize)
-    : filtered
+  const visible =
+    platform && !clientLoad
+      ? filtered.slice(
+          currentPage * pageSize,
+          currentPage * pageSize + pageSize
+        )
+      : filtered
   const canCreateAgent = !platform && (canManage || canManageNamespace)
   const canManageAgent = (agent: AgentRow) =>
     !platform &&
@@ -175,7 +296,20 @@ export function AgentsConsole({
         return
       }
       setDeleteTarget(null)
-      router.refresh()
+      if (clientLoad) {
+        setAgents(undefined)
+        void refresh().catch((cause: unknown) => {
+          setAgents(null)
+          setLoadFailed(true)
+          toast.add({
+            title: "Could not load agents",
+            description: cause instanceof Error ? cause.message : undefined,
+            type: "error",
+          })
+        })
+      } else {
+        router.refresh()
+      }
       toast.add({ title: "Agent removed or disabled", type: "success" })
     })
   }
@@ -268,15 +402,34 @@ export function AgentsConsole({
           }}
         />
       ) : null}
-      {loadFailed ? (
+      {agents === undefined ? (
+        <TableSkeleton label="Loading agents" />
+      ) : loadFailed || agents === null ? (
         <LoadError
           title="Could not load agents"
           message="Check your connection or retry."
-          onRetry={() => router.refresh()}
+          onRetry={() => {
+            setLoadFailed(false)
+            setAgents(undefined)
+            if (clientLoad) {
+              void refresh().catch((cause: unknown) => {
+                setAgents(null)
+                setLoadFailed(true)
+                toast.add({
+                  title: "Could not load agents",
+                  description:
+                    cause instanceof Error ? cause.message : undefined,
+                  type: "error",
+                })
+              })
+            } else {
+              router.refresh()
+            }
+          }}
         />
       ) : (
         <>
-          {(hasActiveFilter || agents.length > 0) && (
+          {(hasActiveFilter || loadedAgents.length > 0) && (
             <div className="flex flex-wrap items-center gap-2">
               <InputGroup className="w-full sm:max-w-xs">
                 <InputGroupAddon>
@@ -287,7 +440,15 @@ export function AgentsConsole({
                   aria-label="Search agents"
                   placeholder="Search agents"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setSearch(next)
+                    if (!next.trim() && appliedSearch) {
+                      setCursors([""])
+                      setAgents(undefined)
+                      setAppliedSearch("")
+                    }
+                  }}
                 />
               </InputGroup>
               <Select
@@ -298,7 +459,13 @@ export function AgentsConsole({
                 }}
                 value={statusFilter}
                 onValueChange={(next) => {
-                  if (next) setStatusFilter(next)
+                  if (next && next !== statusFilter) {
+                    if (clientLoad) {
+                      setCursors([""])
+                      setAgents(undefined)
+                    }
+                    setStatusFilter(next)
+                  }
                 }}
               >
                 <SelectTrigger
@@ -321,8 +488,14 @@ export function AgentsConsole({
                   variant="ghost"
                   size="sm"
                   onClick={() => {
+                    const willRefetch = Boolean(
+                      appliedSearch || statusFilter !== "all" || cursor
+                    )
                     setSearch("")
+                    setAppliedSearch("")
                     setStatusFilter("all")
+                    setCursors([""])
+                    if (clientLoad && willRefetch) setAgents(undefined)
                   }}
                 >
                   Clear
@@ -576,7 +749,35 @@ export function AgentsConsole({
               </EmptyHeader>
             </Empty>
           )}
-          {platform && pageCount > 1 ? (
+          {platform && clientLoad && (nextCursor || cursors.length > 1) ? (
+            <div className="flex items-center justify-end gap-2">
+              <span className="text-sm text-muted-foreground">
+                Page {cursors.length}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={cursors.length === 1}
+                onClick={() => {
+                  setAgents(undefined)
+                  setCursors((current) => current.slice(0, -1))
+                }}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!nextCursor}
+                onClick={() => {
+                  setAgents(undefined)
+                  setCursors((current) => [...current, nextCursor])
+                }}
+              >
+                Next
+              </Button>
+            </div>
+          ) : platform && pageCount > 1 ? (
             <div className="flex items-center justify-end gap-2">
               <span className="text-sm text-muted-foreground">
                 Page {currentPage + 1}

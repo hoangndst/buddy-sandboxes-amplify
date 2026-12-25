@@ -1,5 +1,7 @@
 import type { ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
+import rehypeRaw from "rehype-raw"
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize"
 import remarkGfm from "remark-gfm"
 import { createMathPlugin } from "@streamdown/math"
 import { cn } from "cn"
@@ -8,16 +10,30 @@ import "katex/dist/katex.min.css"
 
 const mathPlugin = createMathPlugin({ singleDollarTextMath: true })
 
+const safeHtmlSchema = {
+  ...defaultSchema,
+  tagNames: Array.from(
+    new Set([...(defaultSchema.tagNames ?? []), "details", "summary"])
+  ),
+  attributes: {
+    ...defaultSchema.attributes,
+    "*": [...(defaultSchema.attributes?.["*"] ?? []), "align"],
+    img: [...(defaultSchema.attributes?.img ?? []), "width", "height", "align"],
+  },
+}
+
 export function MarkdownContent({
   content,
   className,
   allowImages = true,
+  allowSafeHtml = false,
   onOpenRelativeLink,
   renderRelativeImage,
 }: {
   content: string
   className?: string
   allowImages?: boolean
+  allowSafeHtml?: boolean
   onOpenRelativeLink?: (href: string) => void
   renderRelativeImage?: (
     src: string,
@@ -38,7 +54,15 @@ export function MarkdownContent({
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm, mathPlugin.remarkPlugin]}
-        rehypePlugins={[mathPlugin.rehypePlugin]}
+        rehypePlugins={
+          allowSafeHtml
+            ? [
+                rehypeRaw,
+                [rehypeSanitize, safeHtmlSchema],
+                mathPlugin.rehypePlugin,
+              ]
+            : [mathPlugin.rehypePlugin]
+        }
         components={{
           ...(!allowImages &&
             !renderRelativeImage && {

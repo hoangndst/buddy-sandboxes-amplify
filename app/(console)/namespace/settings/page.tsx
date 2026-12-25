@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
 
 import { NamespaceSettings } from "@/components/namespace-settings"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { failConsoleLoad } from "@/components/load-error"
 import { Separator } from "@/components/ui/separator"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
@@ -12,21 +12,7 @@ export const metadata = { title: "Namespace settings" }
 
 export default async function NamespaceSettingsPage() {
   const caller = await load(() => buddyParsed("auth/whoami", callerSchema))
-  if ("error" in caller) {
-    return (
-      <div className="mx-auto w-full max-w-3xl">
-        <header className="mb-6">
-          <h1 className="text-3xl font-medium tracking-tight">
-            Namespace settings
-          </h1>
-        </header>
-        <Alert variant="destructive">
-          <AlertTitle>Request failed</AlertTitle>
-          <AlertDescription>{caller.error}</AlertDescription>
-        </Alert>
-      </div>
-    )
-  }
+  if ("error" in caller) failConsoleLoad(caller)
   const namespaceName = sandboxName.safeParse(
     caller.data.activeNamespace || caller.data.namespace
   )

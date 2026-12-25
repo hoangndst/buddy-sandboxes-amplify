@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { TaskDetailBreadcrumb } from "@/components/detail-breadcrumb"
-import { loadError } from "@/components/load-error"
+import { failConsoleLoad } from "@/components/load-error"
 import { LocalTime } from "@/components/local-time"
 import { MarkdownContent } from "@/components/markdown-content"
 import { StatusBadge } from "@/components/status-badge"
@@ -64,12 +64,7 @@ export default async function TaskPage({
     load(() => buddyParsed(`tasks/${encoded}`, taskSchema)),
     load(() => buddyParsed(`tasks/${encoded}/executions`, executionListSchema)),
   ])
-  if ("error" in result) {
-    return loadError(result, {
-      retryHref: `/tasks/${encoded}`,
-      retryLabel: "Retry loading task",
-    })
-  }
+  if ("error" in result) failConsoleLoad(result)
   const task = result.data
   const rows = "error" in executions ? [] : (executions.data.executions ?? [])
   const latest = [...rows]

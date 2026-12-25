@@ -11,6 +11,8 @@ import {
   updateAgent,
 } from "@/app/actions/resources"
 import { CredentialSelect } from "@/components/credential-select"
+import { ControlSkeleton } from "@/components/loading-content"
+import { loadClientJson } from "@/lib/client-load"
 import { HarnessIcon } from "@/components/harness-icon"
 import { MarkdownField } from "@/components/markdown-field"
 import { resolveApiModeCompatibility } from "@/lib/api-mode-compat"
@@ -82,8 +84,8 @@ type AgentFormProps = {
   agent?: AgentFormAgent
   initialValues?: Partial<AgentFormInitialValues>
   marketplaceInstall?: boolean
-  harnesses: AgentFormHarness[]
-  credentials: ProviderCredential[]
+  harnesses?: AgentFormHarness[]
+  credentials?: ProviderCredential[]
   canManage?: boolean
   namespace?: string
   namespaceRole?: string
@@ -103,8 +105,8 @@ function SectionLegend({ step, title }: { step: number; title: string }) {
 
 function MarketplaceAgentForm({
   initialValues,
-  harnesses,
-  credentials,
+  harnesses = [],
+  credentials = [],
   canManage = false,
   namespace = "",
 }: AgentFormProps) {
@@ -405,13 +407,23 @@ export function AgentForm(props: AgentFormProps) {
 
 function ConsoleAgentForm({
   agent,
-  harnesses,
-  credentials,
+  harnesses: seededHarnesses,
+  credentials: seededCredentials,
   canManage = false,
   namespace = "",
 }: AgentFormProps) {
   const action = agent ? updateAgent : createAgent
   const [state, formAction, pending] = useActionState(action, null)
+  const [harnesses, setHarnesses] = useState<AgentFormHarness[] | undefined>(
+    seededHarnesses
+  )
+  const [credentials, setCredentials] = useState<
+    ProviderCredential[] | undefined
+  >(seededCredentials)
+  const [harnessId, setHarnessId] = useState(
+    agent?.harnessId ?? seededHarnesses?.[0]?.id ?? (canManage ? "" : "codex")
+  )
+  const [credentialId, setCredentialId] = useState(agent?.credentialId ?? "")
   useEffect(() => {
     if (!state?.error) return
     toast.add({
@@ -420,10 +432,60 @@ function ConsoleAgentForm({
       type: "error",
     })
   }, [state])
-  const [harnessId, setHarnessId] = useState(
-    agent?.harnessId ?? harnesses[0]?.id ?? (canManage ? "" : "codex")
-  )
-  const [credentialId, setCredentialId] = useState(agent?.credentialId ?? "")
+  useEffect(() => {
+    if (seededHarnesses) return
+    const controller = new AbortController()
+    const query = namespace ? `?namespace=${encodeURIComponent(namespace)}` : ""
+    loadClientJson<{ items?: AgentFormHarness[] }>(`harnesses${query}`, {
+      signal: controller.signal,
+    })
+      .then(({ items = [] }) => {
+        if (controller.signal.aborted) return
+        const next = [...items]
+        if (
+          agent?.harnessId &&
+          !next.some((item) => item.id === agent.harnessId)
+        ) {
+          next.push({
+            id: agent.harnessId,
+            name: harnessNames[agent.harnessId] || agent.harnessId,
+            builtin: false,
+          })
+        }
+        setHarnesses(next)
+        setHarnessId((current) => current || next[0]?.id || "")
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        setHarnesses([])
+        toast.add({
+          title: "Could not load runtimes",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => controller.abort()
+  }, [agent?.harnessId, namespace, seededHarnesses])
+  useEffect(() => {
+    if (seededCredentials) return
+    let current = true
+    loadClientJson<{ items?: ProviderCredential[] }>("credentials")
+      .then((data) => {
+        if (current) setCredentials(data.items ?? [])
+      })
+      .catch((cause: unknown) => {
+        if (!current) return
+        setCredentials([])
+        toast.add({
+          title: "Could not load provider credentials",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      current = false
+    }
+  }, [seededCredentials])
   const [ownerKind, setOwnerKind] = useState(
     agent?.ownerKind ?? (namespace ? "namespace" : "platform")
   )
@@ -434,12 +496,14 @@ function ConsoleAgentForm({
   const [name, setName] = useState(agent?.name ?? "")
   const [modelName, setModelName] = useState(agent?.modelName ?? "")
 
-  const choices = harnesses.map(
+  const loadedHarnesses = harnesses ?? []
+  const loadedCredentials = credentials ?? []
+  const choices = loadedHarnesses.map(
     (item) => [item.id, item.name || harnessNames[item.id] || item.id] as const
   )
-  const credentialService = resolveHarnessProvider(harnessId, harnesses)
-  const selectedHarness = harnesses.find((item) => item.id === harnessId)
-  const selectedCredential = credentials.find(
+  const credentialService = resolveHarnessProvider(harnessId, loadedHarnesses)
+  const selectedHarness = loadedHarnesses.find((item) => item.id === harnessId)
+  const selectedCredential = loadedCredentials.find(
     (item) => item.id === credentialId
   )
   const apiModeCompat = useMemo(
@@ -456,7 +520,7 @@ function ConsoleAgentForm({
         : null,
     [selectedCredential, selectedHarness]
   )
-  const compatibleCredentials = credentials.filter(
+  const compatibleCredentials = loadedCredentials.filter(
     (item) =>
       ownerKind !== "platform" &&
       ["openai", "anthropic"].includes(item.service) &&
@@ -477,7 +541,7 @@ function ConsoleAgentForm({
       "Credential",
       ownerKind === "platform"
         ? "None"
-        : credentials.find((item) => item.id === credentialId)?.name ||
+        : loadedCredentials.find((item) => item.id === credentialId)?.name ||
           "Chosen per task",
     ],
     ["Access", ownerKind === "platform" ? "Platform" : "Namespace"],
@@ -558,43 +622,47 @@ function ConsoleAgentForm({
 
         <FieldSet className="min-w-0">
           <SectionLegend step={2} title="Runtime" />
-          <ToggleGroup
-            aria-label="Runtime"
-            value={harnessId ? [harnessId] : []}
-            onValueChange={(values) => {
-              const next = values[0]
-              if (!next) return
-              setHarnessId(next)
-              setCredentialId("")
-            }}
-            orientation="horizontal"
-            variant="outline"
-            spacing={2}
-            className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3"
-          >
-            {choices.map(([id, label]) => {
-              const harness = harnesses.find((item) => item.id === id)
-              return (
-                <ToggleGroupItem
-                  key={id}
-                  value={id}
-                  className="h-14 justify-start gap-3 px-3"
-                >
-                  <HarnessIcon id={id} />
-                  <span className="flex min-w-0 flex-col items-start">
-                    <span className="truncate">{label}</span>
-                    <span className="truncate text-muted-foreground">
-                      {harness
-                        ? harness.builtin
-                          ? "Built-in"
-                          : "Custom"
-                        : "Unavailable"}
+          {harnesses === undefined ? (
+            <ControlSkeleton label="Loading runtimes" />
+          ) : (
+            <ToggleGroup
+              aria-label="Runtime"
+              value={harnessId ? [harnessId] : []}
+              onValueChange={(values) => {
+                const next = values[0]
+                if (!next) return
+                setHarnessId(next)
+                setCredentialId("")
+              }}
+              orientation="horizontal"
+              variant="outline"
+              spacing={2}
+              className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3"
+            >
+              {choices.map(([id, label]) => {
+                const harness = loadedHarnesses.find((item) => item.id === id)
+                return (
+                  <ToggleGroupItem
+                    key={id}
+                    value={id}
+                    className="h-14 justify-start gap-3 px-3"
+                  >
+                    <HarnessIcon id={id} />
+                    <span className="flex min-w-0 flex-col items-start">
+                      <span className="truncate">{label}</span>
+                      <span className="truncate text-muted-foreground">
+                        {harness
+                          ? harness.builtin
+                            ? "Built-in"
+                            : "Custom"
+                          : "Unavailable"}
+                      </span>
                     </span>
-                  </span>
-                </ToggleGroupItem>
-              )
-            })}
-          </ToggleGroup>
+                  </ToggleGroupItem>
+                )
+              })}
+            </ToggleGroup>
+          )}
           <Field>
             <FieldLabel htmlFor="agent-model">Model name (optional)</FieldLabel>
             <Input
@@ -648,15 +716,19 @@ function ConsoleAgentForm({
               <FieldLabel htmlFor="agent-credential">
                 Provider credential (optional)
               </FieldLabel>
-              <CredentialSelect
-                id="agent-credential"
-                value={credentialId}
-                onChange={setCredentialId}
-                credentials={compatibleCredentials}
-                defaultLabel="No credential assigned"
-                binding={agent}
-                className="w-full sm:max-w-sm"
-              />
+              {credentials === undefined ? (
+                <ControlSkeleton label="Loading credentials" />
+              ) : (
+                <CredentialSelect
+                  id="agent-credential"
+                  value={credentialId}
+                  onChange={setCredentialId}
+                  credentials={compatibleCredentials}
+                  defaultLabel="No credential assigned"
+                  binding={agent}
+                  className="w-full sm:max-w-sm"
+                />
+              )}
               <FieldDescription>
                 If blank, pick one when starting a task.
               </FieldDescription>

@@ -9,14 +9,13 @@ import {
   CopyIcon,
   DotsThreeIcon,
   DownloadSimpleIcon,
-  FileIcon,
-  FolderIcon,
   MagnifyingGlassIcon,
   SidebarSimpleIcon,
   XIcon,
 } from "@phosphor-icons/react"
 
 import { TextSkeleton } from "@/components/loading-content"
+import { FileIcon, FolderIcon } from "@/lib/file-icons"
 import { MarkdownContent } from "@/components/markdown-content"
 import { imageMimeForPath, WorkspaceImage } from "@/components/workspace-image"
 import { resolveWorkspacePath } from "@/lib/workspace-path"
@@ -545,11 +544,7 @@ export function WorkspaceExplorer({
                   className="h-7 w-full min-w-0 justify-start gap-1.5 px-2.5 text-left"
                 >
                   <span className="size-3 shrink-0" aria-hidden="true" />
-                  <FileIcon
-                    data-icon="inline-start"
-                    aria-hidden="true"
-                    className="text-muted-foreground"
-                  />
+                  <FileIcon name={entry.name} />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                   {entry.type === "symlink" ? (
                     <Badge variant="outline" className="shrink-0">
@@ -593,11 +588,7 @@ export function WorkspaceExplorer({
                       isExpanded && "rotate-90"
                     )}
                   />
-                  <FolderIcon
-                    data-icon="inline-start"
-                    aria-hidden="true"
-                    className="text-muted-foreground"
-                  />
+                  <FolderIcon name={entry.name} open={isExpanded} />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
@@ -708,6 +699,7 @@ export function WorkspaceExplorer({
               <MarkdownContent
                 content={preview.content ?? ""}
                 className="mx-0 max-w-none text-sm"
+                allowSafeHtml
                 onOpenRelativeLink={(href) => {
                   const target = selected
                     ? resolveWorkspacePath(selected.path, href)
@@ -933,7 +925,7 @@ export function WorkspaceExplorer({
                               key={segPath}
                               onClick={() => openBreadcrumbDirectory(segPath)}
                             >
-                              <FolderIcon className="size-3.5" />
+                              <FolderIcon name={segment} className="size-3.5" />
                               <span className="font-mono text-xs">
                                 {segment}
                               </span>
@@ -960,7 +952,7 @@ export function WorkspaceExplorer({
                     {isLast ? (
                       <BreadcrumbPage className="inline-flex shrink-0 items-center gap-1.5 font-mono whitespace-nowrap">
                         {isFileSegment ? (
-                          <FileIcon className="size-3.5" />
+                          <FileIcon name={segment} className="size-3.5" />
                         ) : null}
                         <span>{segment}</span>
                       </BreadcrumbPage>

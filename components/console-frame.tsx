@@ -701,6 +701,7 @@ export function ConsoleFrame({
   publicOnly?: boolean
   children: React.ReactNode
 }) {
+  const pathname = usePathname()
   const identity: SidebarIdentity | undefined =
     publicOnly || !user || !namespace
       ? undefined
@@ -717,7 +718,13 @@ export function ConsoleFrame({
         }
   return (
     <BreadcrumbOverrideProvider>
-      <SidebarProvider>
+      <SidebarProvider
+        className={
+          pathname.startsWith("/marketplace")
+            ? "h-svh min-h-0 overflow-hidden"
+            : undefined
+        }
+      >
         <ConsoleSidebar
           identity={identity}
           pending={pending}

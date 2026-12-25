@@ -13,7 +13,7 @@ import {
 } from "@phosphor-icons/react/ssr"
 
 import { CopyButton } from "@/components/copy-button"
-import { loadError } from "@/components/load-error"
+import { failConsoleLoad } from "@/components/load-error"
 import { LocalTime } from "@/components/local-time"
 import { SandboxDetail } from "@/components/sandbox-detail"
 import { SandboxFiles } from "@/components/sandbox-files"
@@ -93,12 +93,7 @@ export default async function SandboxPage({
   const result = await load(() =>
     buddyParsed(`sandboxes/${encoded}`, sandboxSchema)
   )
-  if ("error" in result) {
-    return loadError(result, {
-      retryHref: `/sandboxes/${encoded}`,
-      retryLabel: "Retry loading sandbox",
-    })
-  }
+  if ("error" in result) failConsoleLoad(result)
   const sandbox = result.data
   let diagnostics: {
     events?: Array<{

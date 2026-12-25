@@ -9,7 +9,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
-import { RetryLoadError } from "@/components/load-error-panel"
+import { failConsoleLoad } from "@/components/load-error"
 import { Separator } from "@/components/ui/separator"
 import { loadSkill } from "../skill-load"
 import { SkillForm } from "../skill-form"
@@ -34,13 +34,7 @@ export default async function NewSkillPage({
   )
   if (from) {
     const source = await loadSkill(from)
-    if ("error" in source) {
-      return (
-        <div className="mx-auto w-full max-w-6xl">
-          <RetryLoadError title="Could not load skill" message={source.error} />
-        </div>
-      )
-    }
+    if ("error" in source) failConsoleLoad(source)
     initial = {
       name: `${source.data.name}-copy`,
       description: source.data.description ?? "",

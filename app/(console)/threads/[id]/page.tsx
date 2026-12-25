@@ -5,7 +5,7 @@ import { ThreadDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { ThreadState } from "@/components/thread-state"
 import { ThreadComputePill } from "@/components/thread-compute-pill"
 import { ThreadTranscript } from "@/components/thread-transcript"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { failConsoleLoad } from "@/components/load-error"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -36,14 +36,7 @@ export default async function ThreadPage({
       threadDetailSchema
     )
   )
-  if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
-  }
+  if ("error" in result) failConsoleLoad(result)
   const { thread, turns } = result.data
   let agentImageUrl: string | null = null
   if (thread.agentId) {

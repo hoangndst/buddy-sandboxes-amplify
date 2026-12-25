@@ -4,7 +4,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/ssr"
 
 import { BrowserTerminal } from "@/components/browser-terminal"
 import { StatusBadge } from "@/components/status-badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { failConsoleLoad } from "@/components/load-error"
 import { Button } from "@/components/ui/button"
 import { buddyParsed, load } from "@/lib/buddy"
 import { sandboxName } from "@/lib/names"
@@ -22,14 +22,7 @@ export default async function SandboxTerminalPage({
   const result = await load(() =>
     buddyParsed(`sandboxes/${encodeURIComponent(parsed.data)}`, sandboxSchema)
   )
-  if ("error" in result) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Request failed</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
-  }
+  if ("error" in result) failConsoleLoad(result)
   const sandbox = result.data
   const running = sandbox.phase?.toLowerCase() === "running"
 

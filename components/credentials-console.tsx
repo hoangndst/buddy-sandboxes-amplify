@@ -20,6 +20,8 @@ import {
 } from "@phosphor-icons/react"
 import { CopyButton } from "@/components/copy-button"
 import { LoadError } from "@/components/load-error"
+import { TableSkeleton } from "@/components/loading-content"
+import { loadClientJson } from "@/lib/client-load"
 import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
@@ -299,15 +301,20 @@ type ProviderConnectionResult = {
 }
 
 export function CredentialsConsole({
-  items,
+  items: seededItems,
   canManageNamespace = false,
-  loadFailed = false,
+  loadFailed: seededLoadFailed = false,
 }: {
-  items: Credential[]
+  items?: Credential[]
   canManageNamespace?: boolean
   loadFailed?: boolean
 }) {
   const router = useRouter()
+  const clientLoad = seededItems === undefined
+  const [items, setItems] = useState<Credential[] | null | undefined>(
+    seededItems ?? (seededLoadFailed ? null : clientLoad ? undefined : [])
+  )
+  const [loadFailed, setLoadFailed] = useState(seededLoadFailed)
   const [service, setService] = useState("openai")
   const [name, setName] = useState("")
   const [value, setValue] = useState("")
@@ -347,11 +354,12 @@ export function CredentialsConsole({
   const [kind, setKind] = useState<"provider" | "git">("provider")
   const [search, setSearch] = useState("")
   const [serviceFilter, setServiceFilter] = useState("all")
-  const providerCount = items.filter((item) => !item.repository).length
-  const gitCount = items.filter((item) => item.repository).length
+  const loadedItems = useMemo(() => items ?? [], [items])
+  const providerCount = loadedItems.filter((item) => !item.repository).length
+  const gitCount = loadedItems.filter((item) => item.repository).length
   const filteredItems = useMemo(() => {
     const term = search.trim().toLowerCase()
-    return items.filter((item) => {
+    return loadedItems.filter((item) => {
       if (kind === "git" && !item.repository) return false
       if (kind === "provider" && item.repository) return false
       if (serviceFilter !== "all" && item.service !== serviceFilter)
@@ -370,7 +378,38 @@ export function CredentialsConsole({
         .toLowerCase()
         .includes(term)
     })
-  }, [items, kind, search, serviceFilter])
+  }, [kind, loadedItems, search, serviceFilter])
+
+  const refreshItems = async () => {
+    const data = await loadClientJson<{ items?: Credential[] }>("credentials")
+    setItems(data.items ?? [])
+    setLoadFailed(false)
+  }
+
+  useEffect(() => {
+    if (!clientLoad) return
+    let current = true
+    loadClientJson<{ items?: Credential[] }>("credentials")
+      .then((data) => {
+        if (!current) return
+        setItems(data.items ?? [])
+        setLoadFailed(false)
+      })
+      .catch((cause: unknown) => {
+        if (!current) return
+        setItems(null)
+        setLoadFailed(true)
+        toast.add({
+          title: "Could not load credentials",
+          description: cause instanceof Error ? cause.message : undefined,
+          type: "error",
+        })
+      })
+    return () => {
+      current = false
+    }
+  }, [clientLoad])
+
   useEffect(() => {
     let current = true
     void buddyClient("agents", { cache: "no-store" })
@@ -448,7 +487,8 @@ export function CredentialsConsole({
       })
       if (!response.ok) throw new Error(await buddyClientError(response))
       setProviderTest((await response.json()) as ProviderConnectionResult)
-      router.refresh()
+      if (clientLoad) await refreshItems()
+      else router.refresh()
     } catch (cause) {
       toast.add({
         title: "Connection test failed",
@@ -512,7 +552,8 @@ export function CredentialsConsole({
       setEditing(null)
       setEditValue("")
       setEditErrors({})
-      router.refresh()
+      if (clientLoad) await refreshItems()
+      else router.refresh()
       toast.add({ title: "Provider credential updated", type: "success" })
     } catch (cause) {
       toast.add({
@@ -583,7 +624,8 @@ export function CredentialsConsole({
       setMaxConcurrent("")
       setProviderErrors({})
       setProviderOpen(false)
-      router.refresh()
+      if (clientLoad) await refreshItems()
+      else router.refresh()
       toast.add({ title: "Provider credential saved", type: "success" })
     } catch (cause) {
       toast.add({
@@ -617,7 +659,8 @@ export function CredentialsConsole({
       setRepository("")
       setGitErrors({})
       setGitOpen(false)
-      router.refresh()
+      if (clientLoad) await refreshItems()
+      else router.refresh()
       toast.add({ title: "Git credential saved", type: "success" })
     } catch (cause) {
       toast.add({
@@ -645,7 +688,8 @@ export function CredentialsConsole({
         })
         return
       }
-      router.refresh()
+      if (clientLoad) await refreshItems()
+      else router.refresh()
       toast.add({ title: "Credential removed", type: "success" })
     } finally {
       setBusy(false)
@@ -1520,7 +1564,7 @@ export function CredentialsConsole({
         </TabsList>
       </Tabs>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {items.length > 0 ? (
+        {loadedItems.length > 0 ? (
           <div className="flex min-w-0 flex-1 flex-wrap gap-2">
             <InputGroup className="w-full min-w-0 sm:max-w-xs sm:flex-1">
               <InputGroupAddon>
@@ -1593,11 +1637,30 @@ export function CredentialsConsole({
           </div>
         ) : null}
       </div>
-      {loadFailed ? (
+      {items === undefined ? (
+        <TableSkeleton label="Loading credentials" />
+      ) : loadFailed || items === null ? (
         <LoadError
           title="Could not load credentials"
           message="Check your connection or retry."
-          onRetry={() => router.refresh()}
+          onRetry={() => {
+            setLoadFailed(false)
+            setItems(undefined)
+            if (clientLoad) {
+              void refreshItems().catch((cause: unknown) => {
+                setItems(null)
+                setLoadFailed(true)
+                toast.add({
+                  title: "Could not load credentials",
+                  description:
+                    cause instanceof Error ? cause.message : undefined,
+                  type: "error",
+                })
+              })
+            } else {
+              router.refresh()
+            }
+          }}
         />
       ) : filteredItems.length ? (
         <div className="min-w-0 overflow-x-auto border">

@@ -12,7 +12,7 @@ import { CredentialName } from "@/components/credential-name"
 import { AgentDetailBreadcrumb } from "@/components/detail-breadcrumb"
 import { ExportAgent } from "@/components/export-agent"
 import { HarnessIcon } from "@/components/harness-icon"
-import { loadError } from "@/components/load-error"
+import { failConsoleLoad } from "@/components/load-error"
 import { ProfileImageEditor } from "@/components/profile-image-editor"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -70,12 +70,7 @@ export default async function AgentPage({
     ),
     editorAccess(),
   ])
-  if ("error" in result) {
-    return loadError(result, {
-      retryHref: `/agents/${encodeURIComponent(parsed.data)}`,
-      retryLabel: "Retry loading agent",
-    })
-  }
+  if ("error" in result) failConsoleLoad(result)
   const agent = result.data
   const canEdit = canEditAgent({
     platformRole: access.platformRole,
