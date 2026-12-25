@@ -105,6 +105,8 @@ export function AgentsConsole({
   platform = false,
   loadFailed = false,
   imageUrls = {},
+  total = null,
+  pageLimit = 25,
 }: {
   agents: AgentRow[]
   canManage?: boolean
@@ -113,6 +115,8 @@ export function AgentsConsole({
   platform?: boolean
   loadFailed?: boolean
   imageUrls?: Record<string, string>
+  total?: number | null
+  pageLimit?: number
 }) {
   const router = useRouter()
   const [busy, startTransition] = useTransition()
@@ -121,6 +125,7 @@ export function AgentsConsole({
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [view, setView] = useState<"table" | "cards">("table")
+  const [page, setPage] = useState(0)
 
   const filtered = useMemo(() => {
     const scoped = platform
@@ -142,6 +147,12 @@ export function AgentsConsole({
   }, [agents, namespace, platform, search, statusFilter])
 
   const hasActiveFilter = Boolean(search.trim() || statusFilter !== "all")
+  const pageSize = Math.min(99, Math.max(1, pageLimit))
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, pageCount - 1)
+  const visible = platform
+    ? filtered.slice(currentPage * pageSize, currentPage * pageSize + pageSize)
+    : filtered
   const canCreateAgent = !platform && (canManage || canManageNamespace)
   const canManageAgent = (agent: AgentRow) =>
     !platform &&
@@ -338,11 +349,16 @@ export function AgentsConsole({
                   Cards
                 </ToggleGroupItem>
               </ToggleGroup>
+              {platform && total !== null ? (
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {total.toLocaleString()} total
+                </span>
+              ) : null}
             </div>
           )}
-          {filtered.length && view === "cards" ? (
+          {visible.length && view === "cards" ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((agent) => (
+              {visible.map((agent) => (
                 <Card key={agent.id}>
                   <CardHeader>
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -409,7 +425,7 @@ export function AgentsConsole({
                 </Card>
               ))}
             </div>
-          ) : filtered.length ? (
+          ) : visible.length ? (
             <div className="min-w-0 overflow-x-auto border">
               <Table className="table-fixed">
                 <TableHeader>
@@ -447,7 +463,7 @@ export function AgentsConsole({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((agent) => (
+                  {visible.map((agent) => (
                     <TableRow key={agent.id}>
                       <TableCell className="min-w-0 whitespace-normal">
                         <div className="flex min-w-0 items-center gap-2.5">
@@ -560,6 +576,29 @@ export function AgentsConsole({
               </EmptyHeader>
             </Empty>
           )}
+          {platform && pageCount > 1 ? (
+            <div className="flex items-center justify-end gap-2">
+              <span className="text-sm text-muted-foreground">
+                Page {currentPage + 1}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage === 0}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage + 1 >= pageCount}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          ) : null}
         </>
       )}
     </div>

@@ -9,7 +9,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
-import { LoadError } from "@/components/load-error"
+import { RetryLoadError } from "@/components/load-error-panel"
 import { Separator } from "@/components/ui/separator"
 import { loadSkill } from "../skill-load"
 import { SkillForm } from "../skill-form"
@@ -37,7 +37,7 @@ export default async function NewSkillPage({
     if ("error" in source) {
       return (
         <div className="mx-auto w-full max-w-6xl">
-          <LoadError title="Could not load skill" message={source.error} />
+          <RetryLoadError title="Could not load skill" message={source.error} />
         </div>
       )
     }

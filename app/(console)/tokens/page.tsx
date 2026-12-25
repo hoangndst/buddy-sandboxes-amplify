@@ -1,5 +1,5 @@
 import { TokensConsole, type TokenItem } from "@/components/tokens-panel"
-import { LoadError } from "@/components/load-error"
+import { RetryLoadError } from "@/components/load-error-panel"
 import { buddy, buddyParsed, load } from "@/lib/buddy"
 import { accountIdentitySchema, tokenListSchema } from "@/lib/schemas"
 
@@ -70,7 +70,7 @@ export default async function TokensPage({
         </h1>
       </header>
       {"error" in tokens ? (
-        <LoadError
+        <RetryLoadError
           title="Could not load tokens and sessions"
           message="Check your connection or retry."
         />

@@ -550,7 +550,7 @@ export function NamespaceSettings({
                     </DialogFooter>
                   </>
                 ) : (
-                  <form onSubmit={invite}>
+                  <form onSubmit={invite} className="flex flex-col gap-4">
                     <FieldGroup>
                       <Field>
                         <FieldLabel htmlFor="invite-email">

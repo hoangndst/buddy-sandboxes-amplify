@@ -3,7 +3,7 @@ import { buddyParsed, load } from "@/lib/buddy"
 import { adminHarnessListSchema, adminHarnessSchema } from "@/lib/admin-views"
 import { z } from "zod"
 
-import { RequestFailed } from "../gate"
+import { RetryLoadError } from "@/components/load-error-panel"
 
 export const metadata = { title: "Runtimes" }
 
@@ -28,7 +28,14 @@ export default async function AdminRuntimesPage() {
     buddyParsed("admin/harnesses", adminHarnessListSchema)
   )
   if ("error" in result) {
-    return <RequestFailed error={result.error} />
+    return (
+      <div className="mx-auto w-full max-w-7xl min-w-0">
+        <RetryLoadError
+          title="Could not load runtimes"
+          message="Check your connection or retry."
+        />
+      </div>
+    )
   }
   const harnesses = (result.data.items ?? []).map(toHarness)
   return (

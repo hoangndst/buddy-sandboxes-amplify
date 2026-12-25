@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useActionState, useMemo, useRef, useState } from "react"
+import { useActionState, useEffect, useMemo, useRef, useState } from "react"
 import {
   CaretDownIcon,
   DotsThreeIcon,
@@ -16,7 +16,6 @@ import { CredentialSelect } from "@/components/credential-select"
 import { LoadError } from "@/components/load-error"
 import { MarkdownField } from "@/components/markdown-field"
 import { SubmitButton } from "@/components/submit-button"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -234,6 +233,14 @@ export function TaskSubmitForm({
   const submissionRef = useRef<{ payload: string; key: string } | null>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
   const [state, action] = useActionState(createTask, null)
+  useEffect(() => {
+    if (!state?.error) return
+    toast.add({
+      title: "Could not submit task",
+      description: state.error,
+      type: "error",
+    })
+  }, [state])
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [checkingProvider, setCheckingProvider] = useState(false)
 
@@ -606,11 +613,6 @@ export function TaskSubmitForm({
               </FieldSet>
             </CollapsibleContent>
           </Collapsible>
-          {state?.error ? (
-            <Alert variant="destructive">
-              <AlertDescription>{state.error}</AlertDescription>
-            </Alert>
-          ) : null}
         </FieldGroup>
       </div>
       <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
@@ -940,6 +942,7 @@ export function TasksConsole({
   userId = "",
   canManageNamespace = false,
   initialLoadFailed = false,
+  total = null,
 }: {
   tasks: TaskRow[]
   hasMore?: boolean
@@ -947,6 +950,7 @@ export function TasksConsole({
   userId?: string
   canManageNamespace?: boolean
   initialLoadFailed?: boolean
+  total?: number | null
 }) {
   const router = useRouter()
   const [tasks, setTasks] = useState(initialTasks)
@@ -1163,6 +1167,11 @@ export function TasksConsole({
             >
               Clear
             </Button>
+          ) : null}
+          {platform && total !== null ? (
+            <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
+              {total.toLocaleString()} total
+            </span>
           ) : null}
         </div>
       )}

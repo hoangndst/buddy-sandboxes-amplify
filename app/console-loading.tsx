@@ -107,9 +107,9 @@ export function ConsoleLoading({ view, label }: { view: View; label: string }) {
       })}
     >
       <div aria-hidden="true">
-        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div className="grid min-w-0 gap-1">
-            <Skeleton className="h-8 w-48 max-w-full" />
+        <div className="mb-8 flex items-end justify-between gap-4">
+          <div className="grid gap-2">
+            <Skeleton className="h-9 w-48 max-w-full" />
             {view !== "settings" && view !== "terminal" && view !== "list" ? (
               <Skeleton className="h-4 w-64 max-w-full" />
             ) : null}

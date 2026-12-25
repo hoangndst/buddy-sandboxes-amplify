@@ -1,5 +1,7 @@
 "use client"
 
+import { useFormStatus } from "react-dom"
+
 import {
   archiveThread,
   deleteThread,
@@ -18,6 +20,35 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 
+function PendingButton({
+  children,
+  variant = "outline",
+}: {
+  children: string
+  variant?: "outline" | "destructive"
+}) {
+  const { pending } = useFormStatus()
+  return (
+    <Button
+      type="submit"
+      variant={variant}
+      className="w-full"
+      disabled={pending}
+    >
+      {children}
+    </Button>
+  )
+}
+
+function DeleteThreadButton() {
+  const { pending } = useFormStatus()
+  return (
+    <AlertDialogAction type="submit" variant="destructive" disabled={pending}>
+      Delete
+    </AlertDialogAction>
+  )
+}
+
 export function ThreadControls({
   threadId,
   archived,
@@ -33,16 +64,12 @@ export function ThreadControls({
       {archived ? (
         <form action={restoreThread}>
           <input type="hidden" name="id" value={threadId} />
-          <Button type="submit" variant="outline" className="w-full">
-            Restore thread
-          </Button>
+          <PendingButton>Restore thread</PendingButton>
         </form>
       ) : (
         <form action={archiveThread}>
           <input type="hidden" name="id" value={threadId} />
-          <Button type="submit" variant="outline" className="w-full">
-            Archive thread
-          </Button>
+          <PendingButton>Archive thread</PendingButton>
         </form>
       )}
       <AlertDialog>
@@ -62,9 +89,7 @@ export function ThreadControls({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <form action={deleteThread}>
               <input type="hidden" name="id" value={threadId} />
-              <AlertDialogAction type="submit" variant="destructive">
-                Delete
-              </AlertDialogAction>
+              <DeleteThreadButton />
             </form>
           </AlertDialogFooter>
         </AlertDialogContent>

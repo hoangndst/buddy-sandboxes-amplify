@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useMemo, useState } from "react"
+import { useActionState, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { CaretDownIcon, WarningIcon } from "@phosphor-icons/react"
 import type { z } from "zod"
@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
+import { toast } from "@/components/ui/toast"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { ProviderCredential } from "@/lib/credential-label"
@@ -411,6 +412,14 @@ function ConsoleAgentForm({
 }: AgentFormProps) {
   const action = agent ? updateAgent : createAgent
   const [state, formAction, pending] = useActionState(action, null)
+  useEffect(() => {
+    if (!state?.error) return
+    toast.add({
+      title: "Could not save agent",
+      description: state.error,
+      type: "error",
+    })
+  }, [state])
   const [harnessId, setHarnessId] = useState(
     agent?.harnessId ?? harnesses[0]?.id ?? (canManage ? "" : "codex")
   )
@@ -739,11 +748,6 @@ function ConsoleAgentForm({
           </CollapsibleContent>
         </Collapsible>
       </FieldGroup>
-      {state?.error ? (
-        <Alert variant="destructive" className="xl:col-span-2">
-          <AlertDescription>{state.error}</AlertDescription>
-        </Alert>
-      ) : null}
       <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
         <Card>
           <CardHeader>

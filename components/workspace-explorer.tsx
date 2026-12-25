@@ -98,22 +98,60 @@ function isMarkdownFile(name: string) {
   return /\.(md|mdx|markdown)$/i.test(name.trim())
 }
 
+function isUnavailableError(
+  status: number | undefined,
+  message: string,
+  isFilePreview = false
+) {
+  if (!isFilePreview && status === 404) return true
+  if (status === 409 || status === 502 || status === 503) return true
+  const lower = message.toLowerCase()
+  return (
+    lower.includes("not running") ||
+    lower.includes("sleeping") ||
+    lower.includes("suspended") ||
+    lower.includes("unavailable") ||
+    lower.includes("no pod")
+  )
+}
+
+function requestError(cause: unknown, fallback: string) {
+  const status =
+    cause && typeof cause === "object" && "status" in cause
+      ? Number((cause as { status?: number }).status)
+      : undefined
+  return {
+    status: Number.isFinite(status) ? status : undefined,
+    message: cause instanceof Error ? cause.message : fallback,
+  }
+}
+
 function codeLanguage(name: string) {
   const basename = name.split("/").pop()?.toLowerCase() ?? ""
   if (basename === "dockerfile") return "docker"
   const extension = basename.split(".").pop() ?? ""
   const languages: Record<string, string> = {
     bash: "bash",
+    c: "c",
+    cc: "cpp",
+    cpp: "cpp",
     css: "css",
+    diff: "diff",
     go: "go",
+    h: "c",
+    hpp: "cpp",
     html: "html",
+    ini: "ini",
     js: "javascript",
+    jsx: "jsx",
     json: "json",
     md: "markdown",
+    mjs: "javascript",
     py: "python",
     rs: "rust",
     sh: "bash",
     sql: "sql",
+    toml: "toml",
     ts: "typescript",
     tsx: "tsx",
     yaml: "yaml",
@@ -167,6 +205,7 @@ export function WorkspaceExplorer({
   const [searchOpen, setSearchOpen] = useState(false)
   const [filterText, setFilterText] = useState("")
   const [markdownMode, setMarkdownMode] = useState<"preview" | "raw">("preview")
+  const [sleepingCycle, setSleepingCycle] = useState<string | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const resolvedSandbox = sandboxName?.trim() || ""
@@ -175,7 +214,10 @@ export function WorkspaceExplorer({
     : ""
   const normalizedWarmState = (warmState ?? "").trim().toLowerCase()
   const displayRoot = (rootPath ?? "/workspace").replace(/\/+$/, "") || "/"
-  const sleeping = !resolvedSandbox || SLEEPING_STATES.has(normalizedWarmState)
+  const cycleKey = `${resolvedSandbox}:${normalizedWarmState}:${refreshKey}`
+  const isWarmSleeping =
+    !resolvedSandbox || SLEEPING_STATES.has(normalizedWarmState)
+  const sleeping = isWarmSleeping || sleepingCycle === cycleKey
   const root = directories["."]
   const loadingRoot = !sleeping && !root
   const previewKey = selected
@@ -209,8 +251,15 @@ export function WorkspaceExplorer({
         const response = await buddyClient(`${sandboxPath}?${params}`, {
           cache: "no-store",
         })
-        if (!response.ok) throw new Error(await buddyClientError(response))
+        if (!response.ok) {
+          const error = new Error(await buddyClientError(response)) as Error & {
+            status?: number
+          }
+          error.status = response.status
+          throw error
+        }
         const result = (await response.json()) as ListFilesResponse
+        setSleepingCycle((current) => (current === cycleKey ? null : current))
         setDirectories((current) => ({
           ...current,
           [path]: {
@@ -220,27 +269,78 @@ export function WorkspaceExplorer({
           },
         }))
       } catch (cause) {
+        const { status, message } = requestError(
+          cause,
+          "Could not load workspace files."
+        )
+        if (path === "." && isUnavailableError(status, message)) {
+          setSleepingCycle(cycleKey)
+        }
         setDirectories((current) => ({
           ...current,
           [path]: {
             entries: [],
             truncated: false,
             loading: false,
-            error:
-              cause instanceof Error
-                ? cause.message
-                : "Could not load workspace files.",
+            error: message,
           },
         }))
       }
     },
-    [sandboxPath]
+    [cycleKey, sandboxPath]
   )
 
   useEffect(() => {
     if (sleeping || !sandboxPath) return
-    void loadDirectory(".")
-  }, [loadDirectory, refreshKey, sandboxPath, sleeping])
+    const controller = new AbortController()
+    const params = new URLSearchParams({ path: "." })
+    void buddyClient(`${sandboxPath}?${params}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          const error = new Error(await buddyClientError(response)) as Error & {
+            status?: number
+          }
+          error.status = response.status
+          throw error
+        }
+        return response.json() as Promise<ListFilesResponse>
+      })
+      .then((result) => {
+        if (controller.signal.aborted) return
+        setSleepingCycle((current) => (current === cycleKey ? null : current))
+        setDirectories((current) => ({
+          ...current,
+          ".": {
+            entries: result.entries ?? [],
+            truncated: Boolean(result.truncated),
+            loading: false,
+          },
+        }))
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        const { status, message } = requestError(
+          cause,
+          "Could not load workspace files."
+        )
+        if (isUnavailableError(status, message)) {
+          setSleepingCycle(cycleKey)
+        }
+        setDirectories((current) => ({
+          ...current,
+          ".": {
+            entries: [],
+            truncated: false,
+            loading: false,
+            error: message,
+          },
+        }))
+      })
+    return () => controller.abort()
+  }, [cycleKey, refreshKey, sandboxPath, sleeping])
 
   useEffect(() => {
     if (!selected || selected.type !== "file" || sleeping || !sandboxPath)
@@ -252,23 +352,35 @@ export function WorkspaceExplorer({
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error(await buddyClientError(response))
+        if (!response.ok) {
+          const error = new Error(await buddyClientError(response)) as Error & {
+            status?: number
+          }
+          error.status = response.status
+          throw error
+        }
         return response.json() as Promise<ReadFileResponse>
       })
-      .then((value) => setPreviewState({ key: previewKey, value }))
+      .then((value) => {
+        setSleepingCycle((current) => (current === cycleKey ? null : current))
+        setPreviewState({ key: previewKey, value })
+      })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
+          const { status, message } = requestError(
+            cause,
+            "Could not preview this file."
+          )
+          const unavailable = isUnavailableError(status, message, true)
+          if (unavailable) setSleepingCycle(cycleKey)
           setPreviewState({
             key: previewKey,
-            error:
-              cause instanceof Error
-                ? cause.message
-                : "Could not preview this file.",
+            error: status === 404 ? "File not found or was deleted." : message,
           })
         }
       })
     return () => controller.abort()
-  }, [previewKey, sandboxPath, selected, sleeping])
+  }, [cycleKey, previewKey, sandboxPath, selected, sleeping])
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
@@ -277,6 +389,7 @@ export function WorkspaceExplorer({
   function reload() {
     setDirectories({})
     setSelected(null)
+    setSleepingCycle(null)
     setRefreshKey((key) => key + 1)
   }
 

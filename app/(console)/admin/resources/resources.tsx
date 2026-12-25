@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation"
 
 import { AgentsConsole, type AgentRow } from "@/components/agents-console"
 import { TasksConsole, type TaskRow } from "@/components/tasks-console"
+import { LoadError } from "@/components/load-error"
 import { StatusBadge } from "@/components/status-badge"
 import { formatRelativeTime } from "@/lib/relative-time"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -43,7 +43,6 @@ export function Resources({
   choices,
   sandboxes,
   agents,
-  agentsError,
   tasks,
   userFilter = "",
   limit = "25",
@@ -53,7 +52,6 @@ export function Resources({
   choices: { value: string; label: string }[]
   sandboxes: ResourceSandbox[] | null
   agents: AgentRow[] | null
-  agentsError: { error: string; status: number } | null
   tasks: TaskRow[] | null
   userFilter?: string
   limit?: string
@@ -238,25 +236,20 @@ export function Resources({
       <TabsContent value="agents" className="min-w-0">
         {tab === "agents" ? (
           agents === null ? (
-            <div className="flex min-w-0 flex-col items-start gap-3">
-              <Alert variant="destructive">
-                <AlertTitle>Could not load agents</AlertTitle>
-                <AlertDescription>
-                  {agentsError?.error ?? "The request failed."} (HTTP{" "}
-                  {agentsError?.status ?? "unknown"})
-                </AlertDescription>
-              </Alert>
-              <Button variant="outline" onClick={() => router.refresh()}>
-                Retry loading agents
-              </Button>
-            </div>
+            <LoadError
+              title="Could not load agents"
+              message="Check your connection or retry."
+              onRetry={() => router.refresh()}
+            />
           ) : (
             <AgentsConsole
               key={`${namespace}:${userFilter}:${limit}`}
-              agents={agents
-                .filter((agent) => matchesCreator(agent.createdBy))
-                .slice(0, pageSize)}
+              agents={agents.filter((agent) => matchesCreator(agent.createdBy))}
               platform
+              total={
+                agents.filter((agent) => matchesCreator(agent.createdBy)).length
+              }
+              pageLimit={pageSize}
             />
           )
         ) : null}
@@ -264,16 +257,23 @@ export function Resources({
       <TabsContent value="tasks" className="min-w-0">
         {tab === "tasks" ? (
           tasks === null ? (
-            <Button variant="outline" onClick={() => router.refresh()}>
-              Retry loading tasks
-            </Button>
+            <LoadError
+              title="Could not load tasks"
+              message="Check your connection or retry."
+              onRetry={() => router.refresh()}
+            />
           ) : (
             <TasksConsole
               key={`${namespace}:${userFilter}:${limit}`}
-              tasks={tasks
-                .filter((task) => matchesCreator(task.createdBy, task.userId))
-                .slice(0, pageSize)}
+              tasks={tasks.filter((task) =>
+                matchesCreator(task.createdBy, task.userId)
+              )}
               platform
+              total={
+                tasks.filter((task) =>
+                  matchesCreator(task.createdBy, task.userId)
+                ).length
+              }
             />
           )
         ) : null}

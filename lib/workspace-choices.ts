@@ -23,7 +23,7 @@ export async function workspaceChoices(): Promise<
     agentProfiles,
     agents: agentProfiles.map((agent) => ({
       value: agent.id,
-      label: choiceLabel(agent.name, agent.modelName),
+      label: agent.name,
     })),
     sandboxes:
       "error" in sandboxes

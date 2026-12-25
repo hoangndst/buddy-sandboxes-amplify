@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { WarningCircleIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
@@ -42,5 +43,25 @@ export function LoadError({
         </Button>
       ) : null}
     </div>
+  )
+}
+
+export function RetryLoadError({
+  title,
+  message,
+  className,
+}: {
+  title: string
+  message?: string
+  className?: string
+}) {
+  const router = useRouter()
+  return (
+    <LoadError
+      title={title}
+      message={message}
+      className={className}
+      onRetry={() => router.refresh()}
+    />
   )
 }
