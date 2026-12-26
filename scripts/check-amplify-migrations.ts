@@ -19,11 +19,36 @@ if (new Set(files.map((name) => name.slice(0, 14))).size !== files.length) {
   throw new Error("Amplify migration filenames must be unique")
 }
 
-const base = process.env.MIGRATION_BASE || "HEAD"
-if (!/^(HEAD|[0-9a-f]{40})$/.test(base))
+const requestedBase = process.env.MIGRATION_BASE || "HEAD"
+if (!/^(HEAD|[0-9a-f]{40})$/.test(requestedBase))
   throw new Error("Expected a base commit")
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8" })
+const gitTree = (revision: string) => {
+  try {
+    return execFileSync(
+      "git",
+      ["rev-parse", "--verify", `${revision}^{tree}`],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }
+    ).trim()
+  } catch {
+    return ""
+  }
+}
+
+let base = requestedBase
+if (!gitTree(base)) {
+  const fallback = gitTree("HEAD^") ? "HEAD^" : gitTree("HEAD") ? "HEAD" : ""
+  if (!fallback) throw new Error("Expected a base commit")
+  console.log(
+    `Migration base ${requestedBase} is unavailable; comparing against ${fallback}.`
+  )
+  base = fallback
+}
+
 const applied = git("ls-tree", "--name-only", base, "--", "migrations").trim()
   ? git("ls-tree", "--name-only", base + ":migrations")
       .trim()
