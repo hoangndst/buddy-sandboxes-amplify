@@ -40,6 +40,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { EventMessage } from "@/components/event-message"
 import { buddyClient, buddyClientError } from "@/lib/buddy-client"
 import { toast } from "@/components/ui/toast"
 
@@ -480,7 +481,7 @@ export function SandboxLogs({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="@container">
         <CardHeader>
           <CardTitle>Pod events</CardTitle>
           <CardDescription>
@@ -494,46 +495,76 @@ export function SandboxLogs({
             <TextSkeleton label="Loading pod events" />
           ) : diagnostics?.events?.length ? (
             <div className="overflow-x-auto">
-              <Table className="table-fixed">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-20">Type</TableHead>
-                    <TableHead className="w-full min-w-0">Reason</TableHead>
-                    <TableHead className="hidden w-64 md:table-cell">
-                      Message
-                    </TableHead>
-                    <TableHead className="w-16 text-right">Count</TableHead>
-                    <TableHead className="hidden w-36 sm:table-cell">
-                      Last seen
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {diagnostics.events.map((event, index) => (
-                    <TableRow
-                      key={`${event.type}-${event.reason}-${event.lastSeen ?? index}-${index}`}
-                    >
-                      <TableCell>
-                        <Badge variant={eventTypeBadgeVariant(event.type)}>
-                          {event.type || "Normal"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="min-w-0 font-mono text-xs wrap-anywhere whitespace-normal">
+              <ul className="flex flex-col @min-[28rem]:hidden">
+                {diagnostics.events.map((event, index) => (
+                  <li
+                    key={`${event.type}-${event.reason}-${event.lastSeen ?? index}-${index}`}
+                    className="flex flex-col gap-1 border-b py-3 last:border-0"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Badge variant={eventTypeBadgeVariant(event.type)}>
+                        {event.type || "Normal"}
+                      </Badge>
+                      <span className="min-w-0 font-mono text-xs">
                         {event.reason}
-                      </TableCell>
-                      <TableCell className="hidden max-w-xl break-words whitespace-normal md:table-cell">
-                        {event.message}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-xs">
+                      </span>
+                      <span className="ml-auto font-mono text-xs text-muted-foreground">
                         {event.count}
-                      </TableCell>
-                      <TableCell className="hidden text-xs whitespace-nowrap text-muted-foreground sm:table-cell">
-                        {formatTimestamp(event.lastSeen)}
-                      </TableCell>
+                      </span>
+                    </div>
+                    {event.message ? (
+                      <p className="break-words text-muted-foreground">
+                        <EventMessage value={event.message} />
+                      </p>
+                    ) : null}
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {formatTimestamp(event.lastSeen)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden @min-[28rem]:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-px">Type</TableHead>
+                      <TableHead>Reason</TableHead>
+                      <TableHead className="hidden min-w-0 @min-[34rem]:table-cell">
+                        Message
+                      </TableHead>
+                      <TableHead className="w-px text-right">Count</TableHead>
+                      <TableHead className="w-px text-right whitespace-nowrap">
+                        Last seen
+                      </TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {diagnostics.events.map((event, index) => (
+                      <TableRow
+                        key={`${event.type}-${event.reason}-${event.lastSeen ?? index}-${index}`}
+                      >
+                        <TableCell className="w-px">
+                          <Badge variant={eventTypeBadgeVariant(event.type)}>
+                            {event.type || "Normal"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs whitespace-nowrap">
+                          {event.reason}
+                        </TableCell>
+                        <TableCell className="hidden min-w-0 break-words whitespace-normal @min-[34rem]:table-cell">
+                          <EventMessage value={event.message} />
+                        </TableCell>
+                        <TableCell className="w-px text-right font-mono text-xs">
+                          {event.count}
+                        </TableCell>
+                        <TableCell className="w-px text-right text-xs whitespace-nowrap text-muted-foreground">
+                          {formatTimestamp(event.lastSeen)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </div>
           ) : (
             <Empty>

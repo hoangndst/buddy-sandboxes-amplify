@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { CopyResponseButton } from "@/components/copy-response-button"
 import { CredentialName } from "@/components/credential-name"
 import { TaskDetailBreadcrumb } from "@/components/detail-breadcrumb"
+import { DetailMeta } from "@/components/detail-meta"
 import { failConsoleLoad } from "@/components/load-error"
 import { LocalTime } from "@/components/local-time"
 import { MarkdownContent } from "@/components/markdown-content"
@@ -18,7 +19,13 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { ChatsIcon } from "@phosphor-icons/react/ssr"
+import {
+  ChatsIcon,
+  ClockIcon,
+  FolderSimpleIcon,
+  ListChecksIcon,
+  RobotIcon,
+} from "@phosphor-icons/react/ssr"
 import { TaskActions } from "./task-actions"
 import {
   Empty,
@@ -100,11 +107,34 @@ export default async function TaskPage({
               </h1>
               <StatusBadge status={task.status} />
             </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
-              <span className="break-all">{task.id}</span>
-              {agentLabel !== "-" ? <span>{agentLabel}</span> : null}
-              <span className="whitespace-nowrap">{date(task.createdAt)}</span>
-            </div>
+            <DetailMeta
+              items={[
+                {
+                  icon: ListChecksIcon,
+                  label: "Task",
+                  value: task.id,
+                  valueClassName: "break-all",
+                },
+                ...(agentLabel !== "-"
+                  ? [{ icon: RobotIcon, label: "Agent", value: agentLabel }]
+                  : []),
+                ...(task.namespace
+                  ? [
+                      {
+                        icon: FolderSimpleIcon,
+                        label: "Namespace",
+                        value: task.namespace,
+                      },
+                    ]
+                  : []),
+                {
+                  icon: ClockIcon,
+                  label: "Created",
+                  value: date(task.createdAt),
+                  valueClassName: "whitespace-nowrap",
+                },
+              ]}
+            />
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {"threadId" in task && task.threadId ? (
