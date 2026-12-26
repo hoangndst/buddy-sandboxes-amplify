@@ -60,6 +60,7 @@ const states: Record<string, [string, StatusKind]> = {
   archived: ["Archived", "neutral"],
   disabled: ["Disabled", "neutral"],
   skipped: ["Skipped", "neutral"],
+  paused: ["Paused", "paused"],
   unknown: ["Unknown", "neutral"],
 }
 export function statusPresentation(value?: string | null): StatusPresentation {

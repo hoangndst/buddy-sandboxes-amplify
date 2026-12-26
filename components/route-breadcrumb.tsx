@@ -32,9 +32,11 @@ const labels: Record<string, string> = {
   compare: "Compare source",
   overview: "Overview",
   platform: "Platform",
+  quotas: "Tenant quotas",
   resources: "Platform resources",
   runtimes: "Runtimes",
   sandboxes: "Sandboxes",
+  schedules: "Schedules",
   skills: "Skills",
   sessions: "Sessions",
   settings: "Settings",
@@ -51,6 +53,7 @@ const linkableRoutes = new Set([
   "/marketplace/manage",
   "/credentials",
   "/sandboxes",
+  "/schedules",
   "/tasks",
   "/tokens",
   "/threads",
@@ -108,7 +111,9 @@ export function RouteBreadcrumb() {
     segments.push(tab === "agents" || tab === "tasks" ? tab : "sandboxes")
   }
   if (pathname === "/admin/settings") {
-    segments.push(tab === "users" ? "users" : "platform")
+    segments.push(
+      tab === "users" ? "users" : tab === "quotas" ? "quotas" : "platform"
+    )
   }
 
   return (
@@ -125,20 +130,22 @@ export function RouteBreadcrumb() {
                   ? "Create skill"
                   : segment === "new" && segments[0] === "agents"
                     ? "Create agent"
-                    : segment === "new" &&
-                        segments[0] === "marketplace" &&
-                        segments[1] === "manage"
-                      ? sourceAgentId
-                        ? "Review public profile"
-                        : "Publish an agent"
-                      : (labels[segment] ??
-                        decodeSegment(
-                          segments[0] === "marketplace" && index === 1
-                            ? segment.replace(/-[a-f0-9]{8}$/, "")
-                            : segment
-                        )
-                          .replace(/[-_]+/g, " ")
-                          .replace(/\b\w/g, (letter) => letter.toUpperCase()))
+                    : segment === "new" && segments[0] === "schedules"
+                      ? "Create schedule"
+                      : segment === "new" &&
+                          segments[0] === "marketplace" &&
+                          segments[1] === "manage"
+                        ? sourceAgentId
+                          ? "Review public profile"
+                          : "Publish an agent"
+                        : (labels[segment] ??
+                          decodeSegment(
+                            segments[0] === "marketplace" && index === 1
+                              ? segment.replace(/-[a-f0-9]{8}$/, "")
+                              : segment
+                          )
+                            .replace(/[-_]+/g, " ")
+                            .replace(/\b\w/g, (letter) => letter.toUpperCase()))
           const current = index === segments.length - 1
           const linkable = linkableRoutes.has(href)
 

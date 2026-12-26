@@ -9,6 +9,7 @@ import {
   CaretRightIcon,
   CaretUpDownIcon,
   ChatsIcon,
+  ClockIcon,
   CubeIcon,
   DesktopIcon,
   GearIcon,
@@ -310,6 +311,11 @@ function ConsoleSidebar({
       title: "Tasks",
       url: "/tasks",
       icon: <ListChecksIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Schedules",
+      url: "/schedules",
+      icon: <ClockIcon weight="regular" aria-hidden="true" />,
     },
     {
       title: "Credentials",

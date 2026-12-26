@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import type { Icon } from "@phosphor-icons/react"
 import {
   ChatsIcon,
+  ClockIcon,
   CubeIcon,
   GearIcon,
   HouseIcon,
@@ -68,6 +69,13 @@ const COMMAND_SECTIONS: CommandSection[] = [
         icon: ListChecksIcon,
       },
       {
+        id: "schedules",
+        title: "Schedules",
+        href: "/schedules",
+        keywords: ["cron", "recurring", "jobs"],
+        icon: ClockIcon,
+      },
+      {
         id: "credentials",
         title: "Credentials",
         href: "/credentials",
@@ -119,6 +127,13 @@ const COMMAND_SECTIONS: CommandSection[] = [
         title: "Submit task",
         href: "/tasks/new",
         keywords: ["new", "task", "run", "prompt"],
+        icon: PlusIcon,
+      },
+      {
+        id: "create-schedule",
+        title: "Create schedule",
+        href: "/schedules/new",
+        keywords: ["new", "schedule", "cron"],
         icon: PlusIcon,
       },
     ],

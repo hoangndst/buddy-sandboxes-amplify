@@ -41,6 +41,7 @@ import { harnessNames } from "@/lib/harness-names"
 import { resourceId } from "@/lib/names"
 import { getProfileImageUrl } from "@/lib/profile-images"
 import { agentSchema } from "@/lib/schemas"
+import { AgentSchedules } from "./agent-schedules"
 
 function formatDuration(seconds: number) {
   if (seconds < 60) return `${seconds}s`
@@ -275,6 +276,7 @@ export default async function AgentPage({
               ) : null}
             </Empty>
           ) : null}
+          <AgentSchedules agentId={agent.id} />
         </section>
         <aside
           className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4"
