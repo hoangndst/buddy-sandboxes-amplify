@@ -1,7 +1,10 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
+import { FolderSimpleIcon, HashIcon } from "@phosphor-icons/react/ssr"
+
 import { BreadcrumbOverride } from "@/components/breadcrumb-override"
+import { DetailMeta } from "@/components/detail-meta"
 import { failConsoleLoad } from "@/components/load-error"
 import {
   Breadcrumb,
@@ -58,9 +61,16 @@ export default async function EditSchedulePage({
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem className="min-w-0">
-              <BreadcrumbPage className="truncate">
+              <BreadcrumbLink
+                className="truncate"
+                render={
+                  <Link
+                    href={`/schedules/${encodeURIComponent(schedule.id)}`}
+                  />
+                }
+              >
                 {schedule.name}
-              </BreadcrumbPage>
+              </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem>
@@ -73,9 +83,25 @@ export default async function EditSchedulePage({
         <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">
           Edit schedule
         </h1>
-        <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
-          {schedule.id}
-        </p>
+        <DetailMeta
+          items={[
+            {
+              icon: HashIcon,
+              label: "Schedule",
+              value: schedule.id,
+              valueClassName: "wrap-anywhere",
+            },
+            ...(schedule.namespace
+              ? [
+                  {
+                    icon: FolderSimpleIcon,
+                    label: "Namespace",
+                    value: schedule.namespace,
+                  },
+                ]
+              : []),
+          ]}
+        />
       </header>
       <Separator />
       <ScheduleForm schedule={schedule} />

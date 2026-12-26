@@ -1,8 +1,11 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
+import { FolderSimpleIcon, HashIcon } from "@phosphor-icons/react/ssr"
+
 import { AgentForm } from "@/components/agent-form"
 import { BreadcrumbOverride } from "@/components/breadcrumb-override"
+import { DetailMeta } from "@/components/detail-meta"
 import { failConsoleLoad } from "@/components/load-error"
 import {
   Breadcrumb,
@@ -78,9 +81,25 @@ export default async function EditAgentPage({
         <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">
           Edit {agent.name}
         </h1>
-        <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
-          {agent.id}
-        </p>
+        <DetailMeta
+          items={[
+            {
+              icon: HashIcon,
+              label: "Agent",
+              value: agent.id,
+              valueClassName: "wrap-anywhere",
+            },
+            ...(agent.ownerNamespace
+              ? [
+                  {
+                    icon: FolderSimpleIcon,
+                    label: "Namespace",
+                    value: agent.ownerNamespace,
+                  },
+                ]
+              : []),
+          ]}
+        />
       </header>
       <Separator />
       <AgentForm

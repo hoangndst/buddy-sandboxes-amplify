@@ -35,7 +35,13 @@ import { Separator } from "@/components/ui/separator"
 import { RelativeTime } from "@/components/local-time"
 import { canEditAgent, editorAccess } from "@/lib/agent-access"
 import { attributionLabel } from "@/lib/credential-label"
-import { PencilSimpleIcon, ChatsIcon } from "@phosphor-icons/react/ssr"
+import {
+  ChatsIcon,
+  FolderSimpleIcon,
+  HashIcon,
+  PencilSimpleIcon,
+} from "@phosphor-icons/react/ssr"
+import { DetailMeta } from "@/components/detail-meta"
 import { buddyParsed, load } from "@/lib/buddy"
 import { harnessNames } from "@/lib/harness-names"
 import { resourceId } from "@/lib/names"
@@ -187,9 +193,25 @@ export default async function AgentPage({
             <h1 className="text-3xl font-medium tracking-tight wrap-anywhere">
               {agent.name}
             </h1>
-            <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
-              {agent.id}
-            </p>
+            <DetailMeta
+              items={[
+                {
+                  icon: HashIcon,
+                  label: "Agent",
+                  value: agent.id,
+                  valueClassName: "wrap-anywhere",
+                },
+                ...(agent.ownerNamespace
+                  ? [
+                      {
+                        icon: FolderSimpleIcon,
+                        label: "Namespace",
+                        value: agent.ownerNamespace,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

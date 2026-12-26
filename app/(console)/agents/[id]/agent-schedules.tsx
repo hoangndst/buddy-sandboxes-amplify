@@ -143,7 +143,7 @@ export function AgentSchedules({ agentId }: { agentId: string }) {
                     <TableCell className="min-w-0 whitespace-normal">
                       <Link
                         className="block font-medium wrap-anywhere hover:underline"
-                        href={`/schedules/${encodeURIComponent(schedule.id)}/edit`}
+                        href={`/schedules/${encodeURIComponent(schedule.id)}`}
                       >
                         {schedule.name}
                       </Link>

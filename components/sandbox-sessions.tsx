@@ -301,8 +301,10 @@ export function SandboxSessions({
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-full min-w-0">Command</TableHead>
-                    <TableHead className="w-24">State</TableHead>
-                    <TableHead className="hidden w-36 md:table-cell">
+                    <TableHead className="w-28 whitespace-nowrap">
+                      State
+                    </TableHead>
+                    <TableHead className="hidden w-48 whitespace-nowrap lg:table-cell">
                       Created
                     </TableHead>
                     <TableHead className="w-28 text-right sm:w-40">
@@ -334,7 +336,7 @@ export function SandboxSessions({
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="hidden whitespace-nowrap text-muted-foreground md:table-cell">
+                      <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
                         {new Date(session.createdAt).toLocaleString()}
                       </TableCell>
                       <TableCell>
