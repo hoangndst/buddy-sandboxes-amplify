@@ -83,6 +83,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
+import type { TenantPolicy } from "@/lib/tenant-policy"
+import { DefaultTenantPolicyCard } from "./default-tenant-policy-card"
+import { TenantQuotasTab } from "./tenant-quotas-tab"
 
 const accountRoles: Record<string, string> = { user: "User", admin: "Admin" }
 
@@ -132,6 +135,7 @@ type SystemSettings = {
   provisioningEnabled: boolean
   provisioningTenantLimit: number
   provisioningConcurrentLimit: number
+  defaultTenantPolicy?: TenantPolicy | null
 }
 type UserSandbox = { name: string; phase?: string }
 
@@ -139,7 +143,12 @@ export function AdminSettingsConsole() {
   "use no memo" // TanStack Table v8 reads mutable table state during render.
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const tab = searchParams.get("tab") === "users" ? "users" : "platform"
+  const tab =
+    searchParams.get("tab") === "users"
+      ? "users"
+      : searchParams.get("tab") === "quotas"
+        ? "quotas"
+        : "platform"
 
   function changeTab(value: string) {
     const params = new URLSearchParams(searchParams.toString())
@@ -578,6 +587,7 @@ export function AdminSettingsConsole() {
       <TabsList variant="line" aria-label="Administration settings">
         <TabsTrigger value="platform">Platform settings</TabsTrigger>
         <TabsTrigger value="users">Users</TabsTrigger>
+        <TabsTrigger value="quotas">Tenant quotas</TabsTrigger>
       </TabsList>
       <TabsContent value="platform">
         {settings === undefined ? (
@@ -590,119 +600,131 @@ export function AdminSettingsConsole() {
             Retry loading platform settings
           </Button>
         ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>Platform settings</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (settings.provisioningEnabled && !provEnabled)
-                    setDisableProvisioning(true)
-                  else void saveSettings()
-                }}
-                className="flex flex-col gap-4"
-              >
-                <FieldGroup className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <Field>
-                    <FieldLabel htmlFor="sys-default-quota">
-                      Default namespace quota
-                    </FieldLabel>
-                    <Input
-                      id="sys-default-quota"
-                      type="number"
-                      min="0"
-                      value={defaultQuota}
-                      onChange={(event) => setDefaultQuota(event.target.value)}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="sys-tenant-limit">
-                      Tenant provisioning limit
-                    </FieldLabel>
-                    <Input
-                      id="sys-tenant-limit"
-                      type="number"
-                      min="0"
-                      value={provTenantLimit}
-                      onChange={(event) =>
-                        setProvTenantLimit(event.target.value)
-                      }
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="sys-concurrent-limit">
-                      Concurrent provisioning
-                    </FieldLabel>
-                    <Input
-                      id="sys-concurrent-limit"
-                      type="number"
-                      min="0"
-                      value={provConcurrentLimit}
-                      onChange={(event) =>
-                        setProvConcurrentLimit(event.target.value)
-                      }
-                    />
-                  </Field>
-                  <Field
-                    orientation="horizontal"
-                    className="items-center justify-between self-end pb-2"
-                  >
-                    <FieldLabel htmlFor="sys-prov-enabled">
-                      Provisioning enabled
-                    </FieldLabel>
-                    <Switch
-                      id="sys-prov-enabled"
-                      checked={provEnabled}
-                      onCheckedChange={setProvEnabled}
-                    />
-                  </Field>
-                </FieldGroup>
-                <div className="flex justify-end">
-                  <Button type="submit" disabled={busy !== ""}>
-                    {busy === "admin/settings" ? (
-                      <Spinner data-icon="inline-start" />
-                    ) : null}
-                    {busy === "admin/settings" ? "Saving" : "Save settings"}
-                  </Button>
-                </div>
-              </form>
-              <AlertDialog
-                open={Boolean(disableProvisioning)}
-                onOpenChange={(open) => {
-                  if (!open && !busy) setDisableProvisioning(false)
-                }}
-              >
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle className="wrap-anywhere">
-                      Disable provisioning?
-                    </AlertDialogTitle>
-                    <AlertDialogDescription className="wrap-anywhere">
-                      This blocks new provisioning requests across all
-                      namespaces. Other settings in this form will also be
-                      saved.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel disabled={!!busy}>
-                      Cancel
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      disabled={!!busy}
-                      onClick={() => {
-                        void saveSettings()
-                      }}
+          <div className="flex flex-col gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Platform settings</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    if (settings.provisioningEnabled && !provEnabled)
+                      setDisableProvisioning(true)
+                    else void saveSettings()
+                  }}
+                  className="flex flex-col gap-4"
+                >
+                  <FieldGroup className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <Field>
+                      <FieldLabel htmlFor="sys-default-quota">
+                        Default namespace quota
+                      </FieldLabel>
+                      <Input
+                        id="sys-default-quota"
+                        type="number"
+                        min="0"
+                        value={defaultQuota}
+                        onChange={(event) =>
+                          setDefaultQuota(event.target.value)
+                        }
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="sys-tenant-limit">
+                        Tenant provisioning limit
+                      </FieldLabel>
+                      <Input
+                        id="sys-tenant-limit"
+                        type="number"
+                        min="0"
+                        value={provTenantLimit}
+                        onChange={(event) =>
+                          setProvTenantLimit(event.target.value)
+                        }
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="sys-concurrent-limit">
+                        Concurrent provisioning
+                      </FieldLabel>
+                      <Input
+                        id="sys-concurrent-limit"
+                        type="number"
+                        min="0"
+                        value={provConcurrentLimit}
+                        onChange={(event) =>
+                          setProvConcurrentLimit(event.target.value)
+                        }
+                      />
+                    </Field>
+                    <Field
+                      orientation="horizontal"
+                      className="items-center justify-between self-end pb-2"
                     >
-                      Disable and save
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </CardContent>
-          </Card>
+                      <FieldLabel htmlFor="sys-prov-enabled">
+                        Provisioning enabled
+                      </FieldLabel>
+                      <Switch
+                        id="sys-prov-enabled"
+                        checked={provEnabled}
+                        onCheckedChange={setProvEnabled}
+                      />
+                    </Field>
+                  </FieldGroup>
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={busy !== ""}>
+                      {busy === "admin/settings" ? (
+                        <Spinner data-icon="inline-start" />
+                      ) : null}
+                      {busy === "admin/settings" ? "Saving" : "Save settings"}
+                    </Button>
+                  </div>
+                </form>
+                <AlertDialog
+                  open={Boolean(disableProvisioning)}
+                  onOpenChange={(open) => {
+                    if (!open && !busy) setDisableProvisioning(false)
+                  }}
+                >
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle className="wrap-anywhere">
+                        Disable provisioning?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription className="wrap-anywhere">
+                        This blocks new provisioning requests across all
+                        namespaces. Other settings in this form will also be
+                        saved.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel disabled={!!busy}>
+                        Cancel
+                      </AlertDialogCancel>
+                      <AlertDialogAction
+                        variant="destructive"
+                        disabled={!!busy}
+                        onClick={() => {
+                          void saveSettings()
+                        }}
+                      >
+                        Disable and save
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </CardContent>
+            </Card>
+            <DefaultTenantPolicyCard
+              policy={settings.defaultTenantPolicy}
+              onSaved={(next) =>
+                setSettings((current) =>
+                  current ? { ...current, defaultTenantPolicy: next } : current
+                )
+              }
+            />
+          </div>
         )}
       </TabsContent>
       <TabsContent value="users" className="grid min-w-0 gap-6">
@@ -1237,6 +1259,23 @@ export function AdminSettingsConsole() {
             </DialogContent>
           )}
         </Dialog>
+      </TabsContent>
+      <TabsContent value="quotas">
+        {users === undefined ? (
+          <Skeleton
+            className="h-48 w-full"
+            aria-label="Loading tenant quotas"
+          />
+        ) : (
+          <TenantQuotasTab
+            namespaces={Array.from(
+              new Set(
+                (users ?? []).map((user) => user.namespace).filter(Boolean)
+              )
+            ).sort()}
+            defaultConfigured={Boolean(settings?.defaultTenantPolicy)}
+          />
+        )}
       </TabsContent>
     </Tabs>
   )
