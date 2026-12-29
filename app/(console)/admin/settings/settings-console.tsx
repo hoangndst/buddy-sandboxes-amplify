@@ -87,6 +87,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
+import { Badge } from "@/components/ui/badge"
 import type { TenantPolicy } from "@/lib/tenant-policy"
 import { DefaultTenantPolicyCard } from "./default-tenant-policy-card"
 import { TenantQuotasTab } from "./tenant-quotas-tab"
@@ -97,10 +98,10 @@ const userColumnVisibility: Record<string, string> = {
   displayName: "w-full min-w-0 whitespace-normal",
   email: "hidden min-w-0 whitespace-normal lg:table-cell lg:w-64",
   namespace: "hidden w-44 xl:table-cell",
-  quota: "hidden w-16 xl:table-cell",
+  quota: "hidden w-28 xl:table-cell",
   disabled: "w-24",
   role: "hidden w-20 sm:table-cell",
-  created: "hidden w-24 xl:table-cell",
+  created: "hidden w-24 min-[1440px]:table-cell",
   actions: "w-12",
 }
 
@@ -483,6 +484,15 @@ export function AdminSettingsConsole() {
             <span className="mt-0.5 block text-muted-foreground sm:hidden">
               {accountRoles[row.original.role] ?? row.original.role}
             </span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-1 text-muted-foreground xl:hidden">
+              {`${row.original.ownedNamespaces ?? 0}/${row.original.effectiveMaxOwnedNamespaces ?? "-"}`}
+              {row.original.maxOwnedNamespaces != null ? (
+                <Badge variant="outline">Override</Badge>
+              ) : null}
+            </span>
+            <span className="mt-0.5 hidden text-muted-foreground min-[1280px]:max-[1439px]:block">
+              {new Date(row.original.created).toLocaleDateString()}
+            </span>
           </span>
         )
       },
@@ -521,8 +531,14 @@ export function AdminSettingsConsole() {
     {
       id: "quota",
       header: "Quota",
-      cell: ({ row: { original: user } }) =>
-        `${user.ownedNamespaces ?? 0}/${user.effectiveMaxOwnedNamespaces ?? "-"}`,
+      cell: ({ row: { original: user } }) => (
+        <span className="inline-flex flex-wrap items-center gap-1">
+          {`${user.ownedNamespaces ?? 0}/${user.effectiveMaxOwnedNamespaces ?? "-"}`}
+          {user.maxOwnedNamespaces != null ? (
+            <Badge variant="outline">Override</Badge>
+          ) : null}
+        </span>
+      ),
     },
     {
       accessorKey: "disabled",

@@ -693,7 +693,7 @@ export function TaskSubmitForm({
         </FieldGroup>
       </div>
       <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
-        <Card>
+        <Card className="max-xl:has-data-[slot=card-footer]:pb-4">
           <CardHeader>
             <CardTitle>Summary</CardTitle>
             <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
