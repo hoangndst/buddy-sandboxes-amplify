@@ -16,6 +16,7 @@ import {
   HouseIcon,
   KeyIcon,
   ListChecksIcon,
+  PlugsIcon,
   MoonIcon,
   RobotIcon,
   ScrollIcon,
@@ -321,6 +322,11 @@ function ConsoleSidebar({
       title: "Credentials",
       url: "/credentials",
       icon: <KeyIcon weight="regular" aria-hidden="true" />,
+    },
+    {
+      title: "Connectors",
+      url: "/connectors",
+      icon: <PlugsIcon weight="regular" aria-hidden="true" />,
     },
     {
       title: "Marketplace",

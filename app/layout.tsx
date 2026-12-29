@@ -23,7 +23,9 @@ export const metadata: Metadata = {
         type: "image/png",
         sizes: "512x512",
       },
+      { url: "/assets/buddy-favicon.ico", type: "image/x-icon" },
     ],
+    shortcut: "/assets/buddy-favicon.ico",
     apple: "/assets/buddy-favicon-180.png",
   },
 }

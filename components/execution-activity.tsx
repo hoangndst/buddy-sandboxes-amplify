@@ -65,11 +65,18 @@ import {
   eventSuites,
   records,
 } from "@/lib/ai-elements"
+import {
+  activitySummaryTitle,
+  frameDurationSeconds,
+  groupActivityRuns,
+  isTurnActivityType,
+  turnDurationSeconds,
+} from "@/lib/activity-summary"
 
 function useExecutionEvents(id: string, live: boolean) {
   const router = useRouter()
   const [rows, setRows] = useState<[string, Frame][]>([])
-  const [status, setStatus] = useState("Loading activity…")
+  const [status, setStatus] = useState("")
   const [attempt, setAttempt] = useState(0)
   const streamRef = useRef<{
     id: string
@@ -162,7 +169,7 @@ function useExecutionEvents(id: string, live: boolean) {
         }
         if (signal.aborted) return
         if (ended || !live) {
-          setStatus(stream.entries.size ? "" : "No recorded activity")
+          setStatus("")
           if (live) router.refresh()
           return
         }
@@ -354,359 +361,446 @@ export function ExecutionActivity({
           </CollapsibleContent>
         </Collapsible>
       )}
-      {rows.map(([key, { data: d, type, seq }]) => {
-        const finalMessage = lastFinalMessageSeq > seq
-        switch (type) {
-          case "status": {
-            const phase = d.phase ?? d.status
-            if (
-              inline &&
-              phase &&
-              [
-                "finished",
-                "completed",
-                "succeeded",
-                "running",
-                "starting",
-                "waking",
-              ].includes(phase)
-            )
-              return null
-            return <StatusBadge key={key} status={phase} />
-          }
-          case "message":
-            return (
-              <Message key={key} from="assistant">
-                <MessageContent>
-                  <MessageResponse>{d.text}</MessageResponse>
-                </MessageContent>
-              </Message>
-            )
-          case "reasoning":
-            return (
-              <Reasoning
-                key={key + String(finalMessage)}
-                defaultOpen={(live || resuming) && !finalMessage}
-                isStreaming={(live || resuming) && !d.done && !finalMessage}
-              >
-                <ReasoningTrigger />
-                <ReasoningContent>{d.text ?? ""}</ReasoningContent>
-              </Reasoning>
-            )
-          case "tool_call": {
-            const input =
-              d.input && typeof d.input === "object"
-                ? (d.input as Record<string, unknown>)
-                : {}
-            const command =
-              typeof d.command === "string"
-                ? d.command
-                : typeof d.input === "string"
-                  ? d.input
-                  : typeof input.command === "string"
-                    ? input.command
-                    : undefined
-            const rawToolStatus =
-              d.is_error || d.error ? "failed" : d.status || "running"
-            const toolStatus =
-              isFinished &&
-              !resuming &&
-              [
+      {(() => {
+        const renderRow = (key: string, frame: Frame) => {
+          const { data: d, type, seq } = frame
+          const finalMessage = lastFinalMessageSeq > seq
+          switch (type) {
+            case "status": {
+              const phase = d.phase ?? d.status
+              if (
+                inline &&
+                phase &&
+                [
+                  "finished",
+                  "completed",
+                  "succeeded",
+                  "running",
+                  "starting",
+                  "waking",
+                ].includes(phase)
+              )
+                return null
+              return <StatusBadge key={key} status={phase} />
+            }
+            case "message":
+              return (
+                <Message key={key} from="assistant">
+                  <MessageContent>
+                    <MessageResponse>{d.text}</MessageResponse>
+                  </MessageContent>
+                </Message>
+              )
+            case "reasoning": {
+              const streaming = (live || resuming) && !d.done && !finalMessage
+              const duration = streaming
+                ? undefined
+                : frameDurationSeconds(frame)
+              return (
+                <Reasoning
+                  key={key}
+                  text={d.text ?? ""}
+                  isStreaming={streaming}
+                  duration={duration}
+                >
+                  <ReasoningTrigger />
+                  <ReasoningContent>{d.text ?? ""}</ReasoningContent>
+                </Reasoning>
+              )
+            }
+            case "tool_call": {
+              const input =
+                d.input && typeof d.input === "object"
+                  ? (d.input as Record<string, unknown>)
+                  : {}
+              const command =
+                typeof d.command === "string"
+                  ? d.command
+                  : typeof d.input === "string"
+                    ? d.input
+                    : typeof input.command === "string"
+                      ? input.command
+                      : undefined
+              const rawToolStatus =
+                d.is_error || d.error ? "failed" : d.status || "running"
+              const toolStatus =
+                isFinished &&
+                !resuming &&
+                [
+                  "running",
+                  "pending",
+                  "inProgress",
+                  "in_progress",
+                  "awaiting_approval",
+                ].includes(rawToolStatus)
+                  ? ["failed", "cancelled"].includes(
+                      (latestPhase ?? initialStatus ?? "").toLowerCase()
+                    )
+                    ? "cancelled"
+                    : "completed"
+                  : rawToolStatus
+              const isSubagent =
+                d.kind === "subagent" ||
+                typeof input.subagent_type === "string" ||
+                (typeof input.prompt === "string" &&
+                  typeof input.description === "string")
+              if (isSubagent) {
+                const out = [d.output, d.error]
+                  .filter((v) => v != null && eventText(v).trim() !== "")
+                  .map(eventText)
+                  .join("\n")
+                return (
+                  <Subagent
+                    key={key}
+                    name={
+                      typeof input.description === "string"
+                        ? input.description
+                        : (d.name ?? "Subagent")
+                    }
+                    status={toolStatus}
+                    task={
+                      typeof input.subagent_type === "string"
+                        ? `Agent: ${input.subagent_type}`
+                        : undefined
+                    }
+                    response={out || undefined}
+                  />
+                )
+              }
+              if (d.kind === "execute" || (!d.kind && command))
+                return (
+                  <Terminal
+                    key={key}
+                    command={command ?? d.name ?? "command"}
+                    status={toolStatus}
+                    defaultOpen={
+                      toolStatus === "failed" || Boolean(d.is_error)
+                        ? true
+                        : undefined
+                    }
+                    output={
+                      [d.output, d.error]
+                        .filter((v) => v != null && eventText(v).trim() !== "")
+                        .map(eventText)
+                        .join("\n") || undefined
+                    }
+                  />
+                )
+              const toolBlocks = [d.input, d.output, d.error]
+                .map((v, i) => ({ v, i }))
+                .filter(
+                  ({ v }) =>
+                    v != null &&
+                    (typeof v !== "string" || v.trim() !== "") &&
+                    eventText(v).trim() !== ""
+                )
+              const lowerName = (d.name ?? "").trim().toLowerCase()
+              if (
+                inline &&
+                toolBlocks.length === 0 &&
+                (["todowrite", "todoread", "apply_patch"].includes(lowerName) ||
+                  /^\d+\s+todos?$/.test(lowerName) ||
+                  lowerName.startsWith("success. updated the following files"))
+              )
+                return null
+              const toolState =
+                toolStatus === "failed"
+                  ? "output-error"
+                  : toolStatus === "completed"
+                    ? "output-available"
+                    : toolStatus === "pending"
+                      ? "input-streaming"
+                      : toolStatus === "awaiting_approval"
+                        ? "approval-requested"
+                        : "input-available"
+              const toolRunning = [
                 "running",
                 "pending",
                 "inProgress",
                 "in_progress",
                 "awaiting_approval",
-              ].includes(rawToolStatus)
-                ? ["failed", "cancelled"].includes(
-                    (latestPhase ?? initialStatus ?? "").toLowerCase()
-                  )
-                  ? "cancelled"
-                  : "completed"
-                : rawToolStatus
-            const isSubagent =
-              d.kind === "subagent" ||
-              typeof input.subagent_type === "string" ||
-              (typeof input.prompt === "string" &&
-                typeof input.description === "string")
-            if (isSubagent) {
-              const out = [d.output, d.error]
-                .filter((v) => v != null && eventText(v).trim() !== "")
-                .map(eventText)
-                .join("\n")
+              ].includes(toolStatus)
               return (
-                <Subagent
+                <Tool
                   key={key}
-                  name={
-                    typeof input.description === "string"
-                      ? input.description
-                      : (d.name ?? "Subagent")
-                  }
-                  status={toolStatus}
-                  task={
-                    typeof input.subagent_type === "string"
-                      ? `Agent: ${input.subagent_type}`
-                      : undefined
-                  }
-                  response={out || undefined}
+                  hasOutput={toolBlocks.length > 0}
+                  running={toolRunning}
+                  failed={toolStatus === "failed" || Boolean(d.is_error)}
+                >
+                  <ToolHeader
+                    title={d.name}
+                    type="tool-command"
+                    state={toolState}
+                  />
+                  {toolBlocks.length > 0 && (
+                    <ToolContent className="flex flex-col gap-2">
+                      {toolBlocks.map(({ v, i }) => (
+                        <CodeBlock
+                          key={i}
+                          size="sm"
+                          variant={i === 2 ? "destructive" : "default"}
+                        >
+                          <CodeBlockContent wrap className="max-h-64">
+                            {i === 0 && typeof v !== "string"
+                              ? JSON.stringify(v, null, 2)
+                              : eventText(v)}
+                          </CodeBlockContent>
+                        </CodeBlock>
+                      ))}
+                      {d.truncated && "Output truncated"}
+                    </ToolContent>
+                  )}
+                </Tool>
+              )
+            }
+            case "input_required": {
+              const reqID = normalizeRequestID(d.request_id ?? d.requestId)
+              if (
+                !reqID ||
+                isInputAnswered({ seq, type, data: d }, responseSeqs)
+              )
+                return null
+              // Active approvals/questions render in the pinned slot below so parallel
+              // tool outputs never bury them mid-timeline.
+              if (!isFinished) return null
+              if (inline) return null
+              const target = inputLabels.get(reqID)
+              const shortTarget =
+                target && target.length > 64
+                  ? target.slice(0, 61) + "…"
+                  : target
+              return (
+                <StatusBadge
+                  key={key}
+                  status="cancelled"
+                  label={shortTarget ? `Expired (${shortTarget})` : "Expired"}
                 />
               )
             }
-            if (d.kind === "execute" || (!d.kind && command))
+            case "input_response": {
+              if (inline && d.decision === "approve") return null
+              const target =
+                d.request_id != null
+                  ? inputLabels.get(String(d.request_id))
+                  : undefined
+              const shortTarget =
+                target && target.length > 64
+                  ? target.slice(0, 61) + "…"
+                  : target
+              const decision = inputDecisionLabel(d.decision)
               return (
-                <Terminal
+                <StatusBadge
                   key={key}
-                  command={command ?? d.name ?? "command"}
-                  status={toolStatus}
-                  output={
-                    [d.output, d.error]
-                      .filter((v) => v != null && eventText(v).trim() !== "")
-                      .map(eventText)
-                      .join("\n") || undefined
-                  }
+                  status={d.decision || "submitted"}
+                  label={shortTarget ? `${decision}: ${shortTarget}` : decision}
                 />
               )
-            const toolBlocks = [d.input, d.output, d.error]
-              .map((v, i) => ({ v, i }))
-              .filter(
-                ({ v }) =>
-                  v != null &&
-                  (typeof v !== "string" || v.trim() !== "") &&
-                  eventText(v).trim() !== ""
+            }
+            case "plan": {
+              const entries = (d.entries ?? []).map((entry) => {
+                const status =
+                  isFinished &&
+                  !resuming &&
+                  ["in_progress", "inProgress", "running"].includes(
+                    entry.status
+                  )
+                    ? isTerminalFailure
+                      ? terminalOutcome
+                      : "pending"
+                    : entry.status
+                return { ...entry, status }
+              })
+              return <Plan key={key} entries={entries} />
+            }
+            case "file_change":
+              if (key !== firstFileChangeKey) return null
+              return (
+                <FileTree key="file-tree-grouped" files={groupedFileChanges} />
               )
-            const lowerName = (d.name ?? "").trim().toLowerCase()
-            if (
-              inline &&
-              toolBlocks.length === 0 &&
-              (["todowrite", "todoread", "apply_patch"].includes(lowerName) ||
-                /^\d+\s+todos?$/.test(lowerName) ||
-                lowerName.startsWith("success. updated the following files"))
-            )
-              return null
-            return (
-              <Tool key={key}>
-                <ToolHeader
-                  title={d.name}
-                  type="tool-command"
-                  state={
-                    toolStatus === "failed"
-                      ? "output-error"
-                      : toolStatus === "completed"
-                        ? "output-available"
-                        : toolStatus === "pending"
-                          ? "input-streaming"
-                          : toolStatus === "awaiting_approval"
-                            ? "approval-requested"
-                            : "input-available"
-                  }
+            case "file_tree":
+              return (
+                <FileTree
+                  key={key}
+                  files={records(d.files)
+                    .filter((v) => typeof v.path === "string")
+                    .map((v) => ({
+                      path: String(v.path),
+                      diff: typeof v.diff === "string" ? v.diff : undefined,
+                    }))}
                 />
-                {toolBlocks.length > 0 && (
-                  <ToolContent className="flex flex-col gap-2">
-                    {toolBlocks.map(({ v, i }) => (
-                      <CodeBlock
-                        key={i}
-                        size="sm"
-                        variant={i === 2 ? "destructive" : "default"}
-                      >
-                        <CodeBlockContent wrap className="max-h-64">
-                          {i === 0 && typeof v !== "string"
-                            ? JSON.stringify(v, null, 2)
-                            : eventText(v)}
-                        </CodeBlockContent>
-                      </CodeBlock>
-                    ))}
-                    {d.truncated && "Output truncated"}
-                  </ToolContent>
-                )}
-              </Tool>
-            )
-          }
-          case "input_required": {
-            const reqID = normalizeRequestID(d.request_id ?? d.requestId)
-            if (!reqID || isInputAnswered({ seq, type, data: d }, responseSeqs))
-              return null
-            // Active approvals/questions render in the pinned slot below so parallel
-            // tool outputs never bury them mid-timeline.
-            if (!isFinished) return null
-            if (inline) return null
-            const target = inputLabels.get(reqID)
-            const shortTarget =
-              target && target.length > 64 ? target.slice(0, 61) + "…" : target
-            return (
-              <StatusBadge
-                key={key}
-                status="cancelled"
-                label={shortTarget ? `Expired (${shortTarget})` : "Expired"}
-              />
-            )
-          }
-          case "input_response": {
-            if (inline && d.decision === "approve") return null
-            const target =
-              d.request_id != null
-                ? inputLabels.get(String(d.request_id))
-                : undefined
-            const shortTarget =
-              target && target.length > 64 ? target.slice(0, 61) + "…" : target
-            const decision = inputDecisionLabel(d.decision)
-            return (
-              <StatusBadge
-                key={key}
-                status={d.decision || "submitted"}
-                label={shortTarget ? `${decision}: ${shortTarget}` : decision}
-              />
-            )
-          }
-          case "plan": {
-            const entries = (d.entries ?? []).map((entry) => {
+              )
+            case "usage":
+            case "context":
+              return <Context key={key} {...d} />
+            case "checkpoint":
+              return (
+                <Checkpoint
+                  key={key}
+                  label={d.text ?? d.message ?? String(d.label ?? "Checkpoint")}
+                />
+              )
+            case "chain_of_thought":
+              return (
+                <ChainOfThought
+                  key={key}
+                  title={String(d.title ?? "Activity")}
+                  status={d.status}
+                >
+                  {activitySteps(d.steps).map((step, i) => (
+                    <Task key={i} {...step} />
+                  ))}
+                </ChainOfThought>
+              )
+            case "queue":
+              return <Queue key={key} items={activitySteps(d.items)} />
+            case "task":
+              return (
+                <Task
+                  key={key}
+                  title={String(d.title ?? d.name ?? "Task")}
+                  status={d.status}
+                  steps={activitySteps(d.steps)}
+                />
+              )
+            case "subagent": {
+              const rawStatus = d.status ?? "running"
               const status =
                 isFinished &&
                 !resuming &&
-                ["in_progress", "inProgress", "running"].includes(entry.status)
+                [
+                  "running",
+                  "pending",
+                  "inProgress",
+                  "in_progress",
+                  "awaiting_approval",
+                ].includes(rawStatus)
                   ? isTerminalFailure
                     ? terminalOutcome
-                    : "pending"
-                  : entry.status
-              return { ...entry, status }
-            })
-            return <Plan key={key} entries={entries} />
+                    : "completed"
+                  : rawStatus
+              return (
+                <Subagent
+                  key={key}
+                  name={d.name ?? "Agent"}
+                  status={status}
+                  task={typeof d.task === "string" ? d.task : undefined}
+                  response={
+                    typeof d.response === "string" ? d.response : d.text
+                  }
+                  steps={activitySteps(d.steps)}
+                />
+              )
+            }
+            case "sources":
+              return <Sources key={key} sources={eventSources(d.sources)} />
+            case "inline_citation": {
+              const source = eventSources([d])[0]
+              return source ? (
+                <InlineCitation key={key} source={source} />
+              ) : null
+            }
+            case "stack_trace":
+              return (
+                <StackTrace
+                  key={key}
+                  stack={
+                    d.text ??
+                    (d.stack != null
+                      ? eventText(d.stack)
+                      : d.error != null
+                        ? eventText(d.error)
+                        : "")
+                  }
+                />
+              )
+            case "test_results":
+              return <TestResults key={key} suites={eventSuites(d.suites)} />
+            case "terminal":
+              return (
+                <Terminal
+                  key={key}
+                  command={String(d.command ?? "Terminal")}
+                  status={d.status}
+                  output={d.text ?? eventText(d.output)}
+                />
+              )
+            case "suggestion":
+              return (
+                <Suggestion
+                  key={key}
+                  disabled={!onSuggestion}
+                  onClick={() => onSuggestion?.(d.text ?? "")}
+                >
+                  {d.text}
+                </Suggestion>
+              )
+            case "warning":
+            case "error":
+              return (
+                <Alert
+                  key={key}
+                  variant={type === "error" ? "destructive" : "warning"}
+                >
+                  <AlertTitle>
+                    {eventText(d.message ?? d.error ?? d.text ?? type)}
+                  </AlertTitle>
+                </Alert>
+              )
+            default:
+              // Plain stdout/stderr and unknown event payloads remain available
+              // from the task detail page, keeping the chat timeline focused.
+              return null
           }
-          case "file_change":
-            if (key !== firstFileChangeKey) return null
-            return (
-              <FileTree key="file-tree-grouped" files={groupedFileChanges} />
-            )
-          case "file_tree":
-            return (
-              <FileTree
-                key={key}
-                files={records(d.files)
-                  .filter((v) => typeof v.path === "string")
-                  .map((v) => ({
-                    path: String(v.path),
-                    diff: typeof v.diff === "string" ? v.diff : undefined,
-                  }))}
-              />
-            )
-          case "usage":
-          case "context":
-            return <Context key={key} {...d} />
-          case "checkpoint":
-            return (
-              <Checkpoint
-                key={key}
-                label={d.text ?? d.message ?? String(d.label ?? "Checkpoint")}
-              />
-            )
-          case "chain_of_thought":
-            return (
-              <ChainOfThought
-                key={key}
-                title={String(d.title ?? "Activity")}
-                status={d.status}
-              >
-                {activitySteps(d.steps).map((step, i) => (
-                  <Task key={i} {...step} />
-                ))}
-              </ChainOfThought>
-            )
-          case "queue":
-            return <Queue key={key} items={activitySteps(d.items)} />
-          case "task":
-            return (
-              <Task
-                key={key}
-                title={String(d.title ?? d.name ?? "Task")}
-                status={d.status}
-                steps={activitySteps(d.steps)}
-              />
-            )
-          case "subagent": {
-            const rawStatus = d.status ?? "running"
-            const status =
-              isFinished &&
-              !resuming &&
-              [
-                "running",
-                "pending",
-                "inProgress",
-                "in_progress",
-                "awaiting_approval",
-              ].includes(rawStatus)
-                ? isTerminalFailure
-                  ? terminalOutcome
-                  : "completed"
-                : rawStatus
-            return (
-              <Subagent
-                key={key}
-                name={d.name ?? "Agent"}
-                status={status}
-                task={typeof d.task === "string" ? d.task : undefined}
-                response={typeof d.response === "string" ? d.response : d.text}
-                steps={activitySteps(d.steps)}
-              />
-            )
-          }
-          case "sources":
-            return <Sources key={key} sources={eventSources(d.sources)} />
-          case "inline_citation": {
-            const source = eventSources([d])[0]
-            return source ? <InlineCitation key={key} source={source} /> : null
-          }
-          case "stack_trace":
-            return (
-              <StackTrace
-                key={key}
-                stack={
-                  d.text ??
-                  (d.stack != null
-                    ? eventText(d.stack)
-                    : d.error != null
-                      ? eventText(d.error)
-                      : "")
-                }
-              />
-            )
-          case "test_results":
-            return <TestResults key={key} suites={eventSuites(d.suites)} />
-          case "terminal":
-            return (
-              <Terminal
-                key={key}
-                command={String(d.command ?? "Terminal")}
-                status={d.status}
-                output={d.text ?? eventText(d.output)}
-              />
-            )
-          case "suggestion":
-            return (
-              <Suggestion
-                key={key}
-                disabled={!onSuggestion}
-                onClick={() => onSuggestion?.(d.text ?? "")}
-              >
-                {d.text}
-              </Suggestion>
-            )
-          case "warning":
-          case "error":
-            return (
-              <Alert
-                key={key}
-                variant={type === "error" ? "destructive" : "warning"}
-              >
-                <AlertTitle>
-                  {eventText(d.message ?? d.error ?? d.text ?? type)}
-                </AlertTitle>
-              </Alert>
-            )
-          default:
-            // Plain stdout/stderr and unknown event payloads remain available
-            // from the task detail page, keeping the chat timeline focused.
-            return null
         }
-      })}
+        if (!inline) return rows.map(([key, frame]) => renderRow(key, frame))
+        const groups = groupActivityRuns(
+          rows,
+          ([, frame]) => isTurnActivityType(frame.type),
+          ([key, frame]) => renderRow(key, frame) == null
+        )
+        const turnLive =
+          (live || resuming) && !isFinished && lastFinalMessageSeq < 0
+        return groups.map((group, index) => {
+          if (group.kind === "item") {
+            const [key, frame] = group.item
+            return renderRow(key, frame)
+          }
+          const activity = group.items
+          const summaryRunning = turnLive && index === groups.length - 1
+          const failedCount = activity.filter(([, frame]) => {
+            const status = String(frame.data.status ?? "")
+            return (
+              frame.data.is_error === true ||
+              status === "failed" ||
+              status === "error"
+            )
+          }).length
+          return (
+            <ChainOfThought
+              key={`activity-${activity[0][0]}`}
+              title={activitySummaryTitle({
+                running: summaryRunning,
+                stepCount: activity.length,
+                durationSeconds: turnDurationSeconds(
+                  activity.map(([, item]) => item)
+                ),
+                failedCount,
+              })}
+              status={
+                summaryRunning
+                  ? "running"
+                  : failedCount > 0
+                    ? "failed"
+                    : "completed"
+              }
+            >
+              {activity.map(([activityKey, activityFrame]) =>
+                renderRow(activityKey, activityFrame)
+              )}
+            </ChainOfThought>
+          )
+        })
+      })()}
       {!isFinished && pendingInputs.length > 0 && (
         <div className="grid max-w-full min-w-0 gap-2">
           {latestPhase === "waiting_for_input_detached" && (
@@ -734,7 +828,7 @@ export function ExecutionActivity({
           </MessageContent>
         </Message>
       )}
-      {status && (
+      {(status === "Reconnecting…" || status === "Activity unavailable") && (
         <div
           role="status"
           className="flex items-center gap-2 text-sm text-muted-foreground"

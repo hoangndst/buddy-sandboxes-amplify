@@ -11,6 +11,7 @@ import {
   HouseIcon,
   KeyIcon,
   ListChecksIcon,
+  PlugsIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   RobotIcon,
@@ -81,6 +82,13 @@ const COMMAND_SECTIONS: CommandSection[] = [
         href: "/credentials",
         keywords: ["secrets", "api keys"],
         icon: KeyIcon,
+      },
+      {
+        id: "connectors",
+        title: "Connectors",
+        href: "/connectors",
+        keywords: ["apps", "mcp", "catalog"],
+        icon: PlugsIcon,
       },
       {
         id: "threads",

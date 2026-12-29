@@ -33,6 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -320,7 +321,7 @@ export function SkillsConsole() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-full min-w-0">Skill</TableHead>
-                    <TableHead className="hidden w-64 lg:table-cell">
+                    <TableHead className="hidden w-44 lg:table-cell xl:w-64">
                       Description
                     </TableHead>
                     <TableHead className="hidden w-24 lg:table-cell">
@@ -342,13 +343,45 @@ export function SkillsConsole() {
                     return (
                       <TableRow key={skill.id}>
                         <TableCell className="min-w-0 whitespace-normal">
-                          <Link
-                            className="block font-mono font-medium wrap-anywhere hover:underline"
-                            href={href}
-                            title={skill.name}
-                          >
-                            {skill.name}
-                          </Link>
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <Link
+                              className="block min-w-0 font-mono font-medium wrap-anywhere hover:underline"
+                              href={href}
+                              title={skill.name}
+                            >
+                              {skill.name}
+                            </Link>
+                            {(skill.defaultForNamespace ||
+                              skill.connectorSlug ||
+                              skill.sourceType === "git_pointer") && (
+                              <span className="flex max-w-full min-w-0 flex-wrap gap-1">
+                                {skill.defaultForNamespace ? (
+                                  <Badge
+                                    variant="secondary"
+                                    className="max-w-full"
+                                  >
+                                    <span className="truncate">
+                                      Namespace default
+                                    </span>
+                                  </Badge>
+                                ) : null}
+                                {skill.connectorSlug ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="max-w-full font-mono"
+                                    title={`Connector ${skill.connectorSlug}`}
+                                  >
+                                    <span className="truncate">
+                                      {skill.connectorSlug}
+                                    </span>
+                                  </Badge>
+                                ) : null}
+                                {skill.sourceType === "git_pointer" ? (
+                                  <Badge variant="muted">Git</Badge>
+                                ) : null}
+                              </span>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell
                           className="hidden max-w-96 truncate text-muted-foreground lg:table-cell"

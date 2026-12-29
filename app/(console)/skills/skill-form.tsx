@@ -31,6 +31,10 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { OptionSelect } from "@/components/connector-controls"
+import { SlashWrap } from "@/components/slash-wrap"
+import { connectorGet } from "@/lib/connector-client"
+import { connectorOptionLabel, type Connector } from "@/lib/connector-types"
 import { ImportSkillButton, skillRequest } from "./skill-client"
 import {
   blankSkill,
@@ -72,12 +76,15 @@ export function SkillForm({
           description: skill.description ?? "",
           content: skill.content ?? "",
           enabled: skill.enabled,
+          connectorSlug: skill.connectorSlug ?? "",
+          defaultForNamespace: Boolean(skill.defaultForNamespace),
         }
       : (initial ?? blankSkill)
   )
   const [mode, setMode] = useState<"write" | "preview">("write")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [connectors, setConnectors] = useState<Connector[]>([])
 
   useEffect(() => {
     if (!fromImport || skill) return
@@ -92,6 +99,19 @@ export function SkillForm({
     }
     void Promise.resolve().then(() => setDraft({ ...blankSkill, ...imported }))
   }, [fromImport, skill])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void connectorGet<{ connectors: Connector[] | null }>(
+      "connectors",
+      controller.signal
+    )
+      .then((body) => {
+        if (!controller.signal.aborted) setConnectors(body.connectors ?? [])
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
 
   const { bytes, lines } = skillStats(draft.content)
   const tooLarge = bytes > skillContentLimit
@@ -109,6 +129,8 @@ export function SkillForm({
       description: draft.description.trim(),
       content: draft.content,
       enabled: draft.enabled,
+      connectorSlug: draft.connectorSlug.trim(),
+      defaultForNamespace: draft.defaultForNamespace,
     }
     try {
       await skillRequest(
@@ -139,12 +161,18 @@ export function SkillForm({
     ["Lines", lines.toLocaleString()],
     ["Size", formatBytes(bytes)],
     ["Status", draft.enabled ? "Enabled" : "Disabled"],
+    ...(draft.connectorSlug
+      ? ([["Connector", draft.connectorSlug]] as [string, string][])
+      : []),
+    ...(draft.defaultForNamespace
+      ? ([["Namespace default", "Yes"]] as [string, string][])
+      : []),
   ]
 
   return (
     <form
       onSubmit={save}
-      className="grid min-w-0 gap-8 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
+      className="grid min-w-0 gap-8 pb-[calc(5rem+env(safe-area-inset-bottom))] xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
     >
       <FieldGroup className="min-w-0">
         <FieldSet className="min-w-0">
@@ -181,6 +209,47 @@ export function SkillForm({
                 }
                 placeholder="Review diffs for correctness and style"
               />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="skill-connector">Connector</FieldLabel>
+              <OptionSelect
+                id="skill-connector"
+                value={draft.connectorSlug || "__none__"}
+                disabled={busy}
+                options={[
+                  { value: "__none__", label: "None" },
+                  ...(draft.connectorSlug &&
+                  !connectors.some((item) => item.slug === draft.connectorSlug)
+                    ? [
+                        {
+                          value: draft.connectorSlug,
+                          label: draft.connectorSlug,
+                        },
+                      ]
+                    : []),
+                  ...connectors.map((item) => ({
+                    value: item.slug,
+                    label: connectorOptionLabel(item),
+                  })),
+                ]}
+                onChange={(next) =>
+                  setDraft({
+                    ...draft,
+                    connectorSlug: next === "__none__" ? "" : next,
+                  })
+                }
+              />
+            </Field>
+            <Field orientation="horizontal" className="h-8 sm:self-end">
+              <Switch
+                id="skill-default"
+                checked={draft.defaultForNamespace}
+                disabled={busy}
+                onCheckedChange={(defaultForNamespace) =>
+                  setDraft({ ...draft, defaultForNamespace })
+                }
+              />
+              <FieldLabel htmlFor="skill-default">Namespace default</FieldLabel>
             </Field>
           </div>
         </FieldSet>
@@ -274,7 +343,7 @@ export function SkillForm({
                     className="min-w-0 font-mono wrap-anywhere sm:text-right"
                     title={value}
                   >
-                    {value}
+                    <SlashWrap value={value} />
                   </dd>
                 </div>
               ))}
@@ -315,7 +384,7 @@ export function SkillForm({
           </CardFooter>
         </Card>
       </div>
-      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
         <div className="flex gap-2">
           <Button
             type="submit"

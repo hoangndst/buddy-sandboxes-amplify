@@ -5,6 +5,12 @@ export type Skill = {
   description?: string
   content?: string
   enabled: boolean
+  sourceType?: string
+  connectorSlug?: string
+  defaultForNamespace?: boolean
+  sourceRepo?: string
+  pinnedCommitSha?: string
+  subpath?: string
   createdAt?: string
   updatedAt: string
 }
@@ -14,6 +20,8 @@ export type SkillDraft = {
   description: string
   content: string
   enabled: boolean
+  connectorSlug: string
+  defaultForNamespace: boolean
 }
 
 export const blankSkill: SkillDraft = {
@@ -21,6 +29,8 @@ export const blankSkill: SkillDraft = {
   description: "",
   content: "",
   enabled: true,
+  connectorSlug: "",
+  defaultForNamespace: false,
 }
 
 export const skillContentLimit = 250 * 1024
@@ -36,6 +46,8 @@ export const starterSkills: SkillDraft[] = [
     content:
       "# Code review\n\nReview the diff for correctness first, then style.\n\n- Flag behavior changes that lack tests.\n- Call out error paths that are silently ignored.\n- Keep comments short and actionable.",
     enabled: true,
+    connectorSlug: "",
+    defaultForNamespace: false,
   },
   {
     name: "pr-summary",
@@ -43,6 +55,8 @@ export const starterSkills: SkillDraft[] = [
     content:
       "# PR summary\n\nWrite a short summary for reviewers.\n\n- What changed and why.\n- Risky areas to look at first.\n- How it was tested.",
     enabled: true,
+    connectorSlug: "",
+    defaultForNamespace: false,
   },
   {
     name: "go-conventions",
@@ -50,6 +64,8 @@ export const starterSkills: SkillDraft[] = [
     content:
       "# Go conventions\n\nFollow the conventions already used in this repository.\n\n- Wrap errors with context using %w.\n- Pass context.Context as the first argument.\n- Keep exported identifiers documented.",
     enabled: true,
+    connectorSlug: "",
+    defaultForNamespace: false,
   },
 ]
 
@@ -90,5 +106,7 @@ export function parseSkillMarkdown(text: string, fileName: string): SkillDraft {
     description,
     content: text,
     enabled: true,
+    connectorSlug: "",
+    defaultForNamespace: false,
   }
 }

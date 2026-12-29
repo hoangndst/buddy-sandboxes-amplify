@@ -20,7 +20,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import {
+  Copy,
   DotsThree,
+  EyeIcon,
+  EyeSlashIcon,
   MagnifyingGlassIcon,
   UserPlus,
   ShieldCheck,
@@ -62,6 +65,7 @@ import { Input } from "@/components/ui/input"
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
@@ -170,6 +174,7 @@ export function AdminSettingsConsole() {
   const [issued, setIssued] = useState<{ id: string; token: string } | null>(
     null
   )
+  const [showIssuedToken, setShowIssuedToken] = useState(false)
   const [sandboxUser, setSandboxUser] = useState("")
   const [sandboxes, setSandboxes] = useState<UserSandbox[]>([])
   const [revokeTokenID, setRevokeTokenID] = useState("")
@@ -270,6 +275,7 @@ export function AdminSettingsConsole() {
         response.status === 204 ? null : await response.json().catch(() => null)
       if (data?.token) {
         setIssued({ id: data.id, token: data.token })
+        setShowIssuedToken(false)
         setRevokeTokenID("")
       }
       await refresh()
@@ -350,7 +356,10 @@ export function AdminSettingsConsole() {
         "Token revoked"
       )
     ) {
-      if (issued?.id === id) setIssued(null)
+      if (issued?.id === id) {
+        setIssued(null)
+        setShowIssuedToken(false)
+      }
       setRevokeTokenID("")
     }
   }
@@ -429,7 +438,18 @@ export function AdminSettingsConsole() {
     setRole(user.role)
     setEnabled(!user.disabled)
     setIssued(null)
+    setShowIssuedToken(false)
     setRevokeTokenID("")
+  }
+
+  async function copyIssuedToken() {
+    if (!issued) return
+    try {
+      await navigator.clipboard.writeText(issued.token)
+      toast.add({ title: "API token copied", type: "success" })
+    } catch {
+      toast.add({ title: "Could not copy API token", type: "error" })
+    }
   }
 
   const columns: ColumnDef<User>[] = [
@@ -909,6 +929,7 @@ export function AdminSettingsConsole() {
             if (!open && !busy) {
               setSelectedId("")
               setIssued(null)
+              setShowIssuedToken(false)
               setRevokeTokenID("")
             }
           }}
@@ -1155,12 +1176,44 @@ export function AdminSettingsConsole() {
                       <FieldLabel htmlFor="issued-token">
                         New API token
                       </FieldLabel>
-                      <Input
-                        id="issued-token"
-                        readOnly
-                        value={issued.token}
-                        onFocus={(e) => e.target.select()}
-                      />
+                      <InputGroup className="min-w-0">
+                        <InputGroupInput
+                          id="issued-token"
+                          className="min-w-0"
+                          readOnly
+                          type={showIssuedToken ? "text" : "password"}
+                          autoComplete="off"
+                          spellCheck={false}
+                          value={issued.token}
+                          onFocus={(e) => e.target.select()}
+                        />
+                        <InputGroupAddon align="inline-end">
+                          <InputGroupButton
+                            size="icon-xs"
+                            aria-label={
+                              showIssuedToken
+                                ? "Hide API token"
+                                : "Show API token"
+                            }
+                            onClick={() =>
+                              setShowIssuedToken((current) => !current)
+                            }
+                          >
+                            {showIssuedToken ? (
+                              <EyeSlashIcon aria-hidden="true" />
+                            ) : (
+                              <EyeIcon aria-hidden="true" />
+                            )}
+                          </InputGroupButton>
+                          <InputGroupButton
+                            size="icon-xs"
+                            aria-label="Copy API token"
+                            onClick={() => void copyIssuedToken()}
+                          >
+                            <Copy aria-hidden="true" />
+                          </InputGroupButton>
+                        </InputGroupAddon>
+                      </InputGroup>
                       <FieldDescription>
                         Copy this token now. It appears only once.
                       </FieldDescription>

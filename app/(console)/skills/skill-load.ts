@@ -10,6 +10,12 @@ export const skillSchema = z.object({
   description: z.string().optional(),
   content: z.string().optional(),
   enabled: z.boolean(),
+  sourceType: z.string().optional(),
+  connectorSlug: z.string().optional(),
+  defaultForNamespace: z.boolean().optional(),
+  sourceRepo: z.string().optional(),
+  pinnedCommitSha: z.string().optional(),
+  subpath: z.string().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string(),
 })
