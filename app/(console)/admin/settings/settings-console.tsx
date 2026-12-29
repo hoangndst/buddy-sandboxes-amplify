@@ -20,7 +20,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import {
+  Copy,
   DotsThree,
+  EyeIcon,
+  EyeSlashIcon,
   MagnifyingGlassIcon,
   UserPlus,
   ShieldCheck,
@@ -62,6 +65,7 @@ import { Input } from "@/components/ui/input"
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
@@ -83,6 +87,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
+import { Badge } from "@/components/ui/badge"
 import type { TenantPolicy } from "@/lib/tenant-policy"
 import { DefaultTenantPolicyCard } from "./default-tenant-policy-card"
 import { TenantQuotasTab } from "./tenant-quotas-tab"
@@ -93,10 +98,10 @@ const userColumnVisibility: Record<string, string> = {
   displayName: "w-full min-w-0 whitespace-normal",
   email: "hidden min-w-0 whitespace-normal lg:table-cell lg:w-64",
   namespace: "hidden w-44 xl:table-cell",
-  quota: "hidden w-16 xl:table-cell",
+  quota: "hidden w-28 xl:table-cell",
   disabled: "w-24",
   role: "hidden w-20 sm:table-cell",
-  created: "hidden w-24 xl:table-cell",
+  created: "hidden w-24 min-[1440px]:table-cell",
   actions: "w-12",
 }
 
@@ -170,6 +175,7 @@ export function AdminSettingsConsole() {
   const [issued, setIssued] = useState<{ id: string; token: string } | null>(
     null
   )
+  const [showIssuedToken, setShowIssuedToken] = useState(false)
   const [sandboxUser, setSandboxUser] = useState("")
   const [sandboxes, setSandboxes] = useState<UserSandbox[]>([])
   const [revokeTokenID, setRevokeTokenID] = useState("")
@@ -270,6 +276,7 @@ export function AdminSettingsConsole() {
         response.status === 204 ? null : await response.json().catch(() => null)
       if (data?.token) {
         setIssued({ id: data.id, token: data.token })
+        setShowIssuedToken(false)
         setRevokeTokenID("")
       }
       await refresh()
@@ -350,7 +357,10 @@ export function AdminSettingsConsole() {
         "Token revoked"
       )
     ) {
-      if (issued?.id === id) setIssued(null)
+      if (issued?.id === id) {
+        setIssued(null)
+        setShowIssuedToken(false)
+      }
       setRevokeTokenID("")
     }
   }
@@ -429,7 +439,18 @@ export function AdminSettingsConsole() {
     setRole(user.role)
     setEnabled(!user.disabled)
     setIssued(null)
+    setShowIssuedToken(false)
     setRevokeTokenID("")
+  }
+
+  async function copyIssuedToken() {
+    if (!issued) return
+    try {
+      await navigator.clipboard.writeText(issued.token)
+      toast.add({ title: "API token copied", type: "success" })
+    } catch {
+      toast.add({ title: "Could not copy API token", type: "error" })
+    }
   }
 
   const columns: ColumnDef<User>[] = [
@@ -462,6 +483,15 @@ export function AdminSettingsConsole() {
             </span>
             <span className="mt-0.5 block text-muted-foreground sm:hidden">
               {accountRoles[row.original.role] ?? row.original.role}
+            </span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-1 text-muted-foreground xl:hidden">
+              {`${row.original.ownedNamespaces ?? 0}/${row.original.effectiveMaxOwnedNamespaces ?? "-"}`}
+              {row.original.maxOwnedNamespaces != null ? (
+                <Badge variant="outline">Override</Badge>
+              ) : null}
+            </span>
+            <span className="mt-0.5 hidden text-muted-foreground min-[1280px]:max-[1439px]:block">
+              {new Date(row.original.created).toLocaleDateString()}
             </span>
           </span>
         )
@@ -501,8 +531,14 @@ export function AdminSettingsConsole() {
     {
       id: "quota",
       header: "Quota",
-      cell: ({ row: { original: user } }) =>
-        `${user.ownedNamespaces ?? 0}/${user.effectiveMaxOwnedNamespaces ?? "-"}`,
+      cell: ({ row: { original: user } }) => (
+        <span className="inline-flex flex-wrap items-center gap-1">
+          {`${user.ownedNamespaces ?? 0}/${user.effectiveMaxOwnedNamespaces ?? "-"}`}
+          {user.maxOwnedNamespaces != null ? (
+            <Badge variant="outline">Override</Badge>
+          ) : null}
+        </span>
+      ),
     },
     {
       accessorKey: "disabled",
@@ -909,6 +945,7 @@ export function AdminSettingsConsole() {
             if (!open && !busy) {
               setSelectedId("")
               setIssued(null)
+              setShowIssuedToken(false)
               setRevokeTokenID("")
             }
           }}
@@ -1155,12 +1192,44 @@ export function AdminSettingsConsole() {
                       <FieldLabel htmlFor="issued-token">
                         New API token
                       </FieldLabel>
-                      <Input
-                        id="issued-token"
-                        readOnly
-                        value={issued.token}
-                        onFocus={(e) => e.target.select()}
-                      />
+                      <InputGroup className="min-w-0">
+                        <InputGroupInput
+                          id="issued-token"
+                          className="min-w-0"
+                          readOnly
+                          type={showIssuedToken ? "text" : "password"}
+                          autoComplete="off"
+                          spellCheck={false}
+                          value={issued.token}
+                          onFocus={(e) => e.target.select()}
+                        />
+                        <InputGroupAddon align="inline-end">
+                          <InputGroupButton
+                            size="icon-xs"
+                            aria-label={
+                              showIssuedToken
+                                ? "Hide API token"
+                                : "Show API token"
+                            }
+                            onClick={() =>
+                              setShowIssuedToken((current) => !current)
+                            }
+                          >
+                            {showIssuedToken ? (
+                              <EyeSlashIcon aria-hidden="true" />
+                            ) : (
+                              <EyeIcon aria-hidden="true" />
+                            )}
+                          </InputGroupButton>
+                          <InputGroupButton
+                            size="icon-xs"
+                            aria-label="Copy API token"
+                            onClick={() => void copyIssuedToken()}
+                          >
+                            <Copy aria-hidden="true" />
+                          </InputGroupButton>
+                        </InputGroupAddon>
+                      </InputGroup>
                       <FieldDescription>
                         Copy this token now. It appears only once.
                       </FieldDescription>

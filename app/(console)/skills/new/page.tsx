@@ -13,7 +13,8 @@ import { failConsoleLoad } from "@/components/load-error"
 import { Separator } from "@/components/ui/separator"
 import { loadSkill } from "../skill-load"
 import { SkillForm } from "../skill-form"
-import { starterSkills, type SkillDraft } from "../skill-types"
+import { slugPattern } from "@/lib/connector-types"
+import { blankSkill, starterSkills, type SkillDraft } from "../skill-types"
 
 export const metadata = { title: "Create skill" }
 
@@ -29,9 +30,12 @@ export default async function NewSkillPage({
   const params = await searchParams
   const template = single(params.template)
   const from = single(params.from)
+  const connector = single(params.connector) ?? ""
   let initial: SkillDraft | undefined = starterSkills.find(
     (item) => item.name === template
   )
+  if (!initial && slugPattern.test(connector))
+    initial = { ...blankSkill, connectorSlug: connector }
   if (from) {
     const source = await loadSkill(from)
     if ("error" in source) failConsoleLoad(source)
@@ -40,6 +44,8 @@ export default async function NewSkillPage({
       description: source.data.description ?? "",
       content: source.data.content ?? "",
       enabled: source.data.enabled,
+      connectorSlug: source.data.connectorSlug ?? "",
+      defaultForNamespace: Boolean(source.data.defaultForNamespace),
     }
   }
   return (
@@ -66,7 +72,7 @@ export default async function NewSkillPage({
       </header>
       <Separator />
       <SkillForm
-        key={`${single(params.from) ?? ""}:${template ?? ""}:${single(params.source) ?? ""}`}
+        key={`${single(params.from) ?? ""}:${template ?? ""}:${connector}:${single(params.source) ?? ""}`}
         initial={initial}
         fromImport={single(params.source) === "import"}
       />

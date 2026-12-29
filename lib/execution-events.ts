@@ -32,7 +32,20 @@ export type EventData = Record<string, unknown> & {
   delta?: boolean
   is_error?: boolean
 }
-export type Frame = { seq: number; type: string; data: EventData }
+export type Frame = {
+  seq: number
+  type: string
+  data: EventData
+  ts?: string
+  endedTs?: string
+}
+function stampFrame(previous: Frame | undefined, next: Frame): Frame {
+  return {
+    ...next,
+    ts: previous?.ts ?? next.ts,
+    endedTs: next.ts ?? previous?.endedTs ?? next.endedTs,
+  }
+}
 const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v)
     ? (v as Record<string, unknown>)
@@ -278,48 +291,59 @@ export function foldEvent(rows: Map<string, Frame>, raw: Frame) {
         data.delta === true
           ? eventText(previous.output ?? "") + eventText(data.output ?? "")
           : (data.output ?? previous.output)
-      merged.status = data.status ?? (data.delta ? "running" : "completed")
+      merged.status =
+        (typeof data.status === "string" && data.status.trim()) ||
+        (data.delta ? "running" : "completed")
       merged.is_error = previous.is_error || data.is_error
     }
-    rows.set(key, {
-      ...frame,
-      seq: previousFrame ? previousFrame.seq : frame.seq,
-      type: "tool_call",
-      data: merged,
-    })
+    rows.set(
+      key,
+      stampFrame(previousFrame, {
+        ...frame,
+        seq: previousFrame ? previousFrame.seq : frame.seq,
+        type: "tool_call",
+        data: merged,
+      })
+    )
   } else if (previous && type === "subagent") {
     const merged = { ...previous }
     for (const [k, value] of Object.entries(data))
       if (value !== undefined) merged[k] = value
-    rows.set(key, { ...frame, data: merged })
+    rows.set(key, stampFrame(previousFrame, { ...frame, data: merged }))
   } else if (previous && textPart) {
-    rows.set(key, {
-      ...frame,
-      data: {
-        ...previous,
-        ...data,
-        text: data.final
-          ? data.text || previous.text
-          : (previous.text ?? "") + (data.text ?? ""),
-      },
-    })
+    rows.set(
+      key,
+      stampFrame(previousFrame, {
+        ...frame,
+        data: {
+          ...previous,
+          ...data,
+          text: data.final
+            ? data.text || previous.text
+            : (previous.text ?? "") + (data.text ?? ""),
+        },
+      })
+    )
   } else
     rows.set(
       key,
-      tool
-        ? {
-            ...frame,
-            type: "tool_call",
-            data: {
-              ...data,
-              status:
-                type === "tool_result"
-                  ? data.delta
-                    ? "running"
-                    : "completed"
-                  : data.status,
-            },
-          }
-        : frame
+      stampFrame(
+        undefined,
+        tool
+          ? {
+              ...frame,
+              type: "tool_call",
+              data: {
+                ...data,
+                status:
+                  type === "tool_result"
+                    ? data.delta
+                      ? "running"
+                      : "completed"
+                    : data.status,
+              },
+            }
+          : frame
+      )
     )
 }

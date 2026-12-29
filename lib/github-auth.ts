@@ -45,6 +45,25 @@ export function sameSecret(left: string, right: string) {
   return a.length === b.length && a.length > 0 && timingSafeEqual(a, b)
 }
 
+export function requestOrigin(request: Request) {
+  const origin = request.headers.get("origin")?.trim()
+  if (origin) {
+    try {
+      const parsed = new URL(origin)
+      if (parsed.protocol === "http:" || parsed.protocol === "https:")
+        return parsed.origin
+    } catch {
+      // Fall through to the request host when Origin is not a URL.
+    }
+  }
+  const url = new URL(request.url)
+  const protocol =
+    request.headers.get("x-forwarded-proto")?.split(",", 1)[0]?.trim() ||
+    url.protocol.slice(0, -1)
+  const host = request.headers.get("host") || url.host
+  return `${protocol}://${host}`
+}
+
 export function hasSameOrigin(request: Request) {
   const origin = request.headers.get("origin")
   const host = request.headers.get("host")

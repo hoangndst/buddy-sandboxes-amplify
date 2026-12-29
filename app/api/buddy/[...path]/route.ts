@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 
-import { hasSameOrigin } from "@/lib/github-auth"
+import { hasSameOrigin, requestOrigin } from "@/lib/github-auth"
 import { namespaceHeader } from "@/lib/namespace"
 import { resourceId, sandboxName } from "@/lib/names"
 import { buddyOrigin, getSession } from "@/lib/session"
@@ -62,6 +62,15 @@ async function proxy(
     if (value) headers.set(name, value)
   }
   headers.set("Authorization", `Bearer ${session.token}`)
+  if (
+    request.method === "POST" &&
+    path.length === 4 &&
+    path[0] === "connectors" &&
+    path[2] === "oauth" &&
+    path[3] === "start"
+  ) {
+    headers.set("origin", requestOrigin(request))
+  }
   if (!headers.has("Accept")) headers.set("Accept", "*/*")
   const namespace = namespaceHeader(session.activeNamespace, session.namespace)
   if (namespace) headers.set("X-Buddy-Namespace", namespace)

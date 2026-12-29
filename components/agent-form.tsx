@@ -145,7 +145,7 @@ function MarketplaceAgentForm({
 
   return (
     <form
-      className="grid min-w-0 gap-8 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
+      className="grid min-w-0 gap-8 pb-[calc(5rem+env(safe-area-inset-bottom))] xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
       action={formAction}
     >
       <input type="hidden" name="harnessId" value={harnessId} />
@@ -321,7 +321,7 @@ function MarketplaceAgentForm({
         </Alert>
       ) : null}
       <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
-        <Card>
+        <Card className="max-xl:has-data-[slot=card-footer]:pb-4">
           <CardHeader>
             <CardTitle>Summary</CardTitle>
             <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
@@ -382,7 +382,7 @@ function MarketplaceAgentForm({
           </CardFooter>
         </Card>
       </div>
-      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
         <div className="flex gap-2">
           <Button
             type="submit"
@@ -561,7 +561,7 @@ function ConsoleAgentForm({
 
   return (
     <form
-      className="grid min-w-0 gap-8 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
+      className="grid min-w-0 gap-8 pb-[calc(5rem+env(safe-area-inset-bottom))] xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
       action={formAction}
     >
       {agent ? <input type="hidden" name="id" value={agent.id} /> : null}
@@ -830,7 +830,7 @@ function ConsoleAgentForm({
         </Collapsible>
       </FieldGroup>
       <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
-        <Card>
+        <Card className="max-xl:has-data-[slot=card-footer]:pb-4">
           <CardHeader>
             <CardTitle>Summary</CardTitle>
             <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
@@ -881,7 +881,7 @@ function ConsoleAgentForm({
           </p>
         ) : null}
       </div>
-      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
         <div className="flex gap-2">
           <Button
             type="submit"

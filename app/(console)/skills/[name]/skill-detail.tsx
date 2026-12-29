@@ -39,6 +39,7 @@ import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { formatRelativeTime } from "@/lib/relative-time"
+import { shortSha } from "@/lib/connector-types"
 import { copySkillYaml, skillRequest } from "../skill-client"
 import { formatBytes, skillPath, skillStats, type Skill } from "../skill-types"
 
@@ -159,6 +160,38 @@ export function SkillDetailsCard({ skill }: { skill: Skill }) {
   }
 
   const rows: [string, string, string?][] = [
+    ...(skill.sourceType === "git_pointer"
+      ? ([["Source", "Git"]] as [string, string][])
+      : []),
+    ...(skill.defaultForNamespace
+      ? ([["Namespace default", "Yes"]] as [string, string][])
+      : []),
+    ...(skill.connectorSlug
+      ? ([["Connector", skill.connectorSlug, skill.connectorSlug]] as [
+          string,
+          string,
+          string,
+        ][])
+      : []),
+    ...(skill.sourceRepo
+      ? ([["Repository", skill.sourceRepo, skill.sourceRepo]] as [
+          string,
+          string,
+          string,
+        ][])
+      : []),
+    ...(skill.pinnedCommitSha
+      ? ([
+          ["Commit", shortSha(skill.pinnedCommitSha), skill.pinnedCommitSha],
+        ] as [string, string, string][])
+      : []),
+    ...(skill.subpath
+      ? ([["Subpath", skill.subpath, skill.subpath]] as [
+          string,
+          string,
+          string,
+        ][])
+      : []),
     ["Lines", lines.toLocaleString()],
     ["Size", formatBytes(bytes)],
     ...(skill.createdAt
@@ -211,8 +244,11 @@ export function SkillDetailsCard({ skill }: { skill: Skill }) {
               key={label}
               className="flex items-center justify-between gap-3"
             >
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="truncate font-mono tabular-nums" title={title}>
+              <dt className="shrink-0 text-muted-foreground">{label}</dt>
+              <dd
+                className="min-w-0 truncate font-mono tabular-nums"
+                title={title}
+              >
                 {value}
               </dd>
             </div>

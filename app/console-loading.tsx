@@ -102,7 +102,8 @@ export function ConsoleLoading({ view, label }: { view: View; label: string }) {
       className={cn("mx-auto w-full", {
         "max-w-7xl":
           view === "overview" || view === "list" || view === "detail",
-        "max-w-3xl": view === "settings" || view === "form",
+        "max-w-3xl": view === "settings",
+        "max-w-6xl": view === "form",
         "max-w-5xl": view === "tokens",
       })}
     >

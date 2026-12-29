@@ -42,6 +42,14 @@ import {
   type ScheduleRun,
 } from "@/lib/schedule"
 
+function runSummary(prompt: string, fallback: string) {
+  const firstLine = prompt
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean)
+  return firstLine?.replace(/\s+/g, " ") || fallback
+}
+
 const statusItems = [
   { value: "all", label: "All statuses" },
   { value: "pending", label: "Pending" },
@@ -341,15 +349,17 @@ export function ScheduleHistory({ schedule }: { schedule: Schedule }) {
                       run.completedAt,
                       run.status
                     )
+                    const summary = runSummary(run.prompt, run.id)
+                    const fullPrompt = run.prompt.trim()
                     return (
                       <TableRow key={run.id}>
                         <TableCell className="min-w-0 whitespace-normal">
                           <Link
-                            className="block font-medium break-words hover:underline"
+                            className="block min-w-0 truncate font-medium hover:underline"
                             href={`/tasks/${encodeURIComponent(run.id)}`}
-                            title={run.prompt}
+                            title={fullPrompt || run.id}
                           >
-                            {run.prompt.trim() || run.id}
+                            {summary}
                           </Link>
                           <span
                             className="mt-0.5 block truncate font-mono text-xs text-muted-foreground"

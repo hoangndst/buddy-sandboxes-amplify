@@ -47,6 +47,7 @@ import { harnessNames } from "@/lib/harness-names"
 import { resourceId } from "@/lib/names"
 import { getProfileImageUrl } from "@/lib/profile-images"
 import { agentSchema } from "@/lib/schemas"
+import { AgentAccessTabs } from "./agent-access"
 import { AgentSchedules } from "./agent-schedules"
 
 function formatDuration(seconds: number) {
@@ -86,6 +87,10 @@ export default async function AgentPage({
     ownerKind: agent.ownerKind,
     ownerNamespace: agent.ownerNamespace,
   })
+  const canManage =
+    access.platformRole === "admin" ||
+    access.namespaceRole === "owner" ||
+    access.namespaceRole === "admin"
   const avatarUrl = await getProfileImageUrl(
     "agent",
     agent.ownerNamespace || "platform",
@@ -245,60 +250,68 @@ export default async function AgentPage({
           className="flex min-w-0 flex-col gap-6"
           aria-label="Agent instructions"
         >
-          {agent.description ? (
-            <AgentMarkdownCard
-              title="Description"
-              content={agent.description}
-            />
-          ) : null}
-          {agent.systemPrompt ? (
-            <AgentMarkdownCard
-              title="System prompt"
-              content={agent.systemPrompt}
-              source
-            />
-          ) : null}
-          {agent.verificationCommand ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Verification command</CardTitle>
-                <CardAction>
-                  <CopyButton
-                    value={agent.verificationCommand}
-                    label="Command"
+          <AgentAccessTabs
+            agentId={agent.id}
+            canManage={canManage}
+            overview={
+              <>
+                {agent.description ? (
+                  <AgentMarkdownCard
+                    title="Description"
+                    content={agent.description}
                   />
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                <code className="block font-mono text-xs break-all">
-                  {agent.verificationCommand}
-                </code>
-              </CardContent>
-            </Card>
-          ) : null}
-          {!hasInstructions ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyTitle>No instructions yet</EmptyTitle>
-              </EmptyHeader>
-              {canEdit ? (
-                <EmptyContent>
-                  <Button
-                    variant="outline"
-                    nativeButton={false}
-                    render={
-                      <Link
-                        href={`/agents/${encodeURIComponent(agent.id)}/edit`}
-                      />
-                    }
-                  >
-                    Add instructions
-                  </Button>
-                </EmptyContent>
-              ) : null}
-            </Empty>
-          ) : null}
-          <AgentSchedules agentId={agent.id} />
+                ) : null}
+                {agent.systemPrompt ? (
+                  <AgentMarkdownCard
+                    title="System prompt"
+                    content={agent.systemPrompt}
+                    source
+                  />
+                ) : null}
+                {agent.verificationCommand ? (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Verification command</CardTitle>
+                      <CardAction>
+                        <CopyButton
+                          value={agent.verificationCommand}
+                          label="Command"
+                        />
+                      </CardAction>
+                    </CardHeader>
+                    <CardContent>
+                      <code className="block font-mono text-xs break-all">
+                        {agent.verificationCommand}
+                      </code>
+                    </CardContent>
+                  </Card>
+                ) : null}
+                {!hasInstructions ? (
+                  <Empty className="border">
+                    <EmptyHeader>
+                      <EmptyTitle>No instructions yet</EmptyTitle>
+                    </EmptyHeader>
+                    {canEdit ? (
+                      <EmptyContent>
+                        <Button
+                          variant="outline"
+                          nativeButton={false}
+                          render={
+                            <Link
+                              href={`/agents/${encodeURIComponent(agent.id)}/edit`}
+                            />
+                          }
+                        >
+                          Add instructions
+                        </Button>
+                      </EmptyContent>
+                    ) : null}
+                  </Empty>
+                ) : null}
+                <AgentSchedules agentId={agent.id} />
+              </>
+            }
+          />
         </section>
         <aside
           className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4"

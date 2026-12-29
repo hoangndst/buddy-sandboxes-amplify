@@ -438,7 +438,7 @@ export function TaskSubmitForm({
 
   return (
     <form
-      className="grid min-w-0 gap-6 pb-20 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
+      className="grid min-w-0 gap-6 pb-[calc(5rem+env(safe-area-inset-bottom))] xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:pb-0"
       action={action}
       onSubmit={prepareIdempotencyKey}
     >
@@ -693,7 +693,7 @@ export function TaskSubmitForm({
         </FieldGroup>
       </div>
       <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
-        <Card>
+        <Card className="max-xl:has-data-[slot=card-footer]:pb-4">
           <CardHeader>
             <CardTitle>Summary</CardTitle>
             <CardAction className="max-w-32 truncate text-xs text-muted-foreground">
@@ -742,7 +742,7 @@ export function TaskSubmitForm({
           </p>
         ) : null}
       </div>
-      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
+      <div className="sticky bottom-0 z-20 col-span-full -mx-4 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:-mx-8 lg:px-8 xl:hidden">
         <div className="flex gap-2">
           <SubmitButton
             className="flex-1"

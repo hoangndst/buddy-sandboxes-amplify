@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import {
   isGitHubAuthorizeUrl,
   isPublicAppPath,
+  requestOrigin,
   safeReturnTo,
   sameSecret,
 } from "./github-auth"
@@ -42,5 +43,30 @@ describe("github auth", () => {
       isGitHubAuthorizeUrl("https://evil.example/login/oauth/authorize")
     ).toBe(false)
     expect(isGitHubAuthorizeUrl("https://github.com/other")).toBe(false)
+  })
+
+  test("prefers the request Origin and falls back to the UI origin", () => {
+    const request = (headers: Record<string, string>) =>
+      new Request("http://internal:3000/api/buddy", {
+        method: "POST",
+        headers,
+      })
+    expect(
+      requestOrigin(
+        request({
+          origin: "https://preview.example.com",
+          host: "preview.example.com",
+        })
+      )
+    ).toBe("https://preview.example.com")
+    expect(
+      requestOrigin(
+        request({ host: "ui.example.com", "x-forwarded-proto": "https" })
+      )
+    ).toBe("https://ui.example.com")
+    expect(
+      requestOrigin(request({ origin: "null", host: "localhost:3000" }))
+    ).toBe("http://localhost:3000")
+    expect(requestOrigin(request({}))).toBe("http://internal:3000")
   })
 })

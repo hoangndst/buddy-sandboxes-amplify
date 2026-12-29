@@ -1618,7 +1618,7 @@ export function CredentialsConsole({
           <div />
         )}
         {canManageNamespace ? (
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:justify-end">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
             <Button
               className="w-full sm:w-auto"
               variant="outline"
@@ -1677,7 +1677,7 @@ export function CredentialsConsole({
                 <TableHead className="hidden w-28 xl:table-cell">
                   Used by
                 </TableHead>
-                <TableHead className="w-20">Expires</TableHead>
+                <TableHead className="w-24">Expires</TableHead>
                 <TableHead className="hidden w-40 xl:table-cell">
                   Updated
                 </TableHead>
@@ -1729,13 +1729,25 @@ export function CredentialsConsole({
                   </TableCell>
                   <TableCell
                     className="min-w-0 truncate"
-                    title={item.name ?? undefined}
+                    title={item.name || item.repository || undefined}
                   >
-                    {item.name ?? "-"}
+                    {item.name ||
+                      item.repository?.replace(
+                        /^https:\/\/github\.com\//,
+                        ""
+                      ) ||
+                      "-"}
                   </TableCell>
                   <TableCell className="hidden min-w-0 wrap-anywhere whitespace-normal text-muted-foreground lg:table-cell">
-                    <span className="block">
-                      {item.repository ?? item.defaultModel ?? "-"}
+                    <span
+                      className="block truncate"
+                      title={item.repository ?? item.defaultModel ?? undefined}
+                    >
+                      {item.repository
+                        ? item.name
+                          ? item.repository
+                          : "Git token"
+                        : (item.defaultModel ?? "-")}
                     </span>
                     {item.baseUrl ? (
                       <span className="flex min-w-0 items-center gap-1">
