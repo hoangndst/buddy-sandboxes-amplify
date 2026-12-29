@@ -1618,7 +1618,7 @@ export function CredentialsConsole({
           <div />
         )}
         {canManageNamespace ? (
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:justify-end">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
             <Button
               className="w-full sm:w-auto"
               variant="outline"
